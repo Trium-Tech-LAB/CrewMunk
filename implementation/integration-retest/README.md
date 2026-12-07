@@ -1,7 +1,7 @@
 # Batched integrated retest
 
 The runner used for every merge receipt in `implementation/evidence/integration/` since
-`INTEGRATED_RETEST_386a5df4`. It runs 86 steps (84 in `specs.txt`, then 2 in
+`INTEGRATED_RETEST_386a5df4`. It runs 87 steps (85 in `specs.txt`, then 2 in
 `specs-stopped.txt` with the container engine stopped), about 96 minutes on the build Mac (the two
 VPS steps add about 10 s, D65's `vps-bridge-local` and its four fault controls a few minutes, not
 yet measured; the E4 launcher lab's D32 memory variant, a few minutes more; COLLAB19's
