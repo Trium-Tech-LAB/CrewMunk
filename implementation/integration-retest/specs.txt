@@ -19,6 +19,7 @@ bootstrap::node --test operations/staging/bootstrap.test.mjs operations/staging/
 vps-node::CREWMUNK_PG_BIN_DIR=$PWD/.cache/desktop-runtime/stage/solo/postgres/bin node --test infra/vps/vps.test.mjs
 e7-node::node --test quality/e7/workflow-background.test.mjs quality/e7/four-areas.test.mjs
 e6-fault-tail-node::node --test quality/e6/fault-tail.test.mjs
+public-clone-node::node --test quality/e6/prior-migrations.test.mjs quality/e2/legacy-bootstrap.test.mjs
 e1-api::pnpm test:e1:api
 e1-browser::pnpm test:e2e
 e2-api::pnpm test:e2:api

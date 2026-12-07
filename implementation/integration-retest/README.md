@@ -1,7 +1,7 @@
 # Batched integrated retest
 
 The runner used for every merge receipt in `implementation/evidence/integration/` since
-`INTEGRATED_RETEST_386a5df4`. It runs 85 steps (83 in `specs.txt`, then 2 in
+`INTEGRATED_RETEST_386a5df4`. It runs 86 steps (84 in `specs.txt`, then 2 in
 `specs-stopped.txt` with the container engine stopped), about 96 minutes on the build Mac (the two
 VPS steps add about 10 s, D65's `vps-bridge-local` and its four fault controls a few minutes, not
 yet measured; the E4 launcher lab's D32 memory variant, a few minutes more; COLLAB19's
@@ -41,9 +41,10 @@ the first rollback, is for the fault controls).
    (`ln -s <an earlier integration worktree>/.cache/e8-legacy-src .cache/e8-legacy-src`; a build of
    `9e2a131a` with `apps/web/dist` and `packages/contracts/dist`; the current copy is in the main
    checkout's `.cache/e8-legacy-src`, rebuilt there on 2026-12-02 after the worktree that held it
-   was deleted). Without it that step fails at `read-legacy-build`. Never remove another
-   session's worktree, run `git worktree prune` or prune the pnpm store: offline installs and
-   `pnpm deploy --offline` in the e8 steps need the store and its metadata cache.
+   was deleted). Without it that step fails at `read-legacy-build`. That build comes from a commit
+   of the earlier private history: a clone of this public repository cannot rebuild it yet. Never
+   remove another session's worktree, run `git worktree prune` or prune the pnpm store: offline
+   installs and `pnpm deploy --offline` in the e8 steps need the store and its metadata cache.
 3. Check `container ls` is empty, then run in the background from the worktree root:
    `zsh <repo>/implementation/integration-retest/full.sh`.
 4. Results: `.cache/agent-logs/results.jsonl` (one JSON line per step), `seq.out`, one log per
