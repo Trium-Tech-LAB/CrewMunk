@@ -1,0 +1,369 @@
+{
+  "control": "E4-OPENCODE-NATIVE-WIRE-02",
+  "checkedAt": "2026-11-18T07:33:01.280960+00:00",
+  "candidate": "d19d348061a878167d8ffda9b6711c4a76490045",
+  "author": "e4_real_launch_gap",
+  "reviewer": "Atlas",
+  "scope": "OpenCode épinglé, fixture SSE locale avec deux réponses au maximum, VM sans réseau",
+  "variants": {
+    "context4096": {
+      "control": "E4-OPENCODE-NATIVE-WIRE-02-DIAGNOSTIC",
+      "status": "FAIL",
+      "phase": "transcript",
+      "fixture": {
+        "postRequests": 2,
+        "unexpectedRequests": 0,
+        "invalidRequests": 0,
+        "matchingWitnessPostsAfterFirst": 1,
+        "responseFramesSent": 8,
+        "fixtureResponseLimit": 2,
+        "matchingRoute": true,
+        "request": {
+          "route": "/v1/chat/completions",
+          "model": "deepseek-v4.1-flash",
+          "stream": true,
+          "toolsPresent": false,
+          "tokenFields": [
+            "max_tokens"
+          ],
+          "maxTokens": 64,
+          "maxTokensMatchesRelayContract": true,
+          "userMessageCount": 2,
+          "usageRequested": true,
+          "userWitnessMatched": true,
+          "userWitnessShape": "plain-wrapped",
+          "sentAuthorizationHeader": false,
+          "shape": {
+            "messageKinds": {
+              "system:text": 1,
+              "user:text": 2
+            },
+            "knownFieldTypes": {
+              "messages": "list",
+              "max_tokens": "int",
+              "stream_options": "dict"
+            },
+            "fieldCount": 5
+          }
+        },
+        "responsesStarted": 2,
+        "allMatchingPostsHadSameBody": false,
+        "secondRequest": {
+          "route": "/v1/chat/completions",
+          "model": "deepseek-v4.1-flash",
+          "stream": true,
+          "toolsPresent": false,
+          "tokenFields": [
+            "max_tokens"
+          ],
+          "maxTokens": 64,
+          "maxTokensMatchesRelayContract": true,
+          "userMessageCount": 3,
+          "usageRequested": true,
+          "userWitnessMatched": true,
+          "userWitnessShape": "plain-wrapped",
+          "sentAuthorizationHeader": false,
+          "shape": {
+            "messageKinds": {
+              "system:text": 1,
+              "user:text": 3
+            },
+            "knownFieldTypes": {
+              "messages": "list",
+              "max_tokens": "int",
+              "stream_options": "dict"
+            },
+            "fieldCount": 5
+          }
+        }
+      },
+      "realModelCalls": 0,
+      "providerCredentialsConfigured": false,
+      "version": "opencode v2.3.0",
+      "binarySha256": "f093a3ea0b1572176c5d95504e910fc25d35dfe460cce466fcb6d64c1547951c",
+      "guestLoopbackOnly": true,
+      "uid": 1000,
+      "recipeModelContextTokens": 4096,
+      "recipeMaximumOutputTokens": 64,
+      "operations": [
+        "session.prompt",
+        "experimental.session.wait",
+        "session.message.list",
+        "event.subscribe"
+      ],
+      "liveEvents": {
+        "connected": true,
+        "correlated": [
+          {
+            "type": "session.execution.started"
+          },
+          {
+            "type": "session.compaction.started",
+            "reason": "auto"
+          },
+          {
+            "type": "session.compaction.failed",
+            "reason": "auto"
+          },
+          {
+            "type": "session.execution.failed"
+          }
+        ],
+        "terminalObserved": true,
+        "ended": "closed"
+      },
+      "waitHttpStatus": 204,
+      "transcript": {
+        "samePromptFound": true,
+        "assistantCount": 0,
+        "terminalCount": 1,
+        "terminalKind": "idle",
+        "terminalOutcome": "failed",
+        "terminalHttpStatus": null
+      },
+      "titleFixtureReplyOrdinal": null,
+      "stdioShutdowns": 1,
+      "failure": "fixed reply not observed",
+      "liveEventsReaderStopped": true,
+      "appliedRecipeProfileSha256": "f50763f53774b1f45b51db480a203952276c0d9d54f3da816442c59a9993f9c2",
+      "sourceSha256": {
+        "qualify_wire_probe.py": "1f601613ea4e8fa7f9c36a04ef459f5a8f5d03ceb83c77c2911b6a2a6ff20d35",
+        "session_probe.py": "51a6bc9e051fca7c9c88123b7cce4e159120c2871e30d9215fe754d99440663b",
+        "opencode-relay.recipe.json": "f50763f53774b1f45b51db480a203952276c0d9d54f3da816442c59a9993f9c2",
+        "qualify_wire.py": "849904d1ab71e6c4cfb09232fe67159420e952333c3c8e77ac23ae08d4e98fe9",
+        "qualify_session.py": "ea06145359105e56e58f50431c163d926e99778d243e1fce90cfed193fd4d5b3"
+      },
+      "imageIndexDigest": "sha256:83ed23d47a4d1dedd858b447dce294973834d58dcb16979afc5c67e5e5222efb",
+      "network": "none",
+      "publishedPorts": 0,
+      "rootReadOnly": true,
+      "volumeBytes": 536870912,
+      "ownedResourcesRemoved": true,
+      "localImageAliasRemoved": true
+    },
+    "context32768": {
+      "control": "E4-OPENCODE-NATIVE-WIRE-02-CONTEXT",
+      "status": "FAIL",
+      "phase": "transcript",
+      "fixture": {
+        "postRequests": 1,
+        "unexpectedRequests": 0,
+        "invalidRequests": 1,
+        "matchingWitnessPostsAfterFirst": 0,
+        "responseFramesSent": 0,
+        "fixtureResponseLimit": 2,
+        "matchingRoute": true,
+        "requestShape": {
+          "messageKinds": {
+            "system:text": 1,
+            "user:text": 1
+          },
+          "knownFieldTypes": {
+            "messages": "list",
+            "max_tokens": "int",
+            "stream_options": "dict",
+            "tools": "list"
+          },
+          "fieldCount": 6
+        },
+        "declaredToolCount": 12,
+        "invalidReason": "tools"
+      },
+      "realModelCalls": 0,
+      "providerCredentialsConfigured": false,
+      "version": "opencode v2.3.0",
+      "binarySha256": "f093a3ea0b1572176c5d95504e910fc25d35dfe460cce466fcb6d64c1547951c",
+      "guestLoopbackOnly": true,
+      "uid": 1000,
+      "recipeModelContextTokens": 32768,
+      "recipeMaximumOutputTokens": 64,
+      "operations": [
+        "session.prompt",
+        "experimental.session.wait",
+        "session.message.list",
+        "event.subscribe"
+      ],
+      "liveEvents": {
+        "connected": true,
+        "correlated": [
+          {
+            "type": "session.execution.started"
+          },
+          {
+            "type": "session.step.started"
+          },
+          {
+            "type": "session.step.failed"
+          },
+          {
+            "type": "session.execution.failed"
+          }
+        ],
+        "terminalObserved": true,
+        "ended": "closed"
+      },
+      "waitHttpStatus": 204,
+      "transcript": {
+        "samePromptFound": true,
+        "assistantCount": 1,
+        "terminalCount": 1,
+        "fixtureTextObserved": false,
+        "fixtureReplyOrdinal": null,
+        "stopObserved": false,
+        "errorObserved": true,
+        "usageProjectionObserved": false,
+        "fixtureUsageMatches": false,
+        "terminalKind": "idle",
+        "terminalOutcome": "failed",
+        "terminalHttpStatus": 422
+      },
+      "titleFixtureReplyOrdinal": null,
+      "stdioShutdowns": 1,
+      "failure": "fixed reply not observed",
+      "liveEventsReaderStopped": true,
+      "appliedRecipeProfileSha256": "93a0974ec65aa983512c42637991c5720624852877ac111c3ec664b67324ef6f",
+      "sourceSha256": {
+        "qualify_wire_probe.py": "1f601613ea4e8fa7f9c36a04ef459f5a8f5d03ceb83c77c2911b6a2a6ff20d35",
+        "session_probe.py": "51a6bc9e051fca7c9c88123b7cce4e159120c2871e30d9215fe754d99440663b",
+        "opencode-relay.recipe.json": "f50763f53774b1f45b51db480a203952276c0d9d54f3da816442c59a9993f9c2",
+        "qualify_wire.py": "849904d1ab71e6c4cfb09232fe67159420e952333c3c8e77ac23ae08d4e98fe9",
+        "qualify_session.py": "ea06145359105e56e58f50431c163d926e99778d243e1fce90cfed193fd4d5b3"
+      },
+      "imageIndexDigest": "sha256:83ed23d47a4d1dedd858b447dce294973834d58dcb16979afc5c67e5e5222efb",
+      "network": "none",
+      "publishedPorts": 0,
+      "rootReadOnly": true,
+      "volumeBytes": 536870912,
+      "ownedResourcesRemoved": true,
+      "localImageAliasRemoved": true
+    },
+    "sessionWithoutTools": {
+      "control": "E4-OPENCODE-NATIVE-WIRE-02-NO-TOOLS",
+      "status": "PASS",
+      "phase": "complete",
+      "fixture": {
+        "postRequests": 1,
+        "unexpectedRequests": 0,
+        "invalidRequests": 0,
+        "matchingWitnessPostsAfterFirst": 0,
+        "responseFramesSent": 4,
+        "fixtureResponseLimit": 2,
+        "matchingRoute": true,
+        "request": {
+          "route": "/v1/chat/completions",
+          "model": "deepseek-v4.1-flash",
+          "stream": true,
+          "toolsPresent": false,
+          "tokenFields": [
+            "max_tokens"
+          ],
+          "maxTokens": 64,
+          "maxTokensMatchesRelayContract": true,
+          "userMessageCount": 1,
+          "usageRequested": true,
+          "userWitnessMatched": true,
+          "userWitnessShape": "plain-exact",
+          "sentAuthorizationHeader": false,
+          "shape": {
+            "messageKinds": {
+              "system:text": 1,
+              "user:text": 1
+            },
+            "knownFieldTypes": {
+              "messages": "list",
+              "max_tokens": "int",
+              "stream_options": "dict"
+            },
+            "fieldCount": 5
+          }
+        },
+        "responsesStarted": 1
+      },
+      "realModelCalls": 0,
+      "providerCredentialsConfigured": false,
+      "version": "opencode v2.3.0",
+      "binarySha256": "f093a3ea0b1572176c5d95504e910fc25d35dfe460cce466fcb6d64c1547951c",
+      "guestLoopbackOnly": true,
+      "uid": 1000,
+      "recipeModelContextTokens": 32768,
+      "recipeMaximumOutputTokens": 64,
+      "operations": [
+        "session.prompt",
+        "experimental.session.wait",
+        "session.message.list",
+        "event.subscribe"
+      ],
+      "sessionWideLocalPermissionDenied": true,
+      "liveEvents": {
+        "connected": true,
+        "correlated": [
+          {
+            "type": "session.execution.started"
+          },
+          {
+            "type": "session.step.started"
+          },
+          {
+            "type": "session.step.first-token"
+          },
+          {
+            "type": "session.text.started"
+          },
+          {
+            "type": "session.text.ended",
+            "fixtureReplyOrdinal": 1
+          },
+          {
+            "type": "session.step.streamed"
+          },
+          {
+            "type": "session.step.ended"
+          },
+          {
+            "type": "session.execution.succeeded"
+          }
+        ],
+        "terminalObserved": true,
+        "ended": "closed"
+      },
+      "waitHttpStatus": 204,
+      "transcript": {
+        "samePromptFound": true,
+        "assistantCount": 1,
+        "terminalCount": 1,
+        "fixtureTextObserved": true,
+        "fixtureReplyOrdinal": 1,
+        "stopObserved": true,
+        "errorObserved": false,
+        "usageProjectionObserved": true,
+        "fixtureUsageMatches": true,
+        "terminalKind": "idle",
+        "terminalOutcome": "succeeded"
+      },
+      "titleFixtureReplyOrdinal": null,
+      "stdioShutdowns": 1,
+      "liveEventsReaderStopped": true,
+      "appliedRecipeProfileSha256": "93a0974ec65aa983512c42637991c5720624852877ac111c3ec664b67324ef6f",
+      "sourceSha256": {
+        "qualify_wire_probe.py": "1f601613ea4e8fa7f9c36a04ef459f5a8f5d03ceb83c77c2911b6a2a6ff20d35",
+        "session_probe.py": "51a6bc9e051fca7c9c88123b7cce4e159120c2871e30d9215fe754d99440663b",
+        "opencode-relay.recipe.json": "f50763f53774b1f45b51db480a203952276c0d9d54f3da816442c59a9993f9c2",
+        "qualify_wire.py": "849904d1ab71e6c4cfb09232fe67159420e952333c3c8e77ac23ae08d4e98fe9",
+        "qualify_session.py": "ea06145359105e56e58f50431c163d926e99778d243e1fce90cfed193fd4d5b3"
+      },
+      "imageIndexDigest": "sha256:83ed23d47a4d1dedd858b447dce294973834d58dcb16979afc5c67e5e5222efb",
+      "network": "none",
+      "publishedPorts": 0,
+      "rootReadOnly": true,
+      "volumeBytes": 536870912,
+      "ownedResourcesRemoved": true,
+      "localImageAliasRemoved": true
+    }
+  },
+  "independentSandboxTestsPassed": 20,
+  "successfulVariantIndependentlyReproduced": true,
+  "hostResourceInventoriesUnchanged": true,
+  "appleEngineRestoredToStopped": true,
+  "goQualification": "NOT_RUN",
+  "result": "PASS_SYNTHETIC_SSE_VIA_PINNED_NATIVE_RUNTIME"
+}

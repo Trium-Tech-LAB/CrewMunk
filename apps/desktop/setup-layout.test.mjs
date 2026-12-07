@@ -99,8 +99,17 @@ const launch = ({ address = null, solo = false, start = "pending" }) => `window.
     if (command === "start_solo") ${start === "fails" ? 'throw "solo.start"' : "await new Promise(() => {})"};
   } } };`;
 
+// The packages that offer solo (macOS and Windows): ui/setup.js hides the solo block on Linux, so
+// these cases pin a macOS user agent and pass on a Linux host too.
+const macUserAgent =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36";
+
 async function opened(script, { locale = "fr-FR", query = "" } = {}) {
-  const context = await browser.newContext({ viewport: { width: 960, height: 680 }, locale });
+  const context = await browser.newContext({
+    viewport: { width: 960, height: 680 },
+    locale,
+    userAgent: macUserAgent,
+  });
   const page = await context.newPage();
   await page.addInitScript(script);
   await page.goto(origin + query);

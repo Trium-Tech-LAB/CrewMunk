@@ -66,3 +66,11 @@ CLR-B10 e7 under load (passes alone); the forced-theme comparison in
 `e1-browser` solo-server stop timeout (fixed at `d9648c4d`) and the D25 `OP-03` queued-run race
 (fixed on `fix/d25-op03-flake`) did not recur in the m3a, m3b and m3c retests; their entries are
 removed.
+
+## Speed 1 on Linux (D77)
+
+`speed1.sh <step>...` runs the named steps of `specs.txt` in order, with the same commands, and
+stops at the first failure (one log per step and `summary.txt` under `.cache/speed1/`). The
+`Speed 1` GitHub workflow (`.github/workflows/speed1.yml`) runs the container-free steps with it on
+each lot branch, each pull request to `main` and each commit on `main`. It does not replace this
+retest: the steps that need Apple `container` run only here.

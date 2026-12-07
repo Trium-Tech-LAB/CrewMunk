@@ -867,13 +867,15 @@ test("IRIS-ONLY-01/02 an Iris-only launch asks no pilot prompt and drives no run
 // The runbooks' E4 and Pi launch commands, as written, pass their launcher's argument check (R2
 // made the exercise mandatory). Variables and placeholders become absolute paths, and a cap
 // placeholder a cap in range; run from the checkout, each must then stop at the install check.
+// Only the runbooks published in this repository: E4_GO_RUNBOOK.md (its E4 and Pi commands) stays
+// in the private project dossier, which checks it (owner's choice, 2026-12-07).
 test("every runbook launch command passes its launcher's argument check", async () => {
   const launchers = {
     "go-pilot-launcher.mjs": ["./go-pilot-launcher.mjs", "startGoPilotHost", "E4_HOST"],
     "pi-go-launcher.mjs": ["../pi-go/pi-go-launcher.mjs", "startPiGoHost", "PI_HOST"],
   };
   const commands = [];
-  for (const doc of ["E4_GO_RUNBOOK.md", "IRIS_CHAT_REAL_RUN.md"]) {
+  for (const doc of ["IRIS_CHAT_REAL_RUN.md"]) {
     const text = readFileSync(path.join(ROOT, "implementation", doc), "utf8").replace(/\\\n/g, " ");
     for (const line of text.split("\n")) {
       const found =
@@ -889,7 +891,7 @@ test("every runbook launch command passes its launcher's argument check", async 
       commands.push({ doc, launcher: `${found[1]}.mjs`, argv });
     }
   }
-  assert.ok(commands.length >= 7, JSON.stringify(commands));
+  assert.ok(commands.length >= 1, JSON.stringify(commands));
   for (const { doc, launcher, argv } of commands) {
     const [file, start, prefix] = launchers[launcher];
     const module = await import(file);

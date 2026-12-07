@@ -404,8 +404,10 @@ test(
       assert.ok(rest.length < doc.length && found, label);
       return found[1].replace(/^ {5}/gm, "");
     };
-    // A short $HOME, as a real one is: the socket path must stay under the 104-byte macOS limit.
-    const home = await mkdtemp("/private/tmp/crewmunk-home-");
+    // A short $HOME, as a real one is: the socket path must stay under the 104-byte macOS limit
+    // (108 on Linux). /private/tmp is /tmp's real path on macOS; Linux has no /private.
+    const shortTmp = process.platform === "darwin" ? "/private/tmp" : "/tmp";
+    const home = await mkdtemp(`${shortTmp}/crewmunk-home-`);
     t.after(() => rm(home, { recursive: true, force: true }));
     const hostDir = path.join(home, ".crewmunk-iris-host");
     const head = execFileSync("git", ["-C", root, "rev-parse", "HEAD"], {

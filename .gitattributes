@@ -24,6 +24,8 @@ quality/*/gallery/** -text
 /implementation/evidence/e4-local/sandbox -export-ignore
 /implementation/evidence/e4-local/sandbox/QUALIFICATION_RESULT.json -export-ignore
 /implementation/evidence/e4-local/review -export-ignore
+/implementation/evidence/e4-local/review/OPENCODE_NATIVE_EDIT_RESULT.json -export-ignore
+/implementation/evidence/e4-local/review/OPENCODE_NATIVE_WIRE_VARIANTS_RESULT.json -export-ignore
 /implementation/evidence/e4-local/review/e4-real-20261201b -export-ignore
 /implementation/evidence/e4-local/review/e4-real-20261201b/E4_PILOT_REAL_20261201_RESULT.json -export-ignore
 /.omo/** export-ignore
