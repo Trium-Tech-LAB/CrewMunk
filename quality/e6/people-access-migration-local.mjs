@@ -2,7 +2,6 @@
 // D37 upgrade (0056): a project that predates the migration keeps the formal roles on, so the
 // upgrade relaxes no approval rule; a project created afterwards starts with them off.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,25 +12,16 @@ import {
   migrateDatabase,
 } from "../../packages/db/dist/index.js";
 import { ROOT, createPostgresResource } from "../e2/run.mjs";
+import { priorMigrations } from "./prior-migrations.mjs";
 
 // main with 0055 (Chat guards), the last migration before 0056.
 const baseline = "ea9409f77d2979b95869cc0621ac2ccfa80582ed";
-
-async function archiveMigrations(revision, target) {
-  await mkdir(target, { mode: 0o700 });
-  const archive = execFileSync("git", ["archive", revision, "packages/db/migrations"], {
-    cwd: ROOT,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  execFileSync("tar", ["-x", "-C", target], { input: archive });
-  return join(target, "packages/db/migrations");
-}
 
 async function verifyUpgrade() {
   await using clean = new AsyncDisposableStack();
   const lab = await realpath(await mkdtemp(join(tmpdir(), "crewmunk-people-upgrade-")));
   clean.defer(() => rm(lab, { recursive: true, force: true }));
-  const prior = await archiveMigrations(baseline, join(lab, "prior"));
+  const prior = await priorMigrations(baseline, join(lab, "prior"));
   const stateRoot = join(lab, "postgres");
   await mkdir(stateRoot, { mode: 0o700 });
   const resource = await createPostgresResource({ stateRoot, evidenceDir: join(lab, "logs") });

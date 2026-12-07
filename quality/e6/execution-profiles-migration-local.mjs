@@ -8,7 +8,6 @@
 // once later, never earlier, and stamps the 0064 rows that had one at the upgrade; the plan
 // revision's phase picks the effort among the qualified, enabled profiles of a harness and model.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,8 +26,9 @@ import {
   migrateDatabase,
   migrateKnownLocalDatabase,
 } from "../../packages/db/dist/index.js";
-import { ROOT, createPostgresResource } from "../e2/run.mjs";
+import { createPostgresResource } from "../e2/run.mjs";
 import { GO_MODEL } from "../e4/go-usage.mjs";
+import { priorMigrations } from "./prior-migrations.mjs";
 
 // main with 0063 (Pi-on-Go qualification), the last migration before 0064.
 const baseline = "98cebdcc0681f13edadd5bf53a4cd723660b48f0";
@@ -36,16 +36,6 @@ const baseline = "98cebdcc0681f13edadd5bf53a4cd723660b48f0";
 const p2 = "aecdc85d6108105494b1b6346b68a510a2c2c090";
 const digest = (label) => createHash("sha256").update(label).digest("hex");
 const base = "d".repeat(40);
-
-async function archiveMigrations(revision, target) {
-  await mkdir(target, { mode: 0o700 });
-  const archive = execFileSync("git", ["archive", revision, "packages/db/migrations"], {
-    cwd: ROOT,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  execFileSync("tar", ["-x", "-C", target], { input: archive });
-  return join(target, "packages/db/migrations");
-}
 
 const refused = (code) => (error) => {
   assert.equal((error.cause ?? error).code, code);
@@ -56,7 +46,7 @@ async function verify() {
   await using clean = new AsyncDisposableStack();
   const lab = await realpath(await mkdtemp(join(tmpdir(), "crewmunk-execution-profiles-")));
   clean.defer(() => rm(lab, { recursive: true, force: true }));
-  const prior = await archiveMigrations(baseline, join(lab, "prior"));
+  const prior = await priorMigrations(baseline, join(lab, "prior"));
   const stateRoot = join(lab, "postgres");
   await mkdir(stateRoot, { mode: 0o700 });
   const resource = await createPostgresResource({ stateRoot, evidenceDir: join(lab, "logs") });
@@ -145,7 +135,7 @@ async function verify() {
   const historicalReceipt = await receipt(historical);
 
   // 0064: historical receipts are not relabelled, and nothing is registered for anyone (ADR-016).
-  const atP2 = await archiveMigrations(p2, join(lab, "p2"));
+  const atP2 = await priorMigrations(p2, join(lab, "p2"));
   await migrateDatabase(db, atP2);
   await assertDatabaseMigrationsCurrent(pool, atP2);
   assert.deepEqual(await receipt(historical), historicalReceipt);
