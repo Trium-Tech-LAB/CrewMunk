@@ -1764,6 +1764,9 @@ try {
   const httpsProfile = args.length === 1 && args[0] === "--tls";
   const signedStaging = args.length === 1 && args[0] === "--signed-staging";
   const signedStagingMigration = args.length === 1 && args[0] === "--signed-staging-migration";
+  // The transition and staging benches rebuild commits pinned from before the switch to Node 26
+  // (D69), whose engines require Node 24; the other modes build this checkout, on Node 26.
+  const pinnedBeforeNode26 = transition || signedStaging || signedStagingMigration;
   check(
     (!args.length ||
       installOnly ||
@@ -1771,7 +1774,7 @@ try {
       transition ||
       signedStaging ||
       signedStagingMigration) &&
-      /^24\./.test(process.versions.node),
+      (pinnedBeforeNode26 ? /^24\./ : /^26\./).test(process.versions.node),
     "arguments-ou-node-invalides",
   );
   if (installOnly) report.control = "E8-LAB-13-install-seulement";

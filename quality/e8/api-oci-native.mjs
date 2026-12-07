@@ -68,7 +68,7 @@ const hash = (path) => createHash("sha256").update(readFileSync(path)).digest("h
 assert.equal(process.platform + "/" + process.arch, "linux/arm64");
 assert.equal(process.getuid(), 65534);
 assert.equal(process.getgid(), 65534);
-assert.equal(process.versions.node, "24.22.1");
+assert.equal(process.versions.node, "26.14.0");
 assert.equal(hash("/proc/self/exe"), "${api.nodeSha256}");
 assert.equal(hash("${api.entrypoint}"), "${prepared.contents.entrypointSha256}");
 assert.equal(hash("${api.workingDir}/dist/workflow/worker.js"), "${prepared.contents.workflowWorkerSha256}");

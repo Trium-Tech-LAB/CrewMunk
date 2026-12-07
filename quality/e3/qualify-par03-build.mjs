@@ -15,7 +15,7 @@ import { writePrivateJson } from "./recipe-state.mjs";
 const run = promisify(execFile);
 assert.equal(process.argv.length, 2);
 assert.equal(`${process.platform}/${process.arch}`, "darwin/arm64");
-assert.equal(process.versions.node, "24.22.1");
+assert.equal(process.versions.node, "26.14.0");
 assert.equal(engineStatus(), 0);
 for (const port of [3203, 4175]) await availablePort(port);
 const lab = realpathSync(mkdtempSync(join(tmpdir(), "crewmunk-par03-native-")));
