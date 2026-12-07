@@ -1,0 +1,100 @@
+# Speed 1 of the two-speed verification (decision D77): the container-free steps of the integrated
+# retest on Linux, in minutes, on each lot head, each pull request to main and each commit on main.
+# The full retest (Speed 2, implementation/integration-retest/full.sh) stays on a Mac with Apple
+# `container`, which GitHub-hosted runners cannot run (no nested virtualization).
+#
+# Safety: GitHub-hosted runners only, no secrets, a read-only token that the checkout does not
+# keep, and only the `pull_request` trigger for outside contributions (a fork's run gets no
+# secrets and no write access). Third-party actions are pinned to a full commit SHA.
+name: Speed 1
+
+on:
+  push:
+    branches: [main, "fix/**", "feat/**", "test/**", "integrate/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a branch cancels its older run; every commit on main keeps its own result.
+concurrency:
+  group: speed1-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  NODE_VERSION: 24.22.1
+
+jobs:
+  fast:
+    name: Container-free retest steps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # quality/e2/lifecycle-control.mjs refuses a group- or world-writable parent, which /tmp is.
+      # zsh: the Iris runbook test runs the runbook's commands as written, under /bin/zsh.
+      - name: Private TMPDIR, pnpm, zsh
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/tmp"
+          echo "TMPDIR=$RUNNER_TEMP/tmp" >> "$GITHUB_ENV"
+          corepack enable
+          pnpm --version
+          sudo apt-get install -y --no-install-recommends zsh
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Retest steps
+        run: >-
+          implementation/integration-retest/speed1.sh
+          build biome verify
+          e8-update-node e8-backup-r2-node
+          e4-sandbox-py pigo-py e4-pigo-node
+          harness-corpus-py harness-corpus-node
+          bootstrap e7-node e6-fault-tail-node desktop-test
+      - name: Step durations
+        if: always()
+        run: cat .cache/speed1/summary.txt 2>/dev/null || true
+
+  native-postgres:
+    name: Native PostgreSQL 18 steps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Private TMPDIR, pnpm, PostgreSQL 18 (PGDG)
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/tmp"
+          echo "TMPDIR=$RUNNER_TEMP/tmp" >> "$GITHUB_ENV"
+          corepack enable
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-18
+          /usr/lib/postgresql/18/bin/postgres --version
+          # The specs read PostgreSQL from the desktop runtime stage, which Linux does not stage.
+          mkdir -p .cache/desktop-runtime/stage/solo/postgres
+          ln -s /usr/lib/postgresql/18/bin .cache/desktop-runtime/stage/solo/postgres/bin
+          echo "CREWMUNK_PG_BIN_DIR=/usr/lib/postgresql/18/bin" >> "$GITHUB_ENV"
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          implementation/integration-retest/speed1.sh build
+      - name: Retest steps
+        run: >-
+          implementation/integration-retest/speed1.sh
+          solo-postgres restore-cause-postgres execution-maintenance-cli-postgres
+          p5-update-local vps-node
+      - name: Step durations
+        if: always()
+        run: cat .cache/speed1/summary.txt 2>/dev/null || true
