@@ -10,7 +10,7 @@ name: Speed 1
 
 on:
   push:
-    branches: [main, "fix/**", "feat/**", "test/**", "integrate/**"]
+    branches: [main, "feat/**", "fix/**", "docs/**", "refactor/**", "chore/**", "test/**", "integrate/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -23,9 +23,6 @@ concurrency:
   group: speed1-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-env:
-  NODE_VERSION: 24.22.1
-
 jobs:
   fast:
     name: Container-free retest steps
@@ -37,7 +34,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
       # quality/e2/lifecycle-control.mjs refuses a group- or world-writable parent, which /tmp is.
       # zsh: the Iris runbook test runs the runbook's commands as written, under /bin/zsh.
       - name: Private TMPDIR, pnpm, zsh
@@ -73,7 +70,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
       - name: Private TMPDIR, pnpm, PostgreSQL 18 (PGDG)
         run: |
           mkdir -m 700 "$RUNNER_TEMP/tmp"
