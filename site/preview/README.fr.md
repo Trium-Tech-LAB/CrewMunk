@@ -10,7 +10,7 @@
 
 Ouvrez [la galerie d’origine](quality/e5/gallery/base.html) et choisissez *Sommet*, puis *Côte*. Demandez à un collègue de refaire l’essai dans [la galerie corrigée](quality/e6/gallery/candidate.html). Avec Tab, atteignez **Réinitialiser la sélection** et appuyez sur Entrée. Les deux cases doivent se décocher. Les fichiers s’ouvrent dans un navigateur avec des données fictives et des versions préparées à la main. L’essai est gratuit et fonctionne sans compte.
 
-Pour obtenir votre propre copie de la galerie d’origine sur macOS ou Linux, utilisez Node 24.22.1 et Git dans un dossier qui vous appartient. Depuis la racine de cette préversion, choisissez un dossier de destination neuf.
+Pour obtenir votre propre copie de la galerie d’origine sur macOS ou Linux, utilisez Node 26.14.0 et Git dans un dossier qui vous appartient. Depuis la racine de cette préversion, choisissez un dossier de destination neuf.
 
 ```sh
 node quality/e9/create-exercise-repository.mjs ./photo-exercise

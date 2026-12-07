@@ -14,7 +14,7 @@ Security problems do not go in issues: see [SECURITY.md](SECURITY.md).
 
 ## Proposing a change
 
-1. Set up the toolchain: Node.js 24.22.1 (see `.nvmrc`), pnpm 10.33.0 and Git, then `pnpm install`.
+1. Set up the toolchain: Node.js 26.14.0 (see `.nvmrc`), pnpm 10.33.0 and Git, then `pnpm install`.
 2. Branch from `main`: `feat/<topic>`, `fix/<bug>`, `docs/<topic>`, `refactor/<topic>` or `chore/<topic>`, in kebab-case.
 3. Keep each commit to one logical change, with a [Conventional Commits](https://www.conventionalcommits.org/) message in English: `<type>: <imperative description>`, the body explaining why.
 4. Add or update the tests that cover your change. Run `pnpm verify` (lint, typecheck, build and unit tests); it must pass.

@@ -299,10 +299,10 @@ path or endpoint.
      The test suite installs the same five files and nothing else, and runs the install and
      launch blocks as written (`iris-host-launcher.test.mjs`). `host-guards.mjs` holds the
      Keychain lookup and the runtime and directory checks; the E4 pilot launcher shares it.
-   - **Launch**, in its own zsh terminal, with Node 24, right after checking the digests again:
+   - **Launch**, in its own zsh terminal, with Node 26, right after checking the digests again:
 
      ```sh
-     export PATH="$HOME/.nvm/versions/node/v24.22.1/bin:$PATH"
+     export PATH="$HOME/.nvm/versions/node/v26.14.0/bin:$PATH"
      unset -m 'NODE_*' 'DYLD_*'; unset OPENSSL_CONF
      HOST_DIR="$HOME/.crewmunk-iris-host"
      shasum -a 256 "$HOST_DIR"/quality/e4/*.mjs
