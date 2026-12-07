@@ -1,0 +1,27 @@
+# CrewMunk's own origin (infra/vps/compose.yaml, service web): plain HTTP in the pod's network
+# namespace, reached only by the edge Caddy over crewmunk_edge, which holds TLS (DECISIONS.md D51).
+# It serves the web build and relays /api to the API, which listens on loopback only.
+# The variables keep the VPS values by default; the local test (quality/vps/deploy-local.mjs)
+# binds loopback ports instead.
+{
+	admin off
+	auto_https off
+}
+:{$CREWMUNK_ORIGIN_PORT:8080} {
+	bind {$CREWMUNK_ORIGIN_BIND:0.0.0.0}
+	# SSE: Caddy flushes text/event-stream responses at once and sets no write timeout by default.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:{$CREWMUNK_API_PORT:3001}
+	}
+	handle /desktop/updates/* {
+		# A cache must never serve a stale latest.json (infra/Caddyfile.desktop).
+		header Cache-Control no-store
+		root * {$CREWMUNK_WEB_DIST:/srv/web}
+		file_server
+	}
+	handle {
+		root * {$CREWMUNK_WEB_DIST:/srv/web}
+		try_files {path} /index.html
+		file_server
+	}
+}

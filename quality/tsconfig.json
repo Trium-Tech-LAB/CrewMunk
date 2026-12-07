@@ -1,0 +1,15 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": [
+    "e2e/**/*.ts",
+    "e1/**/*.ts",
+    "e2/**/*.ts",
+    "../playwright.config.ts",
+    "e3/**/*.ts",
+    "e3e/**/*.ts"
+  ]
+}

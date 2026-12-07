@@ -1,0 +1,14 @@
+{
+  "bundle": {
+    "externalBin": ["../../../.cache/desktop-runtime/stage/bin/node"],
+    "resources": {
+      "../../../.cache/desktop-runtime/stage/solo/": "solo/"
+    },
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}

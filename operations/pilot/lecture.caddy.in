@@ -1,0 +1,21 @@
+@PUBLIC_HOST@ {
+	header Cache-Control "private, no-store"
+	@lecture {
+		method GET
+		path /
+	}
+	handle @lecture {
+		basic_auth {
+			metier @HASH_METIER@
+			operateur @HASH_OPERATEUR@
+		}
+		rewrite * /sites/@PROJECT@/
+		reverse_proxy 127.0.0.1:@PORT@ {
+			header_up Host {upstream_hostport}
+			header_up Authorization "Basic @READ_AUTH@"
+		}
+	}
+	handle {
+		respond 404
+	}
+}

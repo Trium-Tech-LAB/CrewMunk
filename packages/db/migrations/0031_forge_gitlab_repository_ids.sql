@@ -1,0 +1,2 @@
+ALTER TABLE "project_github_repositories" DROP CONSTRAINT "project_github_repository_id";--> statement-breakpoint
+ALTER TABLE "project_github_repositories" ADD CONSTRAINT "project_github_repository_id" CHECK ("project_github_repositories"."repository_id" ~ '^(gitlab:)?[1-9][0-9]{0,19}$');

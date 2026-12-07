@@ -1,0 +1,49 @@
+{
+  "node": "24.22.1",
+  "postgres": "18.7",
+  "nodeSignature": {
+    "checksums": {
+      "url": "https://nodejs.org/dist/v24.22.1/SHASUMS256.txt",
+      "sha256": "fdfbffc969c0f604beff0124d409b33a43b53f5c681d6220f80023e0d6df9dc4"
+    },
+    "signature": {
+      "url": "https://nodejs.org/dist/v24.22.1/SHASUMS256.txt.sig",
+      "sha256": "4e8fc0160f74781e90e3faf3f8218a72f4cee84d3ac80b9b6d448cec5b8bb7ad"
+    },
+    "key": "node-release-key.asc",
+    "keySource": "https://github.com/nodejs/release-keys/blob/main/keys/5BE8A3F6C8A5C01D106C0AD820B1A390B168D356.asc",
+    "fingerprint": "5BE8A3F6C8A5C01D106C0AD820B1A390B168D356"
+  },
+  "targets": {
+    "aarch64-apple-darwin": {
+      "node": {
+        "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-darwin-arm64.tar.gz",
+        "sha256": "89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7",
+        "root": "node-v24.22.1-darwin-arm64"
+      },
+      "postgres": {
+        "url": "https://get.enterprisedb.com/postgresql/postgresql-18.7-1-osx-binaries.zip",
+        "sha256": "402d1542735f2ad562517a30d73a6c3cc5ebbdf46530ecf7a5cdb5cac27f2da4",
+        "root": "pgsql",
+        "teamIdentifier": "26QKX55P9K"
+      }
+    },
+    "x86_64-pc-windows-msvc": {
+      "node": {
+        "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-win-x64.zip",
+        "sha256": "d2046d28c2c3dcd211ac5145c0bf30e2047ef9dfb306693c8c6e2eccd8b95fa5",
+        "root": "node-v24.22.1-win-x64"
+      },
+      "postgres": {
+        "url": "https://get.enterprisedb.com/postgresql/postgresql-18.7-2-windows-x64-binaries.zip",
+        "sha256": "74f3740a2e7844118857f297c2067d226f8f2b0652de96022ce54bb27cd60a79",
+        "root": "pgsql",
+        "vcRuntime": {
+          "vcruntime140.dll": "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066",
+          "vcruntime140_1.dll": "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f",
+          "msvcp140.dll": "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9"
+        }
+      }
+    }
+  }
+}

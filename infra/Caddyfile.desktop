@@ -1,0 +1,69 @@
+# CREWMUNK_TLS_MODE picks the TLS snippet: "auto" (default, Caddy's automatic HTTPS) or
+# "dns01-cloudflare" (E9 staging, DECISIONS.md D10): the public site behind the Cloudflare proxy
+# on 443 only, Let's Encrypt over DNS-01, and a Caddy build with dns.providers.cloudflare
+# (implementation/E9_STAGING_RUNBOOK.md, H6). Stock Caddy refuses it.
+(tls-auto) {
+}
+(tls-dns01-cloudflare) {
+	tls {
+		ca https://acme-v02.api.letsencrypt.org/directory
+		# {env.*} resolves at run time, so the token never enters the adapted JSON or Caddy's autosave.
+		dns cloudflare {env.CREWMUNK_CLOUDFLARE_DNS_TOKEN}
+	}
+}
+# Cloudflare's edge ranges: the one list both Caddy (below) and the staging bootstrap (ufw 443,
+# operations/staging/bootstrap.sh) use.
+# Source: https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6, transcribed
+# 2026-11-28 from the published lists, not fetched by this change. Before each bootstrap the
+# operator compares them with the live lists; when they differ, this file is updated in a reviewed
+# commit, copied to /etc/crewmunk/Caddyfile, and the bootstrap reruns.
+# Cf-Connecting-Ip keys the API's rate limits (DECISIONS.md D10), so only the edge may set it: a
+# copy from any other peer is dropped. remote_ip matches the direct peer, not a forwarded address.
+(cloudflare-client-ip) {
+	@outside_cloudflare {
+		not remote_ip 173.245.48.0/20
+		not remote_ip 103.21.244.0/22
+		not remote_ip 103.22.200.0/22
+		not remote_ip 103.31.4.0/22
+		not remote_ip 141.101.64.0/18
+		not remote_ip 108.162.192.0/18
+		not remote_ip 190.93.240.0/20
+		not remote_ip 188.114.96.0/20
+		not remote_ip 197.234.240.0/22
+		not remote_ip 198.41.128.0/17
+		not remote_ip 162.158.0.0/15
+		not remote_ip 104.16.0.0/13
+		not remote_ip 104.24.0.0/14
+		not remote_ip 172.64.0.0/13
+		not remote_ip 131.0.72.0/22
+		not remote_ip 2400:cb00::/32
+		not remote_ip 2606:4700::/32
+		not remote_ip 2803:f800::/32
+		not remote_ip 2405:b500::/32
+		not remote_ip 2405:8100::/32
+		not remote_ip 2a06:98c0::/29
+		not remote_ip 2c0f:f248::/32
+	}
+	request_header @outside_cloudflare -Cf-Connecting-Ip
+}
+# SSE: Caddy flushes text/event-stream responses immediately and sets no write timeout by default.
+{$CREWMUNK_VPS_HOST} {
+	import cloudflare-client-ip
+	import tls-{$CREWMUNK_TLS_MODE:auto}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3001
+	}
+	handle /desktop/updates/* {
+		# A cache between Caddy and the client could serve a stale latest.json, or a 404 for a
+		# package published after it was first requested. no-store makes every fetch reach
+		# Caddy, which keeps "latest.json last" exact.
+		header Cache-Control no-store
+		root * {$CREWMUNK_WEB_DIST}
+		file_server
+	}
+	handle {
+		root * {$CREWMUNK_WEB_DIST}
+		try_files {path} /index.html
+		file_server
+	}
+}

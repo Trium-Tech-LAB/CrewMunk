@@ -1,0 +1,503 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1794860700785,
+      "tag": "0000_lying_secret_warriors",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794873963573,
+      "tag": "0001_zippy_invaders",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794874081508,
+      "tag": "0002_acoustic_risque",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794875907377,
+      "tag": "0003_lying_aaron_stack",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794880017578,
+      "tag": "0004_fix_workshop_immutable_dispatch",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794889567022,
+      "tag": "0005_workshop_source_invalidation",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794916551413,
+      "tag": "0006_robust_raider",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794916625332,
+      "tag": "0007_gorgeous_mimic",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794918710393,
+      "tag": "0008_material_scarecrow",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794920628178,
+      "tag": "0009_tearful_goliath",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794920882626,
+      "tag": "0010_retire_submissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794922688754,
+      "tag": "0011_volatile_joseph",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794922892206,
+      "tag": "0012_invalidate_legacy_local_refs",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1794927368206,
+      "tag": "0013_scope_workflow_capability_authority",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794963558212,
+      "tag": "0014_document_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1794968587773,
+      "tag": "0015_execution_maintenance",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1794970320926,
+      "tag": "0016_e6_local_gallery_mandates",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794991459367,
+      "tag": "0017_project_test_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794998399834,
+      "tag": "0018_project_idea_briefs",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794999876052,
+      "tag": "0019_project_git_origins",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795001233811,
+      "tag": "0020_project_github_repositories",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795084005942,
+      "tag": "0021_git_build_candidates",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795084804634,
+      "tag": "0022_github_repository_creations",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795085531962,
+      "tag": "0023_project_repository_access_modes",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795087005489,
+      "tag": "0024_git_build_recipes",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795087963379,
+      "tag": "0025_github_pr_advice",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795089310361,
+      "tag": "0026_github_pr_analysis_admissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795089993860,
+      "tag": "0027_github_publications",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795090294414,
+      "tag": "0028_project_pilot_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795091525596,
+      "tag": "0029_github_request_pulls",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795093663374,
+      "tag": "0030_github_pr_advice_detached",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795094400137,
+      "tag": "0031_forge_gitlab_repository_ids",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795095701090,
+      "tag": "0032_project_live_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795096625506,
+      "tag": "0033_workflow_runtime_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795101644931,
+      "tag": "0034_idea_development",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795103628060,
+      "tag": "0035_iris_plan_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795104331946,
+      "tag": "0036_workflow_business_acceptance",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795690900322,
+      "tag": "0037_workflow_shared_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1795691763313,
+      "tag": "0038_workflow_handover",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1795693599551,
+      "tag": "0039_workflow_effect_authority",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1795697785590,
+      "tag": "0040_workflow_execution_slots",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795705485700,
+      "tag": "0041_workflow_budget_reconciliation",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1795709977205,
+      "tag": "0042_workflow_vote_generation",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1795721184050,
+      "tag": "0043_git_business_acceptance",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1795768731018,
+      "tag": "0044_capability_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1795775826968,
+      "tag": "0045_capability_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1795792461702,
+      "tag": "0046_decision_generations",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795808395824,
+      "tag": "0047_e4_go_pilot",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795820165850,
+      "tag": "0048_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1795822628657,
+      "tag": "0049_second_factor_binding",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795837058554,
+      "tag": "0050_solo_decision",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1795839982868,
+      "tag": "0051_plan_solo_revocation",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1795840378504,
+      "tag": "0052_instance_mode_one_way",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795840978504,
+      "tag": "0053_instance_mode_no_truncate",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795882248236,
+      "tag": "0054_chat_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795883601326,
+      "tag": "0055_chat_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795912386773,
+      "tag": "0056_people_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795924641583,
+      "tag": "0057_chat_iris_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795938570570,
+      "tag": "0058_chat_summaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795956874007,
+      "tag": "0059_auth_timestamptz",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795957409947,
+      "tag": "0060_chat_memory",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795973565032,
+      "tag": "0061_organization_default_cap",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796026718559,
+      "tag": "0062_organization_default_cap_lock",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796067515416,
+      "tag": "0063_pi_go_qualification",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796136664020,
+      "tag": "0064_execution_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796152147850,
+      "tag": "0065_execution_profile_qualification",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796162517591,
+      "tag": "0066_harness_choice",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796239814985,
+      "tag": "0067_restore_continuity",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796257662696,
+      "tag": "0068_host_maintenance_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796275428101,
+      "tag": "0069_iris_plan_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796310349536,
+      "tag": "0070_go_reconciled_cost",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+# Signed fixtures: their bytes must match the signature on every checkout (core.autocrlf).
+apps/desktop/fixtures/** -text
+quality/*/gallery/** -text
+# Public release (D72, D73): `git archive` builds the public tree. The design and delivery
+# dossier, run receipts and agent plans stay in the private archive.
+/implementation/** export-ignore
+# apps/web/test/theme.test.ts reads the mock; directories on its path must stay exported too.
+/implementation/design -export-ignore
+/implementation/design/visual-direction -export-ignore
+/implementation/design/visual-direction/mock.html -export-ignore
+# Files the public code and tests read (PR switch, 2026-12-07): kept at their paths so their
+# bytes, and the GO-RQ install lists that name PI_IMAGE_RECEIPT.json, stay unchanged.
+/implementation/IRIS_CHAT_REAL_RUN.md -export-ignore
+/implementation/integration-retest -export-ignore
+/implementation/integration-retest/** -export-ignore
+/implementation/evidence -export-ignore
+/implementation/evidence/pi-go -export-ignore
+/implementation/evidence/pi-go/PI_IMAGE_RECEIPT.json -export-ignore
+/implementation/evidence/pi-go/pi-real-20261203 -export-ignore
+/implementation/evidence/pi-go/pi-real-20261203/PI_GO_REAL_20261203_RESULT.json -export-ignore
+/implementation/evidence/e4-local -export-ignore
+/implementation/evidence/e4-local/sandbox -export-ignore
+/implementation/evidence/e4-local/sandbox/QUALIFICATION_RESULT.json -export-ignore
+/implementation/evidence/e4-local/review -export-ignore
+/implementation/evidence/e4-local/review/e4-real-20261201b -export-ignore
+/implementation/evidence/e4-local/review/e4-real-20261201b/E4_PILOT_REAL_20261201_RESULT.json -export-ignore
+/.omo/** export-ignore
+/[0-9][0-9]_*.md export-ignore
+/CREWMUNK_GOAL.md export-ignore
+/DOSSIER.md export-ignore
+/PROMPT_*.md export-ignore
+/VERIFICATION_NOMS_PROJET_*.md export-ignore

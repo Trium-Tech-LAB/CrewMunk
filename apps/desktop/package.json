@@ -1,0 +1,17 @@
+{
+  "name": "@crewmunk/desktop",
+  "private": true,
+  "license": "Apache-2.0",
+  "version": "0.1.1",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "package": "pnpm -w build && node fetch-runtime.mjs && tauri build",
+    "test": "node --test update-publication.test.mjs fetch-runtime.test.mjs setup-layout.test.mjs",
+    "test:native": "node test-native.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@tauri-apps/cli": "2.12.6"
+  }
+}

@@ -1,0 +1,83 @@
+build::pnpm build
+biome::./node_modules/.bin/biome check .
+verify::pnpm verify
+desktop-stage::node apps/desktop/fetch-runtime.mjs
+solo-postgres::CREWMUNK_PG_BIN_DIR=$PWD/.cache/desktop-runtime/stage/solo/postgres/bin pnpm --filter @crewmunk/api exec vitest run test/solo-postgres.test.ts
+restore-cause-postgres::CREWMUNK_PG_BIN_DIR=$PWD/.cache/desktop-runtime/stage/solo/postgres/bin pnpm --filter @crewmunk/api exec vitest run test/restore-cause-postgres.test.ts
+execution-maintenance-cli-postgres::CREWMUNK_PG_BIN_DIR=$PWD/.cache/desktop-runtime/stage/solo/postgres/bin pnpm --filter @crewmunk/api exec vitest run test/execution-maintenance-cli-postgres.test.ts
+desktop-test::pnpm --filter @crewmunk/desktop test
+desktop-native::CARGO_NET_OFFLINE=true pnpm --filter @crewmunk/desktop test:native
+e8-update-node::node --test quality/e8/release-manifest.test.mjs quality/e8/update-host-release.test.mjs
+e8-backup-r2-node::node --test quality/e8/backup-r2.test.mjs
+p5-update-local::node quality/e8/p5-update-local.mjs
+e4-sandbox-py::python3 -B -m unittest discover -s quality/e4/sandbox -p 'test_*.py'
+pigo-py::python3 -B -m unittest discover -s quality/pi-go -p 'test_*.py'
+e4-pigo-node::node --test quality/e4/*.test.mjs quality/pi-go/*.test.mjs
+harness-corpus-py::python3 -B -m unittest discover -s quality/harness-corpus -p 'test_*.py'
+harness-corpus-node::node --test quality/harness-corpus/harness-corpus.test.mjs
+bootstrap::node --test operations/staging/bootstrap.test.mjs operations/staging/caddyfile.test.mjs
+vps-node::CREWMUNK_PG_BIN_DIR=$PWD/.cache/desktop-runtime/stage/solo/postgres/bin node --test infra/vps/vps.test.mjs
+e7-node::node --test quality/e7/workflow-background.test.mjs quality/e7/four-areas.test.mjs
+e6-fault-tail-node::node --test quality/e6/fault-tail.test.mjs
+e1-api::pnpm test:e1:api
+e1-browser::pnpm test:e2e
+e2-api::pnpm test:e2:api
+e3-api::pnpm test:e3:api
+e3-browser::pnpm test:e3:browser
+e6-active-revocation-local::node quality/e6/active-revocation-local.mjs
+e6-authority-outage-local::node quality/e6/authority-outage-local.mjs
+e6-authority-race-local::node quality/e6/authority-race-local.mjs
+e6-budget-reconciliation-local::node quality/e6/budget-reconciliation-local.mjs
+e6-dispatch-pin-local::node quality/e6/dispatch-pin-local.mjs
+e6-effect-authority-local::node quality/e6/effect-authority-local.mjs
+e6-effect-fence-local::node quality/e6/effect-fence-local.mjs
+e6-go-pilot-authority-local::node quality/e6/go-pilot-authority-local.mjs
+pi-go-stack-local::node quality/pi-go/pi-go-stack-local.mjs
+pi-go-two-harness-local::node quality/pi-go/pi-go-stack-local.mjs --two-harness
+e4-go-pilot-launcher-local::node quality/e4/go-pilot-launcher-local.mjs
+e4-go-pilot-launcher-memory-local::node quality/e4/go-pilot-launcher-local.mjs --iris-memory-tests
+e4-pilot-path-local::node quality/e4/pilot-path-local.mjs
+e4-pilot-path-real-task-local::node quality/e4/pilot-path-local.mjs --real-task
+e6-handover-owner-local::node quality/e6/handover-owner-local.mjs
+e6-heldout-review-local::node quality/e6/heldout-review-local.mjs
+e6-hostile-output-local::node quality/e6/hostile-output-local.mjs
+e6-iris-acceptance-migration-local::node quality/e6/iris-acceptance-migration-local.mjs
+e6-people-access-migration-local::node quality/e6/people-access-migration-local.mjs
+e6-execution-profiles-migration-local::node quality/e6/execution-profiles-migration-local.mjs
+e6-iris-autonomy-local::node quality/e6/iris-autonomy-local.mjs
+e6-member-continuity-local::node quality/e6/member-continuity-local.mjs
+e6-named-handover-local::node quality/e6/named-handover-local.mjs
+e6-parallel-worker-local::node quality/e6/parallel-worker-local.mjs
+e6-pilot-effect-authority-local::node quality/e6/pilot-effect-authority-local.mjs
+e6-private-context-local::node quality/e6/private-context-local.mjs
+e6-role-quorum-local::node quality/e6/role-quorum-local.mjs
+e6-screen-routes-local::node quality/e6/screen-routes-local.mjs
+e6-shared-budget-http-local::node quality/e6/shared-budget-http-local.mjs
+e6-shared-budget-local::node quality/e6/shared-budget-local.mjs
+e6-stream-authority-local::node quality/e6/stream-authority-local.mjs
+e6-stream-load-local::node quality/e6/stream-load-local.mjs
+e6-worker-fence-local::node quality/e6/worker-fence-local.mjs
+e6-two-api-process-local::node quality/e6/two-api-process-local.mjs
+e6-worker-progress-local::node quality/e6/worker-progress-local.mjs
+e6-workflow-logout-local::node quality/e6/workflow-logout-local.mjs
+e6-workflow-slot-migration-local::node quality/e6/workflow-slot-migration-local.mjs
+forge03::pnpm test:forge03
+forge04::pnpm test:forge04
+forge05::pnpm test:forge05
+forge07::pnpm test:forge07
+e3-git-build::pnpm test:e3:git-build
+e10-pilot::pnpm test:e10:pilot
+iris-maps::PLAYWRIGHT_BROWSERS_PATH=$PWD/.cache/ms-playwright pnpm test:iris:cartes
+e6-profile-saturation-local::node quality/e6/profile-saturation-local.mjs
+e6-fault-controls-local::node quality/e6/fault-controls-local.mjs
+e8-restore-local::node quality/e8/restore-local.mjs
+e8-restore-old-writer::node quality/e8/restore-local.mjs --old-writer
+e8-https-proxy-origin-local::PLAYWRIGHT_BROWSERS_PATH=$PWD/.cache/ms-playwright node quality/e8/https-proxy-origin-local.mjs
+vps-deploy-local::node quality/vps/deploy-local.mjs
+vps-bridge-local::node quality/vps/bridge-local.mjs
+e8-https-workflow::PLAYWRIGHT_BROWSERS_PATH=$PWD/.cache/ms-playwright node quality/e8/https-proxy-origin-local.mjs --workflow
+e8-https-restore-workflow::PLAYWRIGHT_BROWSERS_PATH=$PWD/.cache/ms-playwright node quality/e8/https-proxy-origin-local.mjs --restore-workflow
+e8-https-drain-workflow::PLAYWRIGHT_BROWSERS_PATH=$PWD/.cache/ms-playwright node quality/e8/https-proxy-origin-local.mjs --drain-workflow
+e8-mixed-client-local::PLAYWRIGHT_BROWSERS_PATH=$PWD/.cache/ms-playwright node quality/e8/mixed-client-local.mjs
+desktop-dmg::CI=true CARGO_NET_OFFLINE=true pnpm --filter @crewmunk/desktop package --bundles app,dmg -- --locked
+desktop-smoke::node apps/desktop/smoke-solo.mjs $PWD/apps/desktop/src-tauri/target/release/bundle/macos/Crewmunk.app/Contents/MacOS/node $PWD/apps/desktop/src-tauri/target/release/bundle/macos/Crewmunk.app/Contents/Resources/solo

@@ -1,0 +1,136 @@
+Crewmunk desktop: third-party software bundled for the local solo mode
+========================================================================
+
+Private test build, not published. The macOS and Windows packages embed the
+programs below unmodified (only unused files are left out). Their licence
+texts are shipped in the package under solo/licenses/node.txt and
+solo/postgres/server_license.txt.
+
+Node.js 24.22.1
+  Source:  https://nodejs.org/dist/v24.22.1/
+  Licence: MIT, with the notices of its bundled components (OpenSSL under
+           Apache-2.0, ICU under the Unicode licence, libuv, V8, llhttp,
+           undici, npm and others) in its LICENSE file.
+           https://github.com/nodejs/node/blob/v24.22.1/LICENSE
+
+PostgreSQL 18.7 (EDB binary distribution)
+  Source:  https://www.enterprisedb.com/download-postgresql-binaries
+  Licence: The PostgreSQL Licence (BSD/MIT-style).
+           https://www.postgresql.org/about/licence/
+  Bundled programs: postgres, initdb, pg_ctl, pg_dump, their extension
+  modules (contrib) and share/ data. Left out: pgAdmin, StackBuilder,
+  documentation, headers, JIT (llvmjit) and the Perl, Python and Tcl
+  procedural languages.
+
+Libraries shipped with the EDB PostgreSQL binaries (macOS dylibs, Windows DLLs):
+  OpenSSL 3 (libssl, libcrypto)  Apache-2.0
+                                 https://www.openssl.org/source/license.html
+  ICU 77 (libicu*)               Unicode License V3
+                                 https://github.com/unicode-org/icu/blob/main/LICENSE
+  libxml2                        MIT  https://gitlab.gnome.org/GNOME/libxml2/-/blob/master/Copyright
+  libxslt                        MIT  https://gitlab.gnome.org/GNOME/libxslt/-/blob/master/Copyright
+  zlib                           zlib licence  https://zlib.net/zlib_license.html
+  LZ4                            BSD-2-Clause  https://github.com/lz4/lz4/blob/dev/lib/LICENSE
+  Zstandard (libzstd)            BSD-3-Clause  https://github.com/facebook/zstd/blob/dev/LICENSE
+  MIT Kerberos (libkrb5, libgssapi_krb5, libk5crypto, libcom_err, libkrb5support, libgssrpc)
+                                 MIT-style  https://web.mit.edu/kerberos/krb5-latest/doc/mitK5license.html
+  GNU libiconv (libiconv)        LGPL-2.1-or-later  https://www.gnu.org/software/libiconv/
+  GNU gettext runtime (libintl, Windows)
+                                 LGPL-2.1-or-later  https://www.gnu.org/software/gettext/
+  libcurl                        curl licence (MIT-style)  https://curl.se/docs/copyright.html
+  libedit (macOS)                BSD-3-Clause  https://thrysoee.dk/editline/
+  libuuid (macOS)                BSD-3-Clause  https://sourceforge.net/projects/libuuid/
+  The LGPL libraries are dynamically linked and shipped unmodified as
+  separate files, so they can be replaced.
+
+Microsoft Visual C++ 2015-2022 runtime (Windows package only)
+  Files:   vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll, copied app-local
+           next to postgres.exe at build time from the build host's Visual Studio
+           VC\Redist\MSVC\<version>\x64\Microsoft.VC143.CRT, each checked
+           Authenticode-valid and signed by Microsoft. Shipped with the owner's
+           approval (D42).
+  Terms:   Microsoft Visual C++ Redistributable, distributable code under the
+           Microsoft Software License Terms of Visual Studio ("Distributable
+           Code" / redist.txt); redistributed unmodified, with an application,
+           for its use only.
+           https://visualstudio.microsoft.com/license-terms/
+           https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
+
+The API server bundle (solo/server/node_modules) holds the npm packages of the
+repository's pnpm-lock.yaml for @crewmunk/api in production, without the
+packages reached only as optional peers; each package keeps its own licence
+file in its directory.
+
+The web app (solo/web) bundles, minified into its JavaScript:
+
+qr 0.7.2 (QR code encoder for the two-step verification setup, D22)
+  Source:  https://github.com/paulmillr/qr
+  Licence: dual MIT or Apache-2.0; used here under MIT, whose text follows.
+
+  The MIT License (MIT)
+
+  Copyright (c) 2023 Paul Miller (https://paulmillr.com)
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the “Software”), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+  THE SOFTWARE.
+
+lucide-react 1.72.0 (the interface icons, D29; only the icons the app imports)
+  Source:  https://github.com/lucide-icons/lucide
+  Licence: ISC, whose text follows. The icons used here that Lucide derives
+           from the Feather project are also under Feather's MIT licence,
+           whose text follows the ISC one: arrow-left, check, chevron-right, circle-help,
+           circle-x, clock, info, lock, panel-left, plus, search, target, triangle-alert, x.
+           (apps/web/test/icons.test.tsx derives this list from the imports.)
+
+  ISC License
+
+  Copyright (c) 2026 Lucide Icons and Contributors
+
+  Permission to use, copy, modify, and/or distribute this software for any
+  purpose with or without fee is hereby granted, provided that the above
+  copyright notice and this permission notice appear in all copies.
+
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+  WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+  MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+  ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+  WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+  ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+  OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+  The MIT License (MIT) (for the icons derived from Feather)
+
+  Copyright (c) 2013-present Cole Bemis
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.

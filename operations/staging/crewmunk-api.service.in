@@ -1,0 +1,36 @@
+[Unit]
+Description=CrewMunk staging API with its in-process workflow worker
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+User=@USER@
+Group=@USER@
+WorkingDirectory=/opt/crewmunk/release
+EnvironmentFile=/etc/crewmunk/api.env
+Environment=NODE_ENV=production
+Environment=CREWMUNK_WEB_TRANSPORT=tls-proxy
+Environment=CREWMUNK_WORKFLOW_MODE=staging-deterministic
+Environment=CREWMUNK_WORKFLOW_STATE_ROOT=/var/lib/crewmunk/workflow
+ExecStart=/usr/bin/node /opt/crewmunk/release/apps/api/dist/main.js
+Restart=on-failure
+RestartSec=4s
+# Above the longest Iris call timeout (120 s): a stop waits for a learning call in flight (D32).
+TimeoutStopSec=150
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+ReadWritePaths=/var/lib/crewmunk/workflow
+
+[Install]
+WantedBy=multi-user.target

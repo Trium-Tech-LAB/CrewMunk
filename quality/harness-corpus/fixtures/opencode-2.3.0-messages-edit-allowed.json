@@ -1,0 +1,122 @@
+{
+ "promptId": "msg_5c63971729edd979e77d8460",
+ "sessionId": "ses_dc4fd2d6affeUl0pw1gS6aH2F2",
+ "messages": [
+  {
+   "id": "msg_5c63971729edd979e77d8460",
+   "time": {
+    "created": 1796286370461
+   },
+   "text": "CREWMUNK_WIRE_PUBLIC_INPUT",
+   "type": "user"
+  },
+  {
+   "id": "msg_23b02d2a10019bOMPrM735HTvM",
+   "time": {
+    "created": 1796286370466,
+    "firstToken": 1796286370471,
+    "streamed": 1796286370474,
+    "completed": 1796286370477
+   },
+   "type": "assistant",
+   "agent": "build",
+   "model": {
+    "id": "deepseek-v4.1-flash",
+    "providerID": "crewmunk-recipe"
+   },
+   "content": [
+    {
+     "type": "tool",
+     "id": "call_crewmunk_edit_witness",
+     "name": "edit",
+     "executed": false,
+     "state": {
+      "status": "completed",
+      "input": {
+       "path": "witness.py",
+       "oldString": "    return 17",
+       "newString": "    return 23",
+       "replaceAll": false
+      },
+      "content": [
+       {
+        "type": "text",
+        "text": "Edited witness.py (1 replacement)"
+       }
+      ],
+      "metadata": {
+       "files": [
+        {
+         "file": "witness.py",
+         "patch": "Index: witness.py\n===================================================================\n--- witness.py\n+++ witness.py\n@@ -1,2 +1,2 @@\n def witness():\n-    return 17\n+    return 23\n",
+         "status": "modified",
+         "additions": 1,
+         "deletions": 1
+        }
+       ],
+       "truncated": false
+      }
+     },
+     "time": {
+      "created": 1796286370471,
+      "ran": 1796286370473,
+      "completed": 1796286370476
+     }
+    }
+   ],
+   "finish": "tool-calls",
+   "rawFinish": "tool_calls",
+   "cost": 0,
+   "tokens": {
+    "input": 4,
+    "output": 2,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   }
+  },
+  {
+   "id": "msg_23b02d2b0001bsB3SHL3AMJpKq",
+   "time": {
+    "created": 1796286370481,
+    "firstToken": 1796286370484,
+    "streamed": 1796286370486,
+    "completed": 1796286370486
+   },
+   "type": "assistant",
+   "agent": "build",
+   "model": {
+    "id": "deepseek-v4.1-flash",
+    "providerID": "crewmunk-recipe"
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "CREWMUNK_WIRE_SECOND_RESPONSE"
+    }
+   ],
+   "finish": "stop",
+   "rawFinish": "stop",
+   "cost": 0,
+   "tokens": {
+    "input": 4,
+    "output": 2,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   }
+  },
+  {
+   "id": "msg_23b02d2ba001i3B3Xrtm50Bt2V",
+   "time": {
+    "created": 1796286370490
+   },
+   "type": "idle",
+   "outcome": "succeeded"
+  }
+ ]
+}

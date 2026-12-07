@@ -1,0 +1,143 @@
+{
+  "format": "crewmunk-e4-real-pilot-result-v1",
+  "date": "2026-12-01",
+  "reviewedSha": "f4021c49269fd852496b88a97911b633e1d4d995",
+  "profileSha256": "35379d51d03395ed961d16f560304ee106781bee174df74cd7335d79959fb69e",
+  "lotRoot": "~/.crewmunk-private/e4-go-2026-12-01b",
+  "predecessorRoot": "~/.crewmunk-private/e4-go-2026-12-01",
+  "decisions": [
+    "D50",
+    "D53",
+    "D55"
+  ],
+  "model": "deepseek-v4.1-flash",
+  "provider": "OpenCode Go",
+  "independentGo": "2026-12-01, (a) probe GO and (b) launch with two runs GO, findings 1-9 applied; command file .cache/E4_SESSION_COMMANDS_f4021c49.md (untracked, sha256 7d363299b64f24c3cba4bc8e0db987487a223ea3fb20976cab8160509886d49b, last modified before the probe)",
+  "installDigestsRechecked": 15,
+  "keychainForm": "-T /usr/bin/security (no dialog); attestation prefix from ~/.claude/.env, matched by the probe (no KEY_BINDING_FAILED)",
+  "checks": {
+    "ownerApiKeyPage": "owner, once, before the probe (key active, no expiry, models.request, covered member, only active personal key, same as Keychain and .env)",
+    "consoleGoPage": "Tech Lead readings under the owner hand-over (not seen by the owner), before the probe, run 1 and run 2: Go subscription active, Extra Usage off (Use credit unchecked, 0.00 USD credit), 5-hour 0 %, weekly 0 %, monthly 10 %, DeepSeek V4.1 Flash enabled (the Console lists it as \"DeepSeek V4.1 Flash 1017\")",
+    "admission": "the owner clicked both admissions (the Tech Lead never clicked them); the owner pressed Enter in the launcher tab (dry run refused E4_HOST_REVIEW_OUTSIDE_WINDOW, then run 1, run 2) because the Tech Lead tools could not type in that terminal tab"
+  },
+  "probe": {
+    "status": "RECEIPT_SHAPE_OK",
+    "attemptConsumed": true,
+    "observed": {
+      "model": "deepseek-v4.1-flash",
+      "promptTokens": 68,
+      "completionTokens": 34,
+      "costUsd": 0,
+      "listCostUsd": 0.0000306,
+      "allowanceUsd": 0.00001836,
+      "billingSource": "go"
+    },
+    "predecessorMarkerSha256": "6fb9bff1f95713216dc6e6f69f17d6603b25d7ce0d4c09989125138bafcc518c"
+  },
+  "carry": {
+    "carriedMicros": 0,
+    "predecessorLedgerSha256": "843a93ef0faae07d18f9507bd7c908d8893520c0bb69151f47b8bc9a8d0cd689",
+    "predecessorMarkerSha256": "6fb9bff1f95713216dc6e6f69f17d6603b25d7ce0d4c09989125138bafcc518c"
+  },
+  "runs": [
+    {
+      "run": "first",
+      "attemptId": "4e26de6a-c7d5-4305-893a-9dba1ffd7f10",
+      "launcherLine": "first run finished, 2 Go call(s), 2 settled, counts consistent",
+      "d53": {
+        "onlyWitnessChanged": true,
+        "completedEdits": 1,
+        "modelSteps": 2,
+        "realModelCalls": 2,
+        "stderrTail": "absent",
+        "proof": "exact witness bytes, at least one completed edit, a final reply and session success are asserted in the guest code (dispatch_recipe_probe.py); evidence: harness JSON present, .stderr absent, success-shaped content"
+      }
+    },
+    {
+      "run": "second",
+      "attemptId": "a4957534-4ff0-4dca-b63a-23a98e8d21ff",
+      "launcherLine": "second run finished, 2 Go call(s), 2 settled, counts consistent",
+      "d53": {
+        "onlyWitnessChanged": true,
+        "completedEdits": 1,
+        "modelSteps": 2,
+        "realModelCalls": 2,
+        "stderrTail": "absent",
+        "proof": "exact witness bytes, at least one completed edit, a final reply and session success are asserted in the guest code (dispatch_recipe_probe.py); evidence: harness JSON present, .stderr absent, success-shaped content"
+      }
+    }
+  ],
+  "ledger": {
+    "attempts": [
+      "finished",
+      "finished"
+    ],
+    "calls": [
+      {
+        "status": "completed",
+        "costUsd": 0,
+        "billingSource": "go",
+        "model": "deepseek-v4.1-flash",
+        "promptTokens": 1327,
+        "completionTokens": 80
+      },
+      {
+        "status": "completed",
+        "costUsd": 0,
+        "billingSource": "go",
+        "model": "deepseek-v4.1-flash",
+        "promptTokens": 1424,
+        "completionTokens": 3
+      },
+      {
+        "status": "completed",
+        "costUsd": 0,
+        "billingSource": "go",
+        "model": "deepseek-v4.1-flash",
+        "promptTokens": 1327,
+        "completionTokens": 83
+      },
+      {
+        "status": "completed",
+        "costUsd": 0,
+        "billingSource": "go",
+        "model": "deepseek-v4.1-flash",
+        "promptTokens": 1427,
+        "completionTokens": 3
+      }
+    ],
+    "reservedMicros": 1000000,
+    "unrecordedTriggerHoldMicros": 500000
+  },
+  "spendEur": 0,
+  "budgetBoundEur": 5,
+  "consoleReconciliation": {
+    "requests": [
+      "17:19:22 probe 102 tokens",
+      "17:55:14 run 1",
+      "17:55:16 run 1",
+      "17:57:23 run 2",
+      "17:57:25 run 2"
+    ],
+    "timezone": "Europe/Paris",
+    "between": "nothing; previous request 08:39:03 (Iris run)",
+    "monthlyGoUsageAfter": "10 %",
+    "extraUsage": "off",
+    "readBy": "Tech Lead, Console Logs page, after 17:57:25 and before the receipt commit; attested, no export"
+  },
+  "qualified": "QUALIFIED by the independent non-author reviewer (Opus), 2026-12-01, after the run; D50, D53, D55 met; verified locally against the ledger, receipts, harness files and old-root hashes; Console checks and owner actions attested only",
+  "cleanup": "the launcher was stopped by the Tech Lead with kill -INT <launcher pid> (the command file asked for Ctrl-C in its tab; the terminal tool refused because the owner had typed there; same signal path); container ls empty; worker.sock gone; database removed by the stack; attestation deleted; pilot worktree removed; lock released",
+  "followUps": [
+    "e4-go-2026-12-01b cannot run again (both attempts used) nor pass its money on (it has a ledger and no Iris launch)",
+    "owner rotates the Go key for key hygiene: Keychain item back in -T \"\" form (it was -T /usr/bin/security during the session), update ~/.claude/.env",
+    "relay should require reasoning_effort low in pilot mode (today guaranteed by the pinned profile only)",
+    "first-run request still offered « Admettre » after it finished (pre-U3 UI at f4021c49; fixed by UI-FLOW U3)"
+  ],
+  "budgetCounted": {
+    "holdEur": 0.5,
+    "carriedEur": 0,
+    "keptReservationsEur": 1.0,
+    "totalEur": 1.5,
+    "boundEur": 5
+  }
+}

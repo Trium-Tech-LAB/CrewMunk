@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "externalBin": ["../../../.cache/desktop-runtime/stage/bin/node"],
+    "resources": {
+      "../../../.cache/desktop-runtime/stage/solo/": "solo/"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+[Unit]
+Description=Gardien FORGE07 de Crewmunk pour @FORGE@
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/opt/crewmunk-forge07/operations/forge07/guard.mjs
+
+[Service]
+Type=simple
+User=crewmunk-forge07-@FORGE@
+Group=crewmunk-forge07-@FORGE@
+Environment=CREWMUNK_FORGE07_CONFIG=/etc/crewmunk-forge07/@FORGE@
+Environment=CREWMUNK_FORGE07_STATE=/var/lib/crewmunk-forge07-@FORGE@
+WorkingDirectory=/var/lib/crewmunk-forge07-@FORGE@
+ExecStart=/usr/bin/node /opt/crewmunk-forge07/operations/forge07/guard.mjs @FORGE@
+Restart=on-failure
+RestartSec=4s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+ReadWritePaths=/var/lib/crewmunk-forge07-@FORGE@
+StandardOutput=journal
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

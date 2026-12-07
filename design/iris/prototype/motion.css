@@ -1,0 +1,95 @@
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-hover: 160ms;
+  --motion-press: 120ms;
+  --motion-view: 160ms;
+  --motion-enter-distance: 4px;
+}
+
+.view-enter {
+  animation: iris-view-enter var(--motion-view) var(--ease-out) both;
+}
+@keyframes iris-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-enter-distance));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.motion-button,
+button {
+  transition: background-color var(--motion-hover) ease, border-color var(--motion-hover) ease,
+    color var(--motion-hover) ease, transform var(--motion-press) var(--ease-out);
+}
+.motion-button:active,
+button:active {
+  transform: scale(0.98);
+}
+
+.dialog-panel,
+.toast {
+  transition: opacity var(--motion-view) var(--ease-out), transform var(--motion-view)
+    var(--ease-out);
+}
+dialog.dialog-panel[open],
+dialog[open] .dialog-panel {
+  opacity: 1;
+  transform: translateY(0);
+}
+@starting-style {
+  dialog.dialog-panel[open],
+  dialog[open] .dialog-panel {
+    opacity: 0;
+    transform: translateY(var(--motion-enter-distance));
+  }
+}
+.toast {
+  opacity: 1;
+  transform: translateY(0);
+}
+.toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(var(--motion-enter-distance));
+}
+@starting-style {
+  .toast {
+    opacity: 0;
+    transform: translateY(var(--motion-enter-distance));
+  }
+}
+
+[data-keyboard-nav] .view-enter,
+.view-enter[data-keyboard-nav] {
+  animation: none;
+}
+[data-keyboard-nav] button:active,
+[data-keyboard-nav] .motion-button:active {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-enter-distance: 0px;
+  }
+  .view-enter {
+    animation: none;
+  }
+  .dialog-panel,
+  .toast {
+    transition: opacity 120ms ease;
+    transform: none;
+  }
+  button,
+  .motion-button {
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+  button:active,
+  .motion-button:active,
+  .toast[data-leaving] {
+    transform: none;
+  }
+}

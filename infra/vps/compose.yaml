@@ -1,0 +1,146 @@
+# CrewMunk on the VPS dedicated to it (DECISIONS.md D51; implementation/VPS_DEPLOY_RUNBOOK.md).
+#   sudo docker compose -f /opt/crewmunk/release/infra/vps/compose.yaml <command>
+# Its own PostgreSQL 18. Only `edge`, CrewMunk's own Caddy, publishes ports: 443 (D23: Cloudflare's
+# origin certificate and Authenticated Origin Pulls) and 80 (a redirect to HTTPS, nothing else).
+# Docker-published ports bypass ufw; ufw allows 22, 80 and 443 anyway, and nothing else is published.
+# The API listens on 127.0.0.1 and opens PostgreSQL on 127.0.0.1 only (apps/api/src/main.ts,
+# packages/db/src/index.ts), so postgres, api and web share one network namespace, held by `pod`
+# so that a restart of any of them keeps the others' loopback. `edge` reaches only web's :8080,
+# over the network crewmunk_edge, under the alias crewmunk-origin.
+# Images are pinned by multi-arch index digest (linux/amd64 and linux/arm64 listed), the tag beside it.
+name: crewmunk
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  pod:
+    # The PostgreSQL image already pinned for the database, running only `sleep`.
+    image: docker.io/library/postgres@sha256:41fc5342eefba6cc2ccda736aaf034bbbb7c3df0fdb81516eba1ba33f360162c # 18.0
+    command: ["sleep", "infinity"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    networks:
+      edge:
+        aliases: [crewmunk-origin]
+    logging: *logging
+
+  postgres:
+    image: docker.io/library/postgres@sha256:41fc5342eefba6cc2ccda736aaf034bbbb7c3df0fdb81516eba1ba33f360162c # 18.0
+    # infra/backup-r2.mjs runs pg_dump in this container, by this name.
+    container_name: crewmunk-postgres
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+    network_mode: service:pod
+    depends_on: [pod]
+    env_file: /etc/crewmunk/postgres.env
+    volumes:
+      - pgdata:/var/lib/postgresql
+    shm_size: 128m
+    stop_grace_period: 60s
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=crewmunk", "--dbname=postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    logging: *logging
+
+  api:
+    # Node >=24.22.1 <25 (package.json engines), pinned by digest.
+    image: docker.io/library/node@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c # 24.22.1-slim
+    network_mode: service:pod
+    depends_on:
+      postgres:
+        condition: service_healthy
+    user: "10001:10001"
+    working_dir: /srv/crewmunk/release
+    # The workflow worker runs inside this process (CREWMUNK_WORKFLOW_MODE, api.env).
+    command: ["node", "apps/api/dist/main.js"]
+    env_file: /etc/crewmunk/api.env
+    volumes:
+      - /opt/crewmunk/release:/srv/crewmunk/release:ro
+      - /var/lib/crewmunk:/var/lib/crewmunk
+      # D65: the Go pilot config (go-provision, 0600 uid 10001), read only with staging-go-pilot
+      # (api.env, runbook §21). The host directory is 0700 uid 10001; unused otherwise.
+      - /etc/crewmunk/go-pilot:/etc/crewmunk-go:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Above the longest Iris call timeout (120 s): a stop waits for a learning call in flight (D32).
+    stop_grace_period: 150s
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/readyz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    logging: *logging
+
+  web:
+    image: docker.io/library/caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 # 2.11.9-alpine
+    network_mode: service:pod
+    depends_on: [api]
+    user: "10002:10002"
+    command: ["caddy", "run", "--config", "/etc/crewmunk-vps/origin.Caddyfile", "--adapter", "caddyfile"]
+    volumes:
+      - /opt/crewmunk/release/infra/vps:/etc/crewmunk-vps:ro
+      - /opt/crewmunk/release/apps/web/dist:/srv/web:ro
+    environment:
+      XDG_DATA_HOME: /data
+      XDG_CONFIG_HOME: /config
+    read_only: true
+    tmpfs: [/data, /config]
+    cap_drop: [ALL]
+    # The image grants this capability to its caddy binary; without it in the bounding set the
+    # binary does not start. no-new-privileges keeps the unprivileged user from gaining it.
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    logging: *logging
+
+  edge:
+    # TLS for the public host name, then web. Its configuration and TLS files live outside the
+    # release, in /opt/crewmunk/edge (`vps.mjs site`, runbook step 9). The P5 updater never
+    # recreates it: no service it recreates depends on it.
+    image: docker.io/library/caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 # 2.11.9-alpine
+    command: ["caddy", "run", "--config", "/etc/caddy/crewmunk/crewmunk.caddy", "--adapter", "caddyfile"]
+    ports: ["80:80", "443:443"]
+    networks: [edge]
+    volumes:
+      - /opt/crewmunk/edge:/etc/caddy/crewmunk:ro
+    environment:
+      XDG_DATA_HOME: /data
+      XDG_CONFIG_HOME: /config
+    read_only: true
+    tmpfs: [/data, /config]
+    # The image's root user reads origin.key (0600 root) as its owner, with no other capability.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata:
+
+networks:
+  edge:
+    # Created by the runbook (step 6), as the P5 Linux lab does (quality/e8/p5-update-linux-local.mjs).
+    name: crewmunk_edge
+    external: true

@@ -1,0 +1,25 @@
+[Unit]
+Description=CrewMunk staging encrypted off-host backup to R2 (infra/backup-r2.mjs)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# Root for docker exec into crewmunk-postgres; the service user stays out of the docker group.
+EnvironmentFile=/etc/crewmunk/api.env
+EnvironmentFile=/etc/crewmunk/backup.env
+Environment=CREWMUNK_WORKFLOW_STATE_ROOT=/var/lib/crewmunk/workflow
+Environment=CREWMUNK_BACKUP_RECIPIENT=/etc/crewmunk/backup-recipient.pem
+ExecStart=/usr/bin/node /usr/local/lib/crewmunk/infra/backup-r2.mjs backup
+TimeoutStartSec=1h
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH

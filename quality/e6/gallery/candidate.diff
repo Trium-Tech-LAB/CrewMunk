@@ -1,0 +1,71 @@
+diff --git a/index.html b/index.html
+index a449368..333c57a 100644
+--- a/index.html
++++ b/index.html
+@@ -64,32 +64,45 @@
+         height: 20px;
+         accent-color: #34664d;
+       }
++      button {
++        margin-top: 20px;
++        padding: 10px 16px;
++        border: 1px solid #34664d;
++        border-radius: 8px;
++        background: #fff;
++        color: #264d3a;
++        font: inherit;
++      }
++      button:focus-visible { outline: 3px solid #245a9e; outline-offset: 3px; }
+     </style>
+   </head>
+   <body>
+     <main>
+       <h1>Sélection de photos</h1>
+-      <p id="instructions">Choisissez une photo parmi les trois images d’exemple.</p>
+-      <fieldset aria-describedby="instructions">
+-        <legend>Photos disponibles</legend>
+-        <div class="gallery">
+-          <label class="photo">
+-            <span class="image summit" aria-hidden="true"></span>
+-            <span>Sommet</span>
+-            <input type="radio" name="photo" value="summit">
+-          </label>
+-          <label class="photo">
+-            <span class="image coast" aria-hidden="true"></span>
+-            <span>Côte</span>
+-            <input type="radio" name="photo" value="coast">
+-          </label>
+-          <label class="photo">
+-            <span class="image woods" aria-hidden="true"></span>
+-            <span>Forêt</span>
+-            <input type="radio" name="photo" value="woods">
+-          </label>
+-        </div>
+-      </fieldset>
++      <p id="selection-guide">Choisissez une ou plusieurs photos. Réinitialisez la sélection pour tout désélectionner.</p>
++      <form>
++        <fieldset aria-describedby="selection-guide">
++          <legend>Photos disponibles</legend>
++          <div class="gallery">
++            <label class="photo">
++              <span class="image summit" aria-hidden="true"></span>
++              <span>Sommet</span>
++              <input type="checkbox" name="photo" value="summit">
++            </label>
++            <label class="photo">
++              <span class="image coast" aria-hidden="true"></span>
++              <span>Côte</span>
++              <input type="checkbox" name="photo" value="coast">
++            </label>
++            <label class="photo">
++              <span class="image woods" aria-hidden="true"></span>
++              <span>Forêt</span>
++              <input type="checkbox" name="photo" value="woods">
++            </label>
++          </div>
++        </fieldset>
++        <button type="reset">Réinitialiser la sélection</button>
++      </form>
+     </main>
+   </body>
+ </html>

@@ -1,0 +1,298 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-19T15:51:00Z",
+  "title": "Design System: Crewmunk public site",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f8f8f3",
+        "tonalRamp": [
+          "oklch(15% 0.0030 106.5)",
+          "oklch(27% 0.0050 106.5)",
+          "oklch(39% 0.0062 106.5)",
+          "oklch(51% 0.0066 106.5)",
+          "oklch(63% 0.0061 106.5)",
+          "oklch(75% 0.0047 106.5)",
+          "oklch(87% 0.0026 106.5)",
+          "oklch(95% 0.0010 106.5)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#192236",
+        "tonalRamp": [
+          "oklch(15% 0.0183 265.2)",
+          "oklch(27% 0.0302 265.2)",
+          "oklch(39% 0.0379 265.2)",
+          "oklch(51% 0.0402 265.2)",
+          "oklch(63% 0.0369 265.2)",
+          "oklch(75% 0.0285 265.2)",
+          "oklch(87% 0.0160 265.2)",
+          "oklch(95% 0.0063 265.2)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Text",
+        "canonical": "#3e4959",
+        "tonalRamp": [
+          "oklch(15% 0.0139 257.7)",
+          "oklch(27% 0.0230 257.7)",
+          "oklch(39% 0.0288 257.7)",
+          "oklch(51% 0.0306 257.7)",
+          "oklch(63% 0.0281 257.7)",
+          "oklch(75% 0.0217 257.7)",
+          "oklch(87% 0.0122 257.7)",
+          "oklch(95% 0.0048 257.7)"
+        ]
+      },
+      "iris": {
+        "role": "primary",
+        "displayName": "Iris",
+        "canonical": "#344daf",
+        "tonalRamp": [
+          "oklch(15% 0.0722 268.6)",
+          "oklch(27% 0.1192 268.6)",
+          "oklch(39% 0.1496 268.6)",
+          "oklch(51% 0.1589 268.6)",
+          "oklch(63% 0.1459 268.6)",
+          "oklch(75% 0.1124 268.6)",
+          "oklch(87% 0.0631 268.6)",
+          "oklch(95% 0.0249 268.6)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#cdd1d4",
+        "tonalRamp": [
+          "oklch(15% 0.0027 239.9)",
+          "oklch(27% 0.0045 239.9)",
+          "oklch(39% 0.0057 239.9)",
+          "oklch(51% 0.0060 239.9)",
+          "oklch(63% 0.0056 239.9)",
+          "oklch(75% 0.0043 239.9)",
+          "oklch(87% 0.0024 239.9)",
+          "oklch(95% 0.0009 239.9)"
+        ]
+      },
+      "night": {
+        "role": "neutral",
+        "displayName": "Night",
+        "canonical": "#19223a",
+        "tonalRamp": [
+          "oklch(15% 0.0215 267.5)",
+          "oklch(27% 0.0355 267.5)",
+          "oklch(39% 0.0445 267.5)",
+          "oklch(51% 0.0473 267.5)",
+          "oklch(63% 0.0434 267.5)",
+          "oklch(75% 0.0334 267.5)",
+          "oklch(87% 0.0188 267.5)",
+          "oklch(95% 0.0074 267.5)"
+        ]
+      },
+      "moon": {
+        "role": "neutral",
+        "displayName": "Moon",
+        "canonical": "#edf0ff",
+        "tonalRamp": [
+          "oklch(15% 0.0092 277.0)",
+          "oklch(27% 0.0153 277.0)",
+          "oklch(39% 0.0192 277.0)",
+          "oklch(51% 0.0204 277.0)",
+          "oklch(63% 0.0187 277.0)",
+          "oklch(75% 0.0144 277.0)",
+          "oklch(87% 0.0081 277.0)",
+          "oklch(95% 0.0032 277.0)"
+        ]
+      },
+      "periwinkle": {
+        "role": "secondary",
+        "displayName": "Periwinkle",
+        "canonical": "#c5cfff",
+        "tonalRamp": [
+          "oklch(15% 0.0307 275.7)",
+          "oklch(27% 0.0507 275.7)",
+          "oklch(39% 0.0637 275.7)",
+          "oklch(51% 0.0676 275.7)",
+          "oklch(63% 0.0621 275.7)",
+          "oklch(75% 0.0478 275.7)",
+          "oklch(87% 0.0269 275.7)",
+          "oklch(95% 0.0106 275.7)"
+        ]
+      },
+      "hover": {
+        "role": "primary",
+        "displayName": "Hover",
+        "canonical": "#263d94",
+        "tonalRamp": [
+          "oklch(15% 0.0662 267.9)",
+          "oklch(27% 0.1093 267.9)",
+          "oklch(39% 0.1372 267.9)",
+          "oklch(51% 0.1457 267.9)",
+          "oklch(63% 0.1338 267.9)",
+          "oklch(75% 0.1031 267.9)",
+          "oklch(87% 0.0579 267.9)",
+          "oklch(95% 0.0228 267.9)"
+        ]
+      },
+      "selected": {
+        "role": "primary",
+        "displayName": "Selected",
+        "canonical": "#e9edfa",
+        "tonalRamp": [
+          "oklch(15% 0.0082 272.3)",
+          "oklch(27% 0.0135 272.3)",
+          "oklch(39% 0.0169 272.3)",
+          "oklch(51% 0.0180 272.3)",
+          "oklch(63% 0.0165 272.3)",
+          "oklch(75% 0.0127 272.3)",
+          "oklch(87% 0.0072 272.3)",
+          "oklch(95% 0.0028 272.3)"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#fff",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(27% 0.0000 0.0)",
+          "oklch(39% 0.0000 0.0)",
+          "oklch(51% 0.0000 0.0)",
+          "oklch(63% 0.0000 0.0)",
+          "oklch(75% 0.0000 0.0)",
+          "oklch(87% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Opening statement."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Roadmap heading."
+      },
+      "phase": {
+        "displayName": "Phase",
+        "purpose": "Italic phase titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Priority titles."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Opening explanation."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Screenshot captions."
+      }
+    },
+    "shadows": [
+      {
+        "name": "Mounted screenshot",
+        "value": "0 7px 20px rgb(0 0 0 / 20%)",
+        "purpose": "Separate a contained screen from its mount."
+      }
+    ],
+    "motion": [
+      {
+        "name": "Manual frame reveal",
+        "value": "360ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Show a selected screenshot under prefers-reduced-motion: no-preference."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "Board crop",
+        "value": "880px"
+      },
+      {
+        "name": "Single column",
+        "value": "680px"
+      },
+      {
+        "name": "Compact navigation",
+        "value": "435px"
+      },
+      {
+        "name": "Narrow masthead",
+        "value": "380px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Follow action",
+      "kind": "button",
+      "refersTo": "action",
+      "description": "The primary link leads to the request exhibit.",
+      "html": "<a class=\"ds-action\" href=\"#frame-request\" data-follow>Follow a photo request <svg class=\"ds-icon\" viewBox=\"0 0 20 20\" fill=\"none\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M3 10h14 M11 4l6 6-6 6\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></a>",
+      "css": ":host {font-family:var(--sans, \"Bricolage Grotesque\", system-ui, sans-serif);line-height:1.5;color:var(--ink, #192236);} .ds-action { display: inline-flex; gap: 12px; align-items: center; justify-content: center; min-height: 44px; margin-top: 14px; padding: 9px 15px; color: #fff; background: var(--iris, #344daf); border-radius: 5px; font-size: 15px; font-weight: 590; text-decoration: none; } .ds-icon { width: 19px; height: 19px; flex-shrink: 0; vertical-align: middle; } .ds-action .ds-icon { width: 17px; } .ds-action:hover { background: #263d94; } a:focus-visible, button:focus-visible { outline: 3px solid #2c5dcc; outline-offset: 4px; }"
+    },
+    {
+      "name": "Language navigation",
+      "kind": "nav",
+      "refersTo": "language",
+      "description": "The underline and weight identify the current edition.",
+      "html": "<nav aria-label=\"Language\" class=\"ds-languages\"><a href=\"index.html\" lang=\"en\" hreflang=\"en\" aria-label=\"English\" aria-current=\"page\">EN</a><a href=\"fr/index.html\" lang=\"fr\" hreflang=\"fr\" aria-label=\"Français\" data-language-link>FR</a></nav>",
+      "css": ":host {font-family:var(--sans, \"Bricolage Grotesque\", system-ui, sans-serif);line-height:1.5;color:var(--ink, #192236);} .ds-primary, .ds-languages { display: flex; align-items: center; } .ds-primary a, .ds-languages a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; color: var(--text, #3e4959); text-decoration: none; font-size: 15px; font-weight: 550; } .ds-languages { display: flex; align-items: center; } .ds-languages a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; color: var(--text, #3e4959); text-decoration: none; font-size: 15px; font-weight: 550; } .ds-languages [aria-current] { color: var(--ink, #192236); font-weight: 740; text-decoration: underline; text-decoration-color: var(--iris, #344daf); text-decoration-thickness: 2px; text-underline-offset: 5px; } .ds-primary a:hover, .ds-languages a:hover { color: var(--iris, #344daf); text-decoration: underline; } a:focus-visible, button:focus-visible { outline: 3px solid #2c5dcc; outline-offset: 4px; } .ds-languages {gap:2px;padding-left:clamp(12px, 1.7vw, 27px);border-left:1px solid var(--line, #cdd1d4);} .ds-languages a {min-width:36px;font-size:13px;}"
+    },
+    {
+      "name": "Close dialog",
+      "kind": "button",
+      "refersTo": "close",
+      "description": "A bordered button closes the enlarged screenshot.",
+      "html": "<button class=\"ds-light-close\" type=\"button\">Close <svg class=\"ds-icon\" viewBox=\"0 0 20 20\" fill=\"none\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M4 4l12 12 M16 4 4 16\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button>",
+      "css": ":host {font-family:var(--sans, \"Bricolage Grotesque\", system-ui, sans-serif);line-height:1.5;color:var(--ink, #192236);} .ds-light-close { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 7px 11px; color: var(--ink, #192236); background: transparent; border: 1px solid var(--line, #cdd1d4); cursor: pointer; } .ds-icon { width: 19px; height: 19px; flex-shrink: 0; vertical-align: middle; } .ds-light-close:hover { background: #e9edfa; } a:focus-visible, button:focus-visible { outline: 3px solid #2c5dcc; outline-offset: 4px; } button {font:inherit;}"
+    },
+    {
+      "name": "Exhibit caption",
+      "kind": "custom",
+      "refersTo": "caption",
+      "description": "The fixed-width counter precedes the localized explanation.",
+      "html": "<figcaption><span class=\"ds-count\" aria-label=\"1 of 3\">01 / 03</span><span>The team asks to select more than one photo. The full board shows the request beside the reference gallery.</span></figcaption>",
+      "css": ":host {font-family:var(--sans, \"Bricolage Grotesque\", system-ui, sans-serif);line-height:1.5;color:var(--ink, #192236);} figcaption { display: grid; grid-template-columns: auto 1fr; gap: 14px; padding: 12px 0 0; color: var(--text, #3e4959); font-size: 13px; line-height: 1.5; } .ds-count { font-variant-numeric: tabular-nums; color: var(--iris, #344daf); font-weight: 680; white-space: nowrap; }"
+    },
+    {
+      "name": "Roadmap priority",
+      "kind": "custom",
+      "refersTo": "roadmap-row",
+      "description": "The feature explanation aligns under its title beside a tabular rank.",
+      "html": "<div class=\"ds-phase\"><ol><li id=\"feature-1\" data-position><span class=\"ds-rank\" aria-hidden=\"true\">01</span>\n                <div><h4>Mission-based access</h4><p>Give each contributor access to the repositories and documents their mission needs, for a set time. Show any broader access they already have.</p></div>\n              </li></ol></div>",
+      "css": ":host {font-family:var(--sans, \"Bricolage Grotesque\", system-ui, sans-serif);line-height:1.5;color:var(--ink, #192236);} .ds-phase ol { list-style: none; padding: 0; } .ds-phase li { display: grid; grid-template-columns: 29px 1fr; gap: 12px; align-items: baseline; padding: 15px 0; } .ds-rank { font-variant-numeric: tabular-nums; color: #bac6f6; font-size: 14px; font-weight: 550; } .ds-phase h4 { font-size: clamp(19px, 1.65vw, 25px); font-weight: 590; line-height: 1.25; letter-spacing: -.022em; } .ds-phase p { margin-top: 5px; color: #cbd2e2; font-size: 15px; max-width: 67ch; line-height: 1.55; } .ds-phase {background:var(--night, #19223a);color:var(--moon, #edf0ff);} .ds-phase ol, .ds-phase h4 {margin:0;} .ds-phase p {margin-bottom:0;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The specimen sheet",
+    "overview": "A reader can follow a request by inspecting three working screens. Warm paper surrounds each exhibit. The blue curves behind the screenshot come from an enlarged, rotated Crewmunk mark.\n\nThe roadmap changes the reading rhythm. On a dark field, italic phase names sit beside numbered priorities. Fine rules keep each title and its explanation together.",
+    "keyCharacteristics": [
+      "A real screen, an ordinal and a caption form one exhibit.",
+      "A sans-serif statement pairs with a blue italic outcome.",
+      "The future roadmap occupies a continuous dark field."
+    ],
+    "rules": [
+      {
+        "name": "The roadmap field rule",
+        "body": "Keep the pale phase title and the darker blue field together so the roadmap reads as one section.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep the request visible in the narrow board crop and the complete board available on enlargement.",
+      "Do localize the explanation around each screenshot while preserving the language and content of the original."
+    ],
+    "donts": [
+      "Don't introduce automatic progression between exhibits.",
+      "Don't apply the capture reveal when reduced motion is requested."
+    ]
+  }
+}

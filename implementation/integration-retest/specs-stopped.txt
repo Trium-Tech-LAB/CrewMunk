@@ -1,0 +1,2 @@
+e8-api-pg-oci-restore-archive::node quality/e8/api-pg-oci-local.mjs --restore-archive
+e6-restart-local::node quality/e6/restart-local.mjs

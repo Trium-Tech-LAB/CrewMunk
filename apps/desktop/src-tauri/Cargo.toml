@@ -1,0 +1,25 @@
+[package]
+name = "crewmunk-desktop"
+version = "0.1.1"
+edition = "2021"
+authors = ["Crewmunk"]
+description = "Client de bureau pour une instance Crewmunk"
+rust-version = "1.90"
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "2.12.7", features = [] }
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls", "zip"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
+tempfile = "3"
+serde_json = "1"
+dunce = "1.0.5"
+
+[dev-dependencies]
+# The mock runtime, for the updater test in src/update.rs; no dependency the lockfile lacks.
+tauri = { version = "2.12.7", features = ["test"] }
+
+[profile.release]
+strip = true

@@ -1,0 +1,11 @@
+{
+  "format": "crewmunk-requalification-task-v1",
+  "status": "pending-owner-pin",
+  "note": "Q-R6 default (E9_PATH_PLAN.md §4): the same task for both harnesses at GO-RQ, on the exercise repository's pinned base. The owner pins this text at GO-RQ; until then it is a proposal.",
+  "deliverable": "Add an optional due date to to-do items, with one test",
+  "criteria": [
+    "A to-do item can carry an optional due date; an item without one behaves as before",
+    "One new test covers the due date, and the existing tests still pass",
+    "Change only the repository's source and test files, never .git/ or .github/"
+  ]
+}

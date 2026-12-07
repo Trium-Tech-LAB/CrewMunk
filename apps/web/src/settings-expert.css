@@ -1,0 +1,70 @@
+/* Settings › Expert and Harness (DIRECTION §4.4): a switch built from existing tokens only. */
+.switch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
+}
+.switch-row > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.switch-title {
+  font-weight: 650;
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+  background: transparent;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.switch-track {
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 24px;
+  padding: 2px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-pill);
+  background: var(--field);
+}
+.switch-knob {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--control-line);
+  transition: transform .15s ease-out;
+}
+.switch[aria-checked="true"] .switch-track {
+  border-color: var(--accent-edge);
+  background: var(--accent);
+}
+.switch[aria-checked="true"] .switch-knob {
+  background: var(--on-accent);
+  transform: translateX(20px);
+}
+.switch-word {
+  min-width: 5.5em;
+}
+.harness-now {
+  margin-block: .85rem .25rem;
+}
+/* D34: the harness cards reuse the phase cards, marked with the accent rather than a phase hue. */
+.harness {
+  --ph: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch-knob {
+    transition: none;
+  }
+}

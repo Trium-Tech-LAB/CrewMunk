@@ -1,0 +1,16 @@
+diff --git a/index.html b/index.html
+index a44936830c27f1a4d856587cc9dce21c975bd528..7184a2e0bb4fbc9ea3a40d4a0d82af31fbc0ebfd 100644
+--- a/index.html
++++ b/index.html
+@@ -72 +72 @@
+-      <p id="instructions">Choisissez une photo parmi les trois images d’exemple.</p>
++      <p id="instructions">Choisissez une ou plusieurs photos parmi les trois images d’exemple.</p>
+@@ -79 +79 @@
+-            <input type="radio" name="photo" value="summit">
++            <input type="checkbox" name="photo" value="summit">
+@@ -84 +84 @@
+-            <input type="radio" name="photo" value="coast">
++            <input type="checkbox" name="photo" value="coast">
+@@ -89 +89 @@
+-            <input type="radio" name="photo" value="woods">
++            <input type="checkbox" name="photo" value="woods">

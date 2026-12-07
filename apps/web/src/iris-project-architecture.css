@@ -1,0 +1,468 @@
+/* No colour per view (§11): lines and labels are ink; each view keeps its lane's soft fill. */
+.arch-surface {
+  --arch-color: var(--text);
+  --arch-selection: var(--lane-marketing);
+  container-type: inline-size;
+  min-width: 0;
+}
+.arch-surface[data-view="front"] {
+  --arch-selection: var(--lane-front);
+}
+.arch-surface[data-view="back"] {
+  --arch-selection: var(--lane-back);
+}
+.arch-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-block: 1rem 1.35rem;
+}
+.arch-views button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  padding: 5px 14px;
+  min-height: 38px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font: 600 11px / 1.5 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.arch-views button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--arch-selection);
+  border-color: var(--text);
+}
+.arch-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(16rem, 1fr);
+  align-items: start;
+  gap: 1.45rem;
+}
+.arch-layout:not(:has(.arch-detail)) {
+  grid-template-columns: 1fr;
+}
+.arch-board {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border-radius: var(--r-card);
+}
+.arch-board-heading,
+.arch-diagram {
+  padding: 1.25rem 1.4rem;
+}
+.arch-board-heading h2 {
+  font-size: 22px;
+}
+.arch-board-heading p,
+.arch-note,
+.arch-detail dt,
+.arch-source p,
+.arch-flow-head,
+.arch-excerpt,
+.arch-screens button > span:last-child,
+.arch-flow-end small,
+.arch-empty {
+  color: var(--muted);
+}
+.arch-board-heading p {
+  margin-top: .3rem;
+  font-size: .9rem;
+}
+.arch-source-select {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem .9rem;
+  align-items: center;
+  padding-inline: 1.4rem;
+  font-size: .84rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.arch-source-select select {
+  flex: 1 1 12rem;
+  color: var(--text);
+  background-color: var(--field);
+  max-width: 28rem;
+}
+.arch-journey,
+.arch-screens,
+.arch-flows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.arch-journey {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-block: .8rem;
+}
+.arch-journey li {
+  position: relative;
+  min-width: 0;
+}
+.arch-journey button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .5rem;
+  width: 100%;
+  height: 100%;
+  padding-inline: .45rem;
+  text-align: center;
+  border-radius: var(--r-tag);
+}
+.arch-point {
+  position: relative;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+  width: 2.7rem;
+  height: 2.7rem;
+  flex: none;
+  border: 2px solid var(--arch-color);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--arch-color);
+  font-weight: 650;
+}
+.arch-journey [aria-pressed="true"] .arch-point {
+  color: var(--text);
+  background: var(--arch-selection);
+  outline: 1px solid var(--arch-color);
+  outline-offset: 3px;
+}
+.arch-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: .84rem;
+  line-height: 1.45;
+}
+.arch-note {
+  margin-top: 1.1rem;
+  padding-top: .85rem;
+  border-top: 1px solid var(--line);
+  font-size: .82rem;
+}
+.arch-screens {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 1.05rem;
+}
+.arch-screens li {
+  min-width: 0;
+}
+.arch-screens button {
+  display: grid;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+}
+.arch-screens button > strong {
+  margin-block: .55rem .12rem;
+}
+.arch-screens button > span:last-child,
+.arch-flow-end small,
+.arch-flow-head {
+  font-size: .8rem;
+}
+.arch-window {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--arch-window-line);
+  border-radius: var(--r-tile);
+  color: var(--arch-window-text);
+  background: var(--arch-window-bg);
+}
+.arch-screens [aria-pressed="true"] .arch-window {
+  outline: 2px solid var(--arch-color);
+  outline-offset: 2px;
+}
+.arch-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: .85rem;
+  flex: none;
+  padding-inline: .45rem;
+  background: var(--arch-window-bar);
+}
+.arch-window-bar i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--arch-window-dot);
+}
+.arch-window img {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  object-fit: contain;
+}
+.arch-window-reference {
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: .2rem;
+  padding: .45rem .7rem;
+  flex: 1;
+  min-height: 0;
+}
+.arch-window-reference code {
+  font-size: .82rem;
+}
+.arch-window-reference small {
+  font-size: .71rem;
+}
+.arch-flow-head,
+.arch-flows button {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(1.6rem, .45fr) minmax(0, 1fr);
+  gap: .6rem;
+  align-items: center;
+  width: 100%;
+}
+.arch-flow-head {
+  padding: 0 .75rem .35rem;
+}
+.arch-flow-head span:last-child {
+  grid-column: 3;
+}
+.arch-flows button {
+  min-height: 4.35rem;
+  padding: .7rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-tile);
+  text-align: left;
+}
+.arch-flows button[aria-pressed="true"] {
+  background: var(--arch-selection);
+}
+.arch-flows button[aria-pressed="true"] {
+  border-color: var(--arch-color);
+}
+.arch-flow-end {
+  display: flex;
+  gap: .48rem;
+  align-items: center;
+  min-width: 0;
+}
+.arch-flow-end > span {
+  min-width: 0;
+}
+.arch-flow-end small {
+  display: block;
+  margin-top: .15rem;
+}
+.arch-flow-end svg {
+  color: var(--arch-color);
+}
+.arch-edge {
+  position: relative;
+  width: 100%;
+  height: 1px;
+  background: var(--arch-color);
+}
+.arch-edge::after {
+  position: absolute;
+  content: "";
+  width: .45rem;
+  height: .45rem;
+  border-block-start: 1px solid var(--arch-color);
+  border-inline-end: 1px solid var(--arch-color);
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+}
+.arch-detail {
+  display: grid;
+  gap: .9rem;
+  min-width: 0;
+  border-top: 2px solid var(--arch-color);
+  padding-top: .85rem;
+}
+.arch-detail h3 {
+  font-size: 22px;
+  line-height: 1.12;
+}
+.arch-detail h4 {
+  font-size: .86rem;
+  font-weight: 650;
+}
+.arch-detail p,
+.arch-detail dd,
+.arch-criteria {
+  font-size: .91rem;
+}
+.arch-detail dl {
+  margin: 0;
+}
+.arch-detail dt {
+  font-size: .8rem;
+  margin: .65rem 0 .12rem;
+}
+.arch-detail dt:first-child {
+  margin-top: 0;
+}
+.arch-detail dd {
+  margin: 0;
+}
+.arch-detail code {
+  overflow-wrap: anywhere;
+  font-size: .84em;
+}
+.arch-fulltext {
+  white-space: pre-wrap;
+  max-width: 72ch;
+}
+.arch-criteria {
+  list-style: disc;
+  padding-inline-start: 1.25rem;
+  margin: .3rem 0 0;
+}
+.arch-source {
+  display: grid;
+  justify-items: start;
+  gap: .48rem;
+  padding-top: .8rem;
+  border-top: 1px solid var(--line);
+}
+.arch-source > div {
+  min-width: 0;
+}
+.arch-source-reading {
+  width: 100%;
+  padding-block: .65rem;
+}
+.arch-link {
+  justify-self: start;
+  width: fit-content;
+  padding-block: .25rem;
+  text-align: left;
+  font-size: 13px;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.arch-link:hover {
+  color: var(--text);
+}
+.arch-version summary {
+  color: var(--muted);
+  font-size: .84rem;
+  padding-block: .35rem;
+}
+.arch-version[open] dl {
+  padding-block: .45rem;
+}
+@media (hover: hover) {
+  .arch-views button:hover:not([aria-pressed="true"]),
+  .arch-flows button:hover:not([aria-pressed="true"]) {
+    background: var(--subtle);
+    color: var(--text);
+  }
+  .arch-journey button:hover:not([aria-pressed="true"]) strong,
+  .arch-screens button:hover:not([aria-pressed="true"]) strong {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+}
+.arch-return {
+  margin-top: .25rem;
+}
+.arch-problem {
+  padding-block: .55rem;
+  color: var(--warning);
+  font-size: .87rem;
+}
+.arch-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .7rem;
+  margin-top: 1rem;
+}
+.arch-pager span {
+  color: var(--muted);
+  font-size: .85rem;
+}
+@container (max-width: 53rem) {
+  .arch-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 30rem) {
+  .arch-views {
+    gap: .3rem;
+  }
+  .arch-views button {
+    flex: 1;
+    gap: .3rem;
+    padding-inline: .35rem;
+    font-size: .81rem;
+  }
+  .arch-board-heading,
+  .arch-diagram {
+    padding: 1rem;
+  }
+  .arch-source-select {
+    padding-inline: 1rem;
+  }
+  .arch-journey {
+    grid-template-columns: 1fr;
+    gap: .12rem;
+  }
+  .arch-journey button {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: .15rem .8rem;
+    padding: .45rem 0;
+    justify-items: start;
+    text-align: left;
+  }
+  .arch-journey .arch-point {
+    grid-row: span 2;
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .arch-flow-head,
+  .arch-flows button {
+    gap: .35rem;
+    grid-template-columns: minmax(0, 1.15fr) 1.1rem minmax(0, 1fr);
+  }
+  .arch-flows button {
+    padding-inline: .35rem;
+  }
+  .arch-flow-head {
+    padding-inline: .4rem;
+  }
+  .arch-flow-end {
+    gap: .3rem;
+  }
+  .arch-flow-end svg {
+    display: none;
+  }
+}
+.arch-problem output,
+.arch-empty,
+.arch-diagram > output,
+#architecture-reading > output {
+  display: block;
+}
+.arch-window {
+  max-height: 15rem;
+}

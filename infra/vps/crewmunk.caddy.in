@@ -1,0 +1,18 @@
+# The whole configuration of CrewMunk's edge Caddy (infra/vps/compose.yaml, service edge;
+# DECISIONS.md D51, D23). Rendered by
+# `node infra/vps/vps.mjs site <public host> /opt/crewmunk/edge/crewmunk.caddy`; the edge mounts
+# /opt/crewmunk/edge read-only at /etc/caddy/crewmunk.
+# TLS: the Cloudflare origin certificate for this hostname only, and Authenticated Origin Pulls:
+# a client without a certificate issued by origin-pull-ca.pem fails the TLS handshake. Caddy then
+# also answers 421 to a request whose Host differs from its TLS name. Port 80 only redirects to
+# HTTPS (Caddy's automatic redirect). No global options: the local test imports this file.
+@PUBLIC_HOST@ {
+	tls @EDGE_DIR@/origin.pem @EDGE_DIR@/origin.key {
+		client_auth {
+			mode require_and_verify
+			trust_pool file @EDGE_DIR@/origin-pull-ca.pem
+		}
+	}
+	# CrewMunk's origin Caddy (compose service web) over the network crewmunk_edge.
+	reverse_proxy @ORIGIN@
+}

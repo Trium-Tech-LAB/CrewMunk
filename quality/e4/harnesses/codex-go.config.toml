@@ -1,0 +1,9 @@
+# Example only: never import into the current Codex profile automatically.
+model = "deepseek-v4.1-flash"
+model_provider = "opencode-go"
+
+[model_providers.opencode-go]
+name = "OpenCode Go"
+base_url = "https://opencode.ai/inference/go/openai/v1"
+env_key = "OPENCODE_API_KEY"
+wire_api = "responses"

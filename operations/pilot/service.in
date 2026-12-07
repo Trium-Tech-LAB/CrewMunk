@@ -1,0 +1,25 @@
+[Unit]
+Description=Pilote privé Crewmunk @ID@
+After=network.target
+
+[Service]
+DynamicUser=yes
+User=cm-@SHORTID@
+StateDirectory=@NAME@
+StateDirectoryMode=0700
+UMask=0077
+LoadCredential=pilot.json:/opt/@NAME@/pilot.json
+ExecStartPre=/usr/bin/mkdir -m 0700 -p /var/lib/@NAME@/site
+ExecStartPre=/usr/bin/install -m 0600 %d/pilot.json /var/lib/@NAME@/site/pilot.json
+ExecStart=/usr/bin/node /opt/@NAME@/server.mjs /var/lib/@NAME@/site
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

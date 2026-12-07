@@ -1,0 +1,166 @@
+/* The Settings layer (DIRECTION section 10): it replaces the whole app view; its own column sits
+   beside one scrolling column where every section is stacked. */
+.settings-layer {
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  height: 100dvh;
+  background: var(--page);
+}
+.set-nav {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  min-height: 0;
+  padding: 24px 10px 14px;
+  border-inline-end: 1px solid var(--line);
+  overflow-y: auto;
+}
+.settings-layer .set-title {
+  padding: 4px 12px 10px;
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  outline: none;
+}
+.set-tabs,
+.set-group {
+  display: grid;
+  gap: .2rem;
+}
+.set-group-label {
+  padding: 14px 12px 4px;
+}
+:where(.set-nav) button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  font-weight: 550;
+  text-align: start;
+}
+:where(.set-nav) button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+:where(.set-nav) .iris-icon {
+  width: 20px;
+  height: 20px;
+}
+.set-tabs button[aria-current="location"] {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 650;
+}
+/* Back sits where Settings sits in the rail: at the foot of the column. */
+.set-back {
+  margin-top: auto;
+}
+.set-main {
+  /* A focused control scrolls clear of the notice fixed at the foot of the column. */
+  scroll-padding-bottom: 10rem;
+  position: relative;
+  min-width: 0;
+  overflow-y: auto;
+  outline: none;
+}
+.set-content {
+  display: grid;
+  gap: 56px;
+  max-width: 52rem;
+  padding: 28px var(--gutter) 0;
+}
+/* The last sections can reach the top of the column. */
+.set-content {
+  padding-bottom: calc(100dvh - 8rem);
+}
+.pane {
+  display: grid;
+  gap: 24px;
+  align-content: start;
+  scroll-margin-top: 24px;
+}
+.pane > header {
+  display: grid;
+  gap: 6px;
+}
+.pane h3 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.pane .project-team {
+  padding: 0;
+  border: 0;
+}
+/* The layer heads each section, so the section's own block loses its rule and padding. */
+.pane > .work-section {
+  padding-block: 0;
+  border-bottom: 0;
+}
+/* Messages stay in view at the foot of the layer, beside its menu (Back sits at the foot of the
+   menu, and on a phone at the top, so the notice leaves each of them free). */
+.app:has(.settings-layer) > .feedback:not(:empty) {
+  position: fixed;
+  inset: auto 0 0 var(--rail-width);
+  z-index: 5;
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .app:has(.settings-layer) > .feedback:not(:empty) {
+    inset: auto 0 0;
+  }
+  .settings-layer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .set-nav {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px 8px;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+  }
+  .set-back {
+    grid-row: 1;
+    grid-column: 1;
+    width: auto;
+    margin: 0;
+    padding: 6px 10px;
+  }
+  .settings-layer .set-title {
+    grid-row: 1;
+    grid-column: 2;
+    padding: 0;
+    font-size: 19px;
+  }
+  .set-tabs {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .set-group {
+    display: contents;
+  }
+  .set-group-label {
+    display: none;
+  }
+  .set-tabs button {
+    flex: none;
+    width: auto;
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+  .set-tabs .iris-icon {
+    display: none;
+  }
+}

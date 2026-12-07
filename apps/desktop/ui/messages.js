@@ -1,0 +1,111 @@
+// Setup page texts and the native error codes (`error.<code>`). French keeps the pre-P4 text.
+export const messages = {
+  en: {
+    title: "Connect to Crewmunk",
+    heading: "Join your workspace",
+    intro: "Use the address your team gave you. Crewmunk will find it again at every launch.",
+    "address.label": "VPS address",
+    "address.placeholder": "https://team.example.com",
+    open: "Open the workspace",
+    "solo.intro": "Working alone? Run Crewmunk on this computer, without an account.",
+    "solo.open": "Local (solo)",
+    "opening.heading": "Opening your workspace",
+    "opening.intro": "Crewmunk is starting on this computer, as last time.",
+    "update.check": "Check for updates",
+    "update.install": "Install version {version}",
+    "status.connecting": "Connecting to the VPS…",
+    "status.soloStarting": "Starting Crewmunk on this computer…",
+    "status.switch": "To switch workspace: Crewmunk menu › Switch workspace…",
+    "status.solo": "Crewmunk is running on this computer.",
+    "status.saved": "Address saved on this computer.",
+    "status.installing": "Checking and installing the package…",
+    "status.searching": "Looking for an update…",
+    "status.restart": "The update will restart Crewmunk.",
+    "status.upToDate": "This client is up to date.",
+    "error.command.forbidden": "This command is reserved for the connection window.",
+    "error.settings.unavailable": "The configuration folder is unavailable.",
+    "error.settings.read": "Cannot read the VPS address on this computer.",
+    "error.settings.write": "Cannot save the address on this computer.",
+    "error.connection.busy": "An operation is already in progress.",
+    "error.origin.invalid": "Enter an HTTPS address, without credentials, path or parameters.",
+    "error.origin.saved": "The saved address is invalid. Enter the VPS again.",
+    "error.tls.unavailable": "Secure connections are unavailable on this computer.",
+    "error.server.unreachable":
+      "Cannot connect. Check the network, the address and the VPS certificate.",
+    "error.server.incompatible":
+      "This address does not offer a Crewmunk version compatible with this client.",
+    "error.window.open": "Cannot open the project window.",
+    "error.window.show": "Cannot show the project.",
+    "error.window.close": "Cannot close the connection window.",
+    "error.update.unconnected": "Connect this computer to the VPS first.",
+    "error.update.config": "The update service is misconfigured.",
+    "error.update.catalogue": "The update catalogue is unavailable.",
+    "error.update.origin": "The update must come from the saved VPS.",
+    "error.update.install": "The update failed. Check the package download and signature.",
+    "error.solo.data": "Cannot prepare the solo data folder on this computer.",
+    "error.solo.running":
+      "Crewmunk solo is already running on this computer. Switch to it, or quit it first.",
+    "error.solo.unavailable": "This package does not include the solo mode. Reinstall Crewmunk.",
+    "error.solo.start": "Crewmunk solo could not start. Quit Crewmunk and try again.",
+    "error.solo.choice":
+      "Cannot forget the solo choice on this computer: Crewmunk would start solo at the next launch.",
+  },
+  fr: {
+    title: "Connexion à Crewmunk",
+    heading: "Rejoindre votre espace",
+    intro:
+      "Utilisez l’adresse fournie par votre équipe. Crewmunk la retrouvera à chaque lancement.",
+    "address.label": "Adresse du VPS",
+    "address.placeholder": "https://equipe.exemple.fr",
+    open: "Ouvrir l’espace",
+    "solo.intro": "Vous travaillez seul ? Lancez Crewmunk sur ce poste, sans compte.",
+    "solo.open": "Local (solo)",
+    "opening.heading": "Ouverture de votre espace",
+    "opening.intro": "Crewmunk démarre sur ce poste, comme la dernière fois.",
+    "update.check": "Vérifier les mises à jour",
+    "update.install": "Installer la version {version}",
+    "status.connecting": "Connexion au VPS…",
+    "status.soloStarting": "Démarrage de Crewmunk sur ce poste…",
+    "status.switch": "Pour changer d’espace : menu Crewmunk › Changer d’espace…",
+    "status.solo": "Crewmunk fonctionne sur ce poste.",
+    "status.saved": "Adresse enregistrée sur ce poste.",
+    "status.installing": "Vérification et installation du paquet…",
+    "status.searching": "Recherche d’une mise à jour…",
+    "status.restart": "La mise à jour redémarrera Crewmunk.",
+    "status.upToDate": "Ce client est à jour.",
+    "error.command.forbidden": "Commande réservée à la fenêtre de connexion.",
+    "error.settings.unavailable": "Dossier de configuration indisponible.",
+    "error.settings.read": "Impossible de lire l’adresse du VPS sur ce poste.",
+    "error.settings.write": "Impossible de mémoriser l’adresse sur ce poste.",
+    "error.connection.busy": "Une opération est déjà en cours.",
+    "error.origin.invalid": "Indiquez une adresse HTTPS, sans identifiants, chemin ni paramètres.",
+    "error.origin.saved": "L’adresse enregistrée est invalide. Renseignez à nouveau le VPS.",
+    "error.tls.unavailable": "La connexion sécurisée est indisponible sur ce poste.",
+    "error.server.unreachable":
+      "Connexion impossible. Vérifiez le réseau, l’adresse et le certificat du VPS.",
+    "error.server.incompatible":
+      "Cette adresse ne propose pas une version de Crewmunk compatible avec ce client.",
+    "error.window.open": "Impossible d’ouvrir la fenêtre du projet.",
+    "error.window.show": "Impossible d’afficher le projet.",
+    "error.window.close": "Impossible de fermer la fenêtre de connexion.",
+    "error.update.unconnected": "Connectez d’abord ce poste au VPS.",
+    "error.update.config": "Le service de mise à jour est mal configuré.",
+    "error.update.catalogue": "Le catalogue des mises à jour est indisponible.",
+    "error.update.origin": "La mise à jour doit provenir du VPS enregistré.",
+    "error.update.install":
+      "La mise à jour a échoué. Vérifiez le téléchargement et la signature du paquet.",
+    "error.solo.data": "Impossible de préparer le dossier de données solo sur ce poste.",
+    "error.solo.running":
+      "Crewmunk solo est déjà lancé sur ce poste. Passez-y, ou quittez-le d’abord.",
+    "error.solo.unavailable": "Ce paquet ne contient pas le mode solo. Réinstallez Crewmunk.",
+    "error.solo.start": "Crewmunk solo n’a pas pu démarrer. Quittez Crewmunk et réessayez.",
+    "error.solo.choice":
+      "Impossible d’oublier le choix solo sur ce poste : Crewmunk redémarrerait en solo au prochain lancement.",
+  },
+};
+
+/** "fr", "fr-CA"… give French; any other or missing tag falls back to English. */
+export const pickLocale = (tag) => (/^fr(?:[-_]|$)/i.test(tag ?? "") ? "fr" : "en");
+
+export const text = (locale, key, values = {}) =>
+  (messages[locale]?.[key] ?? messages.en[key])?.replace(/\{(\w+)\}/g, (_, name) => values[name]);

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily CrewMunk staging off-host backup (RPO 24 h)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

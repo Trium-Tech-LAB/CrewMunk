@@ -1,0 +1,28 @@
+[Unit]
+Description=CrewMunk staging HTTPS origin (Caddy serving the Web build and proxying /api)
+Wants=network-online.target
+After=network-online.target crewmunk-api.service
+
+[Service]
+Type=notify
+User=@USER@
+Group=@USER@
+EnvironmentFile=/etc/crewmunk/web.env
+Environment=CREWMUNK_WEB_DIST=/opt/crewmunk/release/apps/web/dist
+Environment=XDG_DATA_HOME=/var/lib/crewmunk/caddy
+Environment=XDG_CONFIG_HOME=/var/lib/crewmunk/caddy
+ExecStartPre=/usr/bin/caddy validate --config /etc/crewmunk/Caddyfile --adapter caddyfile
+ExecStart=/usr/bin/caddy run --config /etc/crewmunk/Caddyfile --adapter caddyfile
+ExecReload=/usr/bin/caddy reload --config /etc/crewmunk/Caddyfile --adapter caddyfile --force
+Restart=on-failure
+RestartSec=4s
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/crewmunk/caddy
+
+[Install]
+WantedBy=multi-user.target

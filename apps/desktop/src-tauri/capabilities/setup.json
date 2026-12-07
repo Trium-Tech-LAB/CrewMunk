@@ -1,0 +1,6 @@
+{
+  "identifier": "setup",
+  "description": "Seul le formulaire local gère la connexion, le mode solo et les mises à jour.",
+  "windows": ["setup"],
+  "permissions": ["allow-saved-origin", "allow-connect", "allow-start-solo", "allow-update-client"]
+}

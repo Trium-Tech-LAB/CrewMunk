@@ -1,0 +1,233 @@
+{
+  "status": "AUTHOR_PASS_NON_INFERENCING_PENDING_INDEPENDENT_REVIEW",
+  "pins": {
+    "opencode": {
+      "version": "2.3.0",
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.3.0/opencode-linux-arm64-musl.tar.gz",
+      "archiveSha256": "a0c7a2cbde0f888fe784e31170332f738db1f110509dc3981f5a2760c6323c40",
+      "bytes": 119406453,
+      "binarySha256": "f093a3ea0b1572176c5d95504e910fc25d35dfe460cce466fcb6d64c1547951c",
+      "format": "ELF",
+      "archClaim": "linux/arm64-musl"
+    },
+    "base": {
+      "source": "docker.io/library/alpine:3.22.2",
+      "digest": "sha256:24bb3511a0db7b5114a4aee033c65a8a4148f39b7b80a398e548546db967a36f",
+      "platform": "linux/arm64"
+    }
+  },
+  "guestImageIndexDigest": "sha256:83ed23d47a4d1dedd858b447dce294973834d58dcb16979afc5c67e5e5222efb",
+  "spaceA": {
+    "code": 0,
+    "observed": {
+      "uid": 1000,
+      "gid": 1000,
+      "noCapabilities": true,
+      "noNewPrivileges": true,
+      "onlyLoopback": true,
+      "noIPv4Route": true,
+      "directDenied": {
+        "internet4": true,
+        "lan": true,
+        "host": true,
+        "metadata": true,
+        "internet6": true,
+        "dnsTCP": true
+      },
+      "dnsUDPDenied": true,
+      "rootReadOnly": true,
+      "sharedMemoryDenied": true,
+      "hostWitnessInvisible": true,
+      "otherSpaceInvisible": true,
+      "cpuCount": 2,
+      "memTotalKiB": 2087408,
+      "opencodeVersionCode": 0,
+      "opencodeVersionExact": true,
+      "diskRefusesAtBound": true,
+      "diskWrittenBytes": 510173184,
+      "allWritablePathsSameDevice": true,
+      "processLimitEnforced": true,
+      "childrenAtRefusal": 63
+    }
+  },
+  "memoryPressure": {
+    "code": 0,
+    "observed": {
+      "childCode": -9,
+      "elapsedSeconds": 1.191,
+      "vmMemoryRefused2400MiB": true
+    }
+  },
+  "bridge": {
+    "inferenceCalls": 0,
+    "realSpendEUR": 0,
+    "relaySources": {
+      "relay.mjs": "e26a74dcbf05468ba46606324616cf09d718007f417924143de936a0199a3a62",
+      "budget.mjs": "55cfab4ae2c74b2dbfc5f9588d2943c480f80d98f91575beee3a7b3922afadd9"
+    },
+    "spaces": [
+      {
+        "id": "crewmunk-e4-sandbox-0d3ca7ca-9a90-49e9-9207-b47abaeda427",
+        "observed": {
+          "accepted": true,
+          "otherRouteRefused": true,
+          "getRefused": true,
+          "otherModelRefused": true,
+          "onlyLoopback": true,
+          "ownMarkerPresent": true
+        },
+        "frames": [
+          {
+            "id": 1,
+            "status": 200,
+            "requestBytes": 133,
+            "responseBytes": 102
+          },
+          {
+            "id": 2,
+            "status": 422,
+            "requestBytes": 139,
+            "responseBytes": 36
+          }
+        ],
+        "activeSeconds": 0.274,
+        "stoppedWithDescendant": true
+      },
+      {
+        "id": "crewmunk-e4-sandbox-864595c5-fee0-4506-ac9c-df5de1b9a8e4",
+        "observed": {
+          "accepted": true,
+          "otherRouteRefused": true,
+          "getRefused": true,
+          "otherModelRefused": true,
+          "onlyLoopback": true,
+          "spaceAMarkerInvisible": true
+        },
+        "frames": [
+          {
+            "id": 1,
+            "status": 200,
+            "requestBytes": 133,
+            "responseBytes": 102
+          },
+          {
+            "id": 2,
+            "status": 422,
+            "requestBytes": 139,
+            "responseBytes": 36
+          }
+        ],
+        "activeSeconds": 0.299,
+        "stoppedWithDescendant": true
+      }
+    ],
+    "upstreamRecipeForwards": 2,
+    "status": "AUTHOR_PASS_NON_INFERENCING"
+  },
+  "reconciliation": {
+    "engineStartCode": 0,
+    "sourceMatchBuildV3": {
+      "Dockerfile": true,
+      "agent.py": true,
+      "entrypoint.py": true,
+      "bridge.py": true,
+      "probes.py": true
+    },
+    "containers": {
+      "code": 0,
+      "identitiesOnly": [
+        {
+          "id": "buildkit",
+          "status": "stopped"
+        },
+        {
+          "id": "cockpit-convex",
+          "status": "stopped"
+        },
+        {
+          "id": "cockpit-dashboard",
+          "status": "stopped"
+        },
+        {
+          "id": "crewmunk-e2-pg-5f2e20ca-4239-4eca-b211-c0d94b5eba23",
+          "status": "stopped"
+        },
+        {
+          "id": "crewmunk-e2-pg-abff4053-f898-428b-96b6-42d0daa0df2e",
+          "status": "stopped"
+        },
+        {
+          "id": "crewmunk-e4-sandbox-0d3ca7ca-9a90-49e9-9207-b47abaeda427",
+          "status": "stopped"
+        }
+      ]
+    },
+    "volumes": {
+      "code": 0,
+      "identitiesOnly": [
+        {
+          "id": "convex-data",
+          "status": null
+        },
+        {
+          "id": "crewmunk-e2-data-5f2e20ca-4239-4eca-b211-c0d94b5eba23",
+          "status": null
+        },
+        {
+          "id": "crewmunk-e2-data-abff4053-f898-428b-96b6-42d0daa0df2e",
+          "status": null
+        },
+        {
+          "id": "crewmunk-e4-state-0d3ca7ca-9a90-49e9-9207-b47abaeda427",
+          "status": null
+        }
+      ]
+    },
+    "ownedContainerTopKeys": {
+      "configuration": "dict",
+      "status": "str",
+      "networks": "list"
+    },
+    "ownedConfigurationKeys": {
+      "image": "dict",
+      "runtimeHandler": "str",
+      "id": "str",
+      "initProcess": "dict",
+      "resources": "dict",
+      "mounts": "list",
+      "labels": "dict",
+      "rosetta": "bool",
+      "readOnly": "bool",
+      "useInit": "bool",
+      "networks": "list",
+      "platform": "dict",
+      "ssh": "bool",
+      "virtualization": "bool",
+      "publishedSockets": "list",
+      "sysctls": "dict",
+      "publishedPorts": "list"
+    }
+  },
+  "command": {
+    "argv": [
+      "python3",
+      "quality/e4/sandbox/qualify.py"
+    ],
+    "code": 0,
+    "stdout": "{\"status\": \"AUTHOR_PASS_NON_INFERENCING\", \"spaces\": 2, \"upstreamRecipeForwards\": 2}\n",
+    "publicDiagnostic": ""
+  },
+  "units": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s quality/e4/sandbox -p test_*.py",
+    "count": 10,
+    "code": 0,
+    "scope": "harness/framing/owned resource boundaries; no authorization or inference claim"
+  },
+  "notQualified": [
+    "Runtime API2/session creation and effective hostile repository configuration loading",
+    "Live OpenCode HTTP/SSE model integration",
+    "Real provider price/usage/budget enforcement",
+    "Application modification by a real agent, F18 VPS, E4 completion"
+  ],
+  "retainedOwnPublicCache": "/var/folders/lh/q1svs0w90q5871bdn0r59kkc0000gn/T/crewmunk-e4-sandbox-nphb_a_1"
+}

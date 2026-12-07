@@ -1,0 +1,852 @@
+.workflow-workspace {
+  container: workflow / inline-size;
+}
+
+.workflow-workspace > .section-heading,
+.workflow-request-heading,
+.workflow-document > .section-heading,
+.workflow-board-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+}
+
+.workflow-workspace > .section-heading h2,
+.workflow-request-heading h2 {
+  font-size: 28px;
+  font-weight: 750;
+  line-height: 1.12;
+  letter-spacing: -.032em;
+}
+
+.workflow-workspace :is(.workflow-compose, .workflow-document) > form {
+  max-width: 46rem;
+  margin-block: 1rem;
+}
+
+.workflow-workspace .workflow-overview {
+  display: grid;
+  align-items: start;
+  gap: 1.75rem;
+  margin-block: 2rem;
+}
+
+/* UI-FLOW U4 (§2.2): the list column; the reference screen stacks under the list. */
+.workflow-overview-list {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.workflow-reference {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 1.25rem;
+}
+
+.workflow-reference .workflow-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.workflow-reference > .field {
+  margin-bottom: 1rem;
+}
+
+.workflow :is(.workflow-reference, .e5-builds) .e5-capture {
+  margin: .85rem 0;
+  max-width: 100%;
+}
+
+.workflow :is(.workflow-reference, .e5-builds) .e5-capture img {
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+}
+
+.workflow .e5-capture figcaption {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.workflow-board {
+  container: request-board / inline-size;
+  min-width: 0;
+}
+
+.workflow-board-heading {
+  justify-content: start;
+  gap: .5rem .8rem;
+  padding-bottom: .9rem;
+}
+
+.workflow-board-heading h2,
+.workflow-document > .section-heading h3 {
+  font-size: 22px;
+  font-weight: 750;
+}
+
+.workflow-board-heading > span,
+.workflow-column-count,
+.workflow-board .workflow-request-link small {
+  color: var(--muted);
+  font-size: .825rem;
+}
+
+.workflow-board .workflow-request-views {
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+}
+
+.workflow-request-views .button-row {
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--subtle);
+}
+
+.workflow-request-views .button {
+  min-height: 32px;
+  padding: 5px 12px;
+  border-color: transparent;
+  color: var(--muted);
+  background: transparent;
+  font-size: 11px;
+}
+
+.workflow-request-views .button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--field);
+  border-color: var(--control-line);
+}
+
+.workflow-board-empty,
+.workflow-board > .workflow-request-list {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.workflow-board-empty {
+  padding: 1.5rem 0;
+  color: var(--muted);
+}
+
+.workflow-board .workflow-request-link {
+  display: grid;
+  width: 100%;
+  gap: .35rem .85rem;
+  align-items: center;
+  padding: .85rem;
+  border: 1px solid transparent;
+  border-bottom-color: var(--line);
+  color: var(--text);
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.workflow-board .workflow-request-link strong {
+  font-weight: 600;
+}
+
+.workflow-board .workflow-request-link:hover:enabled {
+  background: var(--subtle);
+}
+
+.workflow-board .workflow-request-link:is([aria-current="page"], [aria-current="true"]) {
+  border-color: var(--accent-edge);
+  border-radius: var(--r-tile);
+  background: var(--accent-soft);
+}
+
+.workflow-request-status,
+.workflow-board .workflow-request-link span {
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.workflow-request-meta .workflow-request-status::before,
+.workflow-kanban-column h3::before {
+  content: "";
+  display: inline-block;
+  width: .5rem;
+  height: .5rem;
+  margin-inline-end: .5rem;
+  border-radius: 50%;
+  background: var(--workflow-state-color, var(--muted));
+}
+
+.workflow [data-state="awaiting_decision"],
+.workflow [data-state="uncertain"] {
+  --workflow-state-color: var(--warning);
+}
+
+/* UI-FLOW U4: a ready request is a step to take, so it leaves the green of finished runs. */
+.workflow [data-state="running"],
+.workflow [data-state="planning"],
+.workflow [data-state="ready"] {
+  --workflow-state-color: var(--accent-text);
+  --workflow-state-soft: var(--accent-soft);
+}
+
+.workflow [data-state="awaiting_decision"],
+.workflow [data-state="uncertain"] {
+  --workflow-state-soft: var(--warning-soft);
+}
+
+.workflow [data-state="simulated"] {
+  --workflow-state-soft: var(--success-soft);
+}
+
+.workflow [data-state="failed"] {
+  --workflow-state-soft: var(--error-soft);
+}
+
+.workflow [data-state="simulated"] {
+  --workflow-state-color: var(--success);
+}
+
+.workflow [data-state="failed"] {
+  --workflow-state-color: var(--error);
+}
+
+.workflow-kanban {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.25rem), 1fr));
+  align-items: start;
+  gap: .65rem;
+}
+
+.workflow-kanban-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: .7rem .5rem;
+  min-width: 0;
+  padding: .8rem;
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.workflow-kanban-column h3 {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+/* Review groups open with their count as a big number (§5). */
+.workflow-kanban-column:is([data-queue], [data-group]) {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.workflow-kanban-column:is([data-queue], [data-group]) h3 {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.workflow-kanban-column:is([data-queue], [data-group]) .workflow-column-count {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.workflow-column-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow-kanban-column .workflow-request-list {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: .5rem;
+  margin: 0;
+}
+
+.workflow-kanban-column .workflow-request-link {
+  border-color: transparent;
+  border-radius: var(--r-tile);
+  background: var(--field);
+}
+
+.workflow-kanban-column .workflow-request-link:hover:enabled {
+  background: var(--subtle);
+}
+
+/* TASK-KANBAN K2 (§2.6): Work's task board. One column under 25rem and beside an open request,
+   two by two from 25rem, the four across from 51rem: never a horizontal scroll. */
+.workflow-task-board .workflow-kanban {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container request-board (min-width: 25rem) {
+  .workflow-task-board .workflow-kanban {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container request-board (min-width: 51rem) {
+  .workflow-task-board .workflow-kanban {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.workflow-board-pending {
+  margin: 0 0 .9rem;
+  font-size: .9rem;
+}
+
+.workflow-task-board .workflow-request-list > li {
+  display: grid;
+  gap: .15rem;
+}
+
+.workflow-task-board .workflow-request-link {
+  min-height: 44px;
+}
+
+.workflow-task-board .workflow-request-link .workflow-request-status,
+.workflow-task-board li > .text-button {
+  justify-self: start;
+}
+
+.workflow-task-board li > .text-button {
+  padding-inline: .85rem;
+}
+
+.workflow-card-launch {
+  display: grid;
+  justify-items: start;
+  gap: .5rem;
+  padding: .25rem .85rem .6rem;
+}
+
+.workflow-card-launch p {
+  margin: 0;
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.workflow-board-more {
+  grid-column: 1 / -1;
+}
+
+.workflow-request {
+  min-width: 0;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.workflow-request-heading > div {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.workflow-request-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  margin-top: .6rem;
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.workflow-brief {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem 1.5rem;
+  margin: 1.25rem 0 1.75rem;
+}
+
+.workflow-brief > div {
+  min-width: 0;
+  padding-top: .65rem;
+  border-top: 1px solid var(--line);
+}
+
+.workflow-brief h3,
+.workflow-message-author {
+  margin-bottom: .3rem;
+  font-size: .85rem;
+  font-weight: 600;
+}
+
+.workflow-brief ul,
+.workflow-sheet ul {
+  list-style: disc;
+  padding-inline-start: 1.15rem;
+}
+
+.workflow-preview,
+.workflow-document {
+  container: workflow-reading / inline-size;
+  margin-block: 1.5rem 2rem;
+}
+
+.workflow .workflow-preview {
+  padding: 0;
+  border: 0;
+}
+
+.workflow .workflow-preview > h3 {
+  margin-bottom: 1rem;
+  font-size: 1.25rem;
+}
+
+.workflow-document-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.25rem;
+  margin: -.35rem 0 1rem;
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.workflow-decision-shortcut {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.idea-panel .workflow-preview {
+  padding: clamp(1rem, 2vw, 1.75rem);
+  border-radius: var(--r-card);
+  color: var(--text);
+  background: var(--page);
+}
+
+.workflow-reading-layout {
+  display: grid;
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.workflow-reading-actions {
+  display: grid;
+  align-content: start;
+  gap: .85rem;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+
+.workflow-reading-actions p,
+.workflow-reading-actions li {
+  font-size: .9rem;
+}
+
+.workflow-reading-actions > ul {
+  display: grid;
+  gap: .5rem;
+  color: var(--muted);
+}
+
+.workflow-reading-actions fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.workflow-reading-actions legend,
+.workflow-reading-actions .audience strong {
+  font-weight: 600;
+}
+
+.workflow-reading-actions .button-row {
+  display: grid;
+  margin-bottom: 0;
+}
+
+.workflow .workflow-sheet {
+  min-width: 0;
+  padding: clamp(1.2rem, 3.5vw, 2.6rem);
+  overflow-wrap: anywhere;
+}
+
+.workflow-sheet > h4:first-child {
+  margin: 0 0 1.3rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+}
+
+.workflow-submission-page > h4:first-child {
+  font-size: 28px;
+  line-height: 1.12;
+}
+
+.workflow-submission-page > :is(ul, dl, section),
+.workflow-document-page > dl {
+  margin-block: 1rem;
+}
+
+.workflow .workflow-sheet :is(.hint, dt, .workflow-message-author) {
+  color: var(--muted);
+}
+
+.workflow .workflow-sheet .workflow-document-text {
+  max-width: 72ch;
+  margin: 0;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.workflow-sheet > .workflow-document-proof {
+  display: grid;
+  gap: .25rem;
+  margin-top: 1.5rem;
+  padding: .85rem 0 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+@container request-board (min-width: 35rem) {
+  .workflow-board > .workflow-request-list .workflow-request-link {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+
+  /* The tag keeps its icon and word on one line: the column fits it instead of squeezing it. */
+  .workflow-board > .workflow-request-list .workflow-request-status {
+    grid-area: 1 / 2 / 3 / 3;
+    justify-self: end;
+    white-space: nowrap;
+  }
+}
+
+/* UI-FLOW U4 (§2.2): the list on the left, the open request on the right (44rem at most). */
+@container workflow (min-width: 53rem) {
+  .workflow-overview:has(> .workflow-request) {
+    grid-template-columns: minmax(14rem, 18rem) minmax(0, 44rem);
+  }
+
+  .workflow-overview > .workflow-request {
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+@container workflow-reading (min-width: 45rem) {
+  .workflow-decision-shortcut {
+    display: none;
+  }
+
+  .workflow-reading-layout:has(> .workflow-sheet + .workflow-reading-actions) {
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 29%);
+    gap: 1.75rem;
+  }
+
+  .workflow-sheet + .workflow-reading-actions {
+    border: 0;
+    border-inline-start: 1px solid var(--line);
+    padding: 0 0 0 1.25rem;
+  }
+}
+
+/* Review decision cards (P4 S5), read at a glance: the state and version, one plain sentence, the
+   next step as a sentence, one dominant action; the technical proof waits in a closed disclosure. */
+.workflow .decision-card {
+  display: grid;
+  gap: .85rem;
+  max-width: 44rem;
+  padding: 22px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+/* Work cards (P4 S6): the same reading order as the decision cards, one per build, task, run or
+   handover; the identifiers and times wait in the closed « Détails ». */
+.workflow .work-card {
+  display: grid;
+  gap: .6rem;
+  min-width: 0;
+  margin-block: .75rem;
+  padding: 18px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.workflow .work-card .section-heading {
+  margin-bottom: 0;
+}
+
+.workflow .work-card > :is(p, .decision-actions, details) {
+  margin: 0;
+}
+
+.workflow .work-cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decision-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .6rem;
+}
+
+.decision-version {
+  color: var(--muted);
+  font: 500 11px / 1.5 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow .decision-lead {
+  max-width: 58ch;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: -.005em;
+  text-wrap: pretty;
+}
+
+.decision-lead output {
+  display: block;
+  border-radius: var(--r-tag);
+}
+
+.decision-card q:lang(fr) {
+  quotes: "«\202f" "\202f»";
+}
+
+.decision-lead q {
+  display: block;
+  margin-top: .3rem;
+  font-weight: 450;
+}
+
+.decision-next {
+  max-width: 40em;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.decision-form {
+  display: grid;
+  justify-items: start;
+  gap: .7rem;
+  margin-top: .35rem;
+}
+
+.decision-form > .field,
+.decision-form > .hint {
+  width: 100%;
+  margin: 0;
+}
+
+.decision-form textarea {
+  min-height: 4.5rem;
+}
+
+.decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.decision-actions .button.secondary[data-refusal]:hover:not([aria-disabled="true"]) {
+  border-color: var(--error);
+  color: var(--error);
+  background: var(--error-soft);
+}
+
+.workflow .decision-add {
+  padding: .25rem 0;
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+.outcome-pill {
+  --pill-text: var(--muted);
+  --pill-bg: var(--subtle);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 6px;
+  border-radius: var(--r-tag);
+  color: var(--pill-text);
+  background: var(--pill-bg);
+  font: 650 11px / 1.5 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.outcome-pill .iris-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.outcome-pill:is([data-outcome="approved"], [data-outcome="done"]) {
+  --pill-text: var(--success);
+  --pill-bg: var(--success-soft);
+}
+
+.outcome-pill:is([data-outcome="refused"], [data-outcome="failed"]) {
+  --pill-text: var(--error);
+  --pill-bg: var(--error-soft);
+}
+
+.outcome-pill:is([data-outcome="stale"], [data-outcome="unknown"]) {
+  --pill-text: var(--warning);
+  --pill-bg: var(--warning-soft);
+}
+
+.decision-people {
+  display: grid;
+  gap: .55rem;
+  margin: .25rem 0 0;
+  padding: .85rem 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  font-size: .925rem;
+}
+
+.decision-people > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .55rem;
+}
+
+.decision-people .iris-icon {
+  align-self: center;
+  color: var(--muted);
+}
+
+.decision-people [data-choice="approve"] .iris-icon {
+  color: var(--success);
+}
+
+.decision-people [data-choice="reject"] .iris-icon {
+  color: var(--error);
+}
+
+.decision-people time {
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.decision-people q {
+  flex-basis: 100%;
+  padding-inline-start: 1.55rem;
+  color: var(--muted);
+}
+
+.decision-card details {
+  margin: 0;
+}
+
+.decision-proof summary,
+.decision-card details > summary {
+  color: var(--muted);
+  font: 600 11px / 1.5 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.workflow .decision-proof dl {
+  margin: .75rem 0 0;
+  font-size: .85rem;
+}
+
+.workflow .decision-proof dl > div {
+  display: contents;
+}
+
+.decision-proof dt {
+  color: var(--muted);
+}
+
+.decision-proof pre {
+  margin: 0;
+}
+
+.digest {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+
+.digest code {
+  font-size: .82rem;
+}
+
+.digest-copy {
+  min-height: 1.75rem;
+  padding: .05rem .65rem;
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-pill);
+  color: var(--text);
+  background: var(--field);
+  font: 650 11px / 1.5 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.digest-copy:hover {
+  background: var(--subtle);
+}
+
+/* UI-FLOW U3: the step card tops the request with the Work card anatomy; a plan decision card
+   stands in for it, so that card drops its own frame there. */
+.workflow .subject-status {
+  max-width: 44rem;
+}
+
+.workflow .subject-status > .decision-card {
+  padding: 0;
+}
+
+/* The plan a decision card decides, in a white tile (DIRECTION §10); criteria wait folded. */
+.decision-tasks {
+  display: grid;
+  gap: .45rem;
+  margin: 0;
+  padding: 12px 14px 12px 2rem;
+  border-radius: var(--r-tile);
+  background: var(--field);
+}
+
+.decision-tasks > li > span {
+  color: var(--muted);
+}
+
+/* Request rows: a status pill (icon and text) before the revision. */
+.workflow-request-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .6rem;
+}
+
+.workflow-board .workflow-request-link .workflow-request-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 6px;
+  border-radius: var(--r-tag);
+  color: var(--workflow-state-color, var(--muted));
+  background: var(--workflow-state-soft, var(--subtle));
+  font: 650 11px / 1.5 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.workflow-board .workflow-request-link .workflow-request-status .iris-icon {
+  width: 14px;
+  height: 14px;
+}

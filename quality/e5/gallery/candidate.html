@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sélection de photos</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font: 16px/1.5 system-ui, sans-serif;
+        color: #1a251e;
+        background: #f3f4ef;
+      }
+      body { margin: 0; }
+      main { max-width: 840px; margin: auto; padding: 40px clamp(16px, 4vw, 32px); }
+      h1 { margin: 0; font-size: clamp(28px, 5vw, 38px); line-height: 1.2; }
+      p { margin: 8px 0 24px; color: #47534b; }
+      fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+      legend { padding: 0; margin-bottom: 12px; font-weight: 650; }
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+        gap: 12px;
+      }
+      .photo {
+        display: grid;
+        align-items: center;
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        padding: 10px 12px 12px;
+        border: 2px solid #cbd3ca;
+        border-radius: 12px;
+        background: #fff;
+        cursor: pointer;
+      }
+      .photo:has(:checked) { border-color: #34664d; background: #f0f8ef; }
+      .photo:focus-within { outline: 3px solid #245a9e; outline-offset: 3px; }
+      .image {
+        grid-column: 1 / -1;
+        aspect-ratio: 1.8;
+        border-radius: 6px;
+      }
+      .summit {
+        background:
+          linear-gradient(25deg, #2e543b 28%, transparent 28%),
+          linear-gradient(142deg, transparent 36%, #839073 36% 55%, transparent 55%),
+          linear-gradient(216deg, transparent 48%, #576d59 48% 81%, transparent 81%),
+          linear-gradient(165deg, #e2ece4, #b4cbd1);
+      }
+      .coast {
+        background:
+          radial-gradient(ellipse at 12% 120%, #b99067 0 36%, transparent 37%),
+          radial-gradient(ellipse at 24% 118%, #f0dfb8 0 45%, transparent 46%),
+          linear-gradient(176deg, #bcdde4 0 43%, #397692 44% 72%, #71aab1 100%);
+      }
+      .woods {
+        background:
+          repeating-linear-gradient(89deg, transparent 0 15%, #455a44 16% 17%, transparent 18% 23%),
+          linear-gradient(20deg, #243c2d 15%, #647b56 53%, #d3d6ab 95%);
+      }
+      input {
+        margin: 0;
+        width: 20px;
+        height: 20px;
+        accent-color: #34664d;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Sélection de photos</h1>
+      <p id="instructions">Choisissez une ou plusieurs photos parmi les trois images d’exemple.</p>
+      <fieldset aria-describedby="instructions">
+        <legend>Photos disponibles</legend>
+        <div class="gallery">
+          <label class="photo">
+            <span class="image summit" aria-hidden="true"></span>
+            <span>Sommet</span>
+            <input type="checkbox" name="photo" value="summit">
+          </label>
+          <label class="photo">
+            <span class="image coast" aria-hidden="true"></span>
+            <span>Côte</span>
+            <input type="checkbox" name="photo" value="coast">
+          </label>
+          <label class="photo">
+            <span class="image woods" aria-hidden="true"></span>
+            <span>Forêt</span>
+            <input type="checkbox" name="photo" value="woods">
+          </label>
+        </div>
+      </fieldset>
+    </main>
+  </body>
+</html>

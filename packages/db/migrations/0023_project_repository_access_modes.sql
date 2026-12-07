@@ -1,0 +1,4 @@
+ALTER TABLE "github_repository_creations" ADD COLUMN "requested_access_mode" text DEFAULT 'read_only' NOT NULL;--> statement-breakpoint
+ALTER TABLE "project_github_repositories" ADD COLUMN "access_mode" text DEFAULT 'read_only' NOT NULL;--> statement-breakpoint
+ALTER TABLE "github_repository_creations" ADD CONSTRAINT "github_creation_access_mode" CHECK ("github_repository_creations"."requested_access_mode" IN ('read_only','read_write'));--> statement-breakpoint
+ALTER TABLE "project_github_repositories" ADD CONSTRAINT "project_github_access_mode" CHECK ("project_github_repositories"."access_mode" IN ('read_only','read_write'));

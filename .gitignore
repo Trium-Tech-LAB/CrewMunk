@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+.env
+.env.*
+!.env.example
+.DS_Store
+playwright-report
+test-results
+.omo/boulder.json
+.omo/run-continuation/
+.cache/
+apps/api/.cache/
+.claude/

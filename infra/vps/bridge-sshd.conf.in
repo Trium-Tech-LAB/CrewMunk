@@ -1,0 +1,17 @@
+# /etc/ssh/sshd_config.d/40-crewmunk-bridge.conf, root 0644 (D65; VPS_DEPLOY_RUNBOOK.md §21).
+# Rendered by `node infra/vps/vps.mjs bridge <public key file> <dir>`. The bridge account only
+# forwards the Mac's Unix socket to the API worker's (ssh -N -L): no shell, sftp, TCP or reverse
+# forward, tun device or ~/.ssh/rc; the chroot keeps it to the worker's socket directory, which
+# must exist before this file is installed (§21.2). A Match block in a drop-in ends with its file:
+# sshd_config and every other user keep their own settings. Check with `sudo sshd -t` and
+# `sudo sshd -T -C user=crewmunk-bridge,...`.
+Match User crewmunk-bridge
+    AllowStreamLocalForwarding local
+    AllowTcpForwarding no
+    PermitTTY no
+    X11Forwarding no
+    AllowAgentForwarding no
+    PermitTunnel no
+    PermitUserRC no
+    ChrootDirectory /var/lib/crewmunk-bridge
+    ForceCommand /usr/bin/false

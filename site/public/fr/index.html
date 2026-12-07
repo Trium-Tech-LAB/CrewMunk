@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f8f3">
+  <title>Crewmunk — Une demande. Une version à essayer.</title>
+  <meta name="description" content="Découvrez comment une équipe passe d’une demande à une version à essayer, puis les onze fonctionnalités de Crewmunk prévues après son lancement public sur GitHub.">
+  <link rel="icon" href="../assets/crewmunk.svg" type="image/svg+xml">
+  <link rel="alternate" hreflang="en" href="../index.html">
+  <link rel="alternate" hreflang="fr" href="../fr/index.html">
+  <link rel="alternate" hreflang="x-default" href="../index.html">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="../assets/bricolage-latin.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="../assets/instrument-italic-latin.woff2">
+  <link rel="stylesheet" href="../site.css">
+  <script src="../site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Aller au contenu</a>
+  <header class="mast">
+    <div class="wrap bar">
+      <a class="brand" href="../fr/index.html" aria-label="Accueil Crewmunk"><img src="../assets/crewmunk.svg" alt="" width="40" height="40"><span>Crewmunk</span></a>
+      <nav aria-label="Navigation principale" class="primary"><a href="#demo">Démo</a><a href="#roadmap">Feuille de route</a></nav>
+      <nav aria-label="Langue" class="languages"><a href="../index.html" lang="en" hreflang="en" aria-label="English" data-language-link>EN</a><a href="../fr/index.html" lang="fr" hreflang="fr" aria-label="Français" aria-current="page">FR</a></nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="wrap">
+      <div class="intro" id="intro" data-position>
+        <h1>Une demande.<br><em>Une version à essayer.</em></h1>
+        <div class="intro-copy"><p>Votre équipe sait ce qui doit changer dans son application. Avec Crewmunk, le développeur prépare la modification avec l’IA et les personnes qui l’ont demandée peuvent essayer la même version.</p><a class="action" href="#frame-request" data-follow>Suivre la demande en images <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="M3 10h14 M11 4l6 6-6 6" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+      </div>
+      <section class="demo" id="demo" aria-labelledby="demo-title" data-position>
+        <div class="index">
+          <h2 id="demo-title">La sélection de photos</h2>
+          <div class="pickers" aria-label="Captures de la démonstration">
+            <a class="picker" id="pick-workspace" data-pick="workspace" href="#frame-workspace">
+              <img src="../assets/crewmunk-workspace.webp" width="80" height="52" alt="">
+              <span class="picker-copy"><strong>Le tableau du projet</strong><span>Retrouver la demande partagée.</span></span>
+              <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="M3 10h14 M11 4l6 6-6 6" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <a class="picker" id="pick-request" data-pick="request" href="#frame-request">
+              <img src="../assets/request.webp" width="80" height="52" alt="">
+              <span class="picker-copy"><strong>La demande</strong><span>Lire le changement attendu.</span></span>
+              <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="M3 10h14 M11 4l6 6-6 6" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <a class="picker" id="pick-trial" data-pick="trial" href="#frame-trial">
+              <img src="../assets/gallery.webp" width="80" height="52" alt="">
+              <span class="picker-copy"><strong>L’essai</strong><span>Vérifier le résultat.</span></span>
+              <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="M3 10h14 M11 4l6 6-6 6" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+          </div>
+          <p class="demo-note">Captures en français. Démonstration locale avec des données fictives et une version de la galerie préparée à la main.</p>
+        </div>
+        <div class="frames">
+          <figure id="frame-workspace" data-frame="workspace">
+            <a class="shot" href="../assets/crewmunk-workspace.webp" data-zoom aria-label="Agrandir la capture — Le tableau du projet">
+              <span class="workspace-crop"><img class="capture" src="../assets/crewmunk-workspace.webp" alt="Tableau Iris de Crewmunk. La demande partagée s’intitule « Sélectionner plusieurs photos »." width="2304" height="1406" fetchpriority="high"></span>
+              <span class="expand"><svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="M3 8V3h5 M12 3h5v5 M17 12v5h-5 M8 17H3v-5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg> Agrandir</span>
+            </a>
+            <figcaption><span class="count" aria-label="1 sur 3">01 / 03</span><span>L’équipe demande à pouvoir sélectionner plusieurs photos. La vue complète montre aussi la galerie de référence.</span></figcaption>
+          </figure>
+          <figure id="frame-request" data-frame="request">
+            <a class="shot" href="../assets/request.webp" data-zoom aria-label="Agrandir la capture — La demande">
+              <img class="capture" src="../assets/request.webp" alt="Ancienne fiche de demande. Les critères précisent que deux photos restent cochées ensemble et que chaque photo peut être sélectionnée au clavier." width="1428" height="840">
+              <span class="expand"><svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="M3 8V3h5 M12 3h5v5 M17 12v5h-5 M8 17H3v-5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg> Agrandir</span>
+            </a>
+            <figcaption><span class="count" aria-label="2 sur 3">02 / 03</span><span>Choisir une deuxième photo doit laisser la première cochée. Cette fiche a été capturée avant la refonte Iris.</span></figcaption>
+          </figure>
+          <figure id="frame-trial" data-frame="trial">
+            <a class="shot" href="../assets/gallery.webp" data-zoom aria-label="Agrandir la capture — L’essai">
+              <img class="capture" src="../assets/gallery.webp" alt="Galerie d’essai. Sommet et Côte sont cochées en même temps. Forêt reste décochée." width="1460" height="766">
+              <span class="expand"><svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="M3 8V3h5 M12 3h5v5 M17 12v5h-5 M8 17H3v-5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg> Agrandir</span>
+            </a>
+            <figcaption><span class="count" aria-label="3 sur 3">03 / 03</span><span>Après deux sélections au clavier, les deux photos restent cochées dans la version d’essai.</span></figcaption>
+          </figure>
+        </div>
+      </section>
+    </div>
+    <section class="roadmap" id="roadmap" aria-labelledby="roadmap-title" data-position>
+      <div class="wrap">
+        <div class="road-head">
+          <h2 id="roadmap-title">Feuille de route</h2>
+          <p class="release-title"><span>Après le lancement</span> <em>public sur GitHub.</em></p>
+          <p class="release-body">Ces 11 fonctionnalités sont prévues après le lancement public de Crewmunk sur GitHub et la fin du lot E11. L’accès par mission et le kit de développement ouvrent la feuille de route.</p>
+        </div>
+        <div class="phases">
+          <section class="phase" id="phase-mission" data-position aria-labelledby="heading-mission">
+            <h3 id="heading-mission">Confier une mission</h3>
+            <ol start="1" role="list">
+              <li id="feature-1" data-position><span class="rank" aria-hidden="true">01</span>
+                <div><h4>Accès par mission</h4><p>Accorder à chacun, pour une durée donnée, les dépôts et documents utiles à sa mission. Signaler les accès plus larges dont il dispose déjà.</p></div>
+              </li>
+              <li id="feature-2" data-position><span class="rank" aria-hidden="true">02</span>
+                <div><h4>Kit de développement pour la mission</h4><p>Le développeur pourra essayer l’interface avec des données fictives et des réponses vérifiées, sans avoir accès au code du serveur.</p></div>
+              </li>
+            </ol>
+          </section>
+          <section class="phase" id="phase-review" data-position aria-labelledby="heading-review">
+            <h3 id="heading-review">Examiner un changement ensemble</h3>
+            <ol start="3" role="list">
+              <li id="feature-3" data-position><span class="rank" aria-hidden="true">03</span>
+                <div><h4>Rejouer un signalement client</h4><p>Refaire les mêmes gestes sur la version signalée et sur la correction pour comparer les résultats.</p></div>
+              </li>
+              <li id="feature-4" data-position><span class="rank" aria-hidden="true">04</span>
+                <div><h4>Inviter un client sur une seule version</h4><p>Partager un aperçu précis pour que le client puisse commenter ou, s’il en a le mandat, accepter cette version.</p></div>
+              </li>
+              <li id="feature-5" data-position><span class="rank" aria-hidden="true">05</span>
+                <div><h4>Repérer les changements inexpliqués</h4><p>Identifier les modifications hors demande et les contrôles qui manquent sur la version examinée.</p></div>
+              </li>
+              <li id="feature-6" data-position><span class="rank" aria-hidden="true">06</span>
+                <div><h4>Arbitrer les ajouts en cours de mission</h4><p>Voir l’effet d’un ajout sur le travail et le budget convenus, puis l’approuver ou le reporter dans une demande distincte.</p></div>
+              </li>
+            </ol>
+          </section>
+          <section class="phase" id="phase-coordinate" data-position aria-labelledby="heading-coordinate">
+            <h3 id="heading-coordinate">Coordonner les travaux</h3>
+            <ol start="7" role="list">
+              <li id="feature-7" data-position><span class="rank" aria-hidden="true">07</span>
+                <div><h4>Signaler les chevauchements</h4><p>Voir quand deux demandes touchent le même composant ou contrat et décider de leur ordre.</p></div>
+              </li>
+              <li id="feature-8" data-position><span class="rank" aria-hidden="true">08</span>
+                <div><h4>Comparer le coût des corrections acceptées</h4><p>Comparer les dépenses d’IA confirmées, les nouvelles tentatives et le temps de revue humaine sur des corrections similaires.</p></div>
+              </li>
+            </ol>
+          </section>
+          <section class="phase" id="phase-delivery" data-position aria-labelledby="heading-delivery">
+            <h3 id="heading-delivery">Suivre les résultats après livraison</h3>
+            <ol start="9" role="list">
+              <li id="feature-9" data-position><span class="rank" aria-hidden="true">09</span>
+                <div><h4>Regrouper les retours clients</h4><p>Relier les signalements d’un même problème et envoyer à chaque personne une version qu’elle peut essayer.</p></div>
+              </li>
+              <li id="feature-10" data-position><span class="rank" aria-hidden="true">10</span>
+                <div><h4>Vérifier la passation du projet</h4><p>Transmettre la version, les instructions et le scénario d’essai. Consigner si le repreneur arrive à le rejouer avec ses propres accès.</p></div>
+              </li>
+              <li id="feature-11" data-position><span class="rank" aria-hidden="true">11</span>
+                <div><h4>Mesurer l’effet après livraison</h4><p>Comparer un indicateur d’usage avant et après la mise en service. Consigner la décision de l’équipe ou les informations qui lui manquent.</p></div>
+              </li>
+            </ol>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap foot">
+    <a class="brand" href="../fr/index.html" aria-label="Accueil Crewmunk"><img src="../assets/crewmunk.svg" alt="" width="40" height="40"><span>Crewmunk</span></a>
+    <a class="return" href="#demo">Revenir à la démo <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="M10 17V3 M4 9l6-6 6 6" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+  </footer>
+  <dialog aria-labelledby="light-title">
+    <div class="light-bar"><strong id="light-title"></strong><button class="light-close" type="button">Fermer <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="M4 4l12 12 M16 4 4 16" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+    <div class="light-photo"><img id="light-image" src="../assets/crewmunk-workspace.webp" alt="Tableau du projet Crewmunk"></div>
+    <div class="light-foot"><p id="light-caption"></p><a class="original" id="light-original">Ouvrir l’image en taille réelle <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="M5 15 15 5 M6 5h9v9" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+  </dialog>
+</body>
+</html>

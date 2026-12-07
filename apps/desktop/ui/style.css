@@ -1,0 +1,252 @@
+/* The web app's round-2 tokens (apps/web/src/style.css, DIRECTION §4), Heather accent (D31):
+   apps/web/test/theme.test.ts checks each value here equals the web one. This page follows the
+   system scheme; it has no theme or accent setting of its own. */
+:root {
+  color-scheme: dark;
+  --page: #191919;
+  --surface: #242424;
+  --field: #1f1f1f;
+  --line: #353535;
+  --control-line: #868686;
+  --text: #fafafa;
+  --muted: #bfbfbf;
+  --on-accent: #1c1a17;
+  --accent: #c4aad3;
+  --accent-hover: #d3c0de;
+  --accent-edge: #c4aad3;
+  --focus: #c4aad3;
+  --error: #f0a2ad;
+  --sans: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+  --r-card: 16px;
+  --r-pill: 999px;
+  background: var(--page);
+  color: var(--text);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --page: #f7f6f3;
+    --surface: #edebe7;
+    --field: #ffffff;
+    --line: #dad6cf;
+    --control-line: #7f7a72;
+    --text: #1c1a17;
+    --muted: #5f5a53;
+    --on-accent: #1c1a17;
+    --accent: #cbb2d8;
+    --accent-hover: #bea1cf;
+    --accent-edge: #7a5690;
+    --focus: #66437c;
+    --error: #a8293f;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 0 clamp(22px, 6vw, 68px) 24px;
+  font: 14px / 1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+header {
+  min-height: 72px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 750;
+  letter-spacing: -.035em;
+}
+/* The two-tone mark (DIRECTION §9): stream A in the text colour, stream B in the accent. */
+.mark {
+  width: 28px;
+  height: 28px;
+}
+.mark-a {
+  fill: currentColor;
+}
+.mark-b {
+  fill: var(--accent);
+}
+main {
+  background: var(--surface);
+  margin: clamp(16px, 4vh, 32px) auto 0;
+  padding: clamp(24px, 4vw, 40px);
+  width: 100%;
+  max-width: 880px;
+  border-radius: var(--r-card);
+}
+h1 {
+  margin: 0;
+  font-size: 44px;
+  font-weight: 780;
+  line-height: 1.04;
+  letter-spacing: -.045em;
+}
+.intro {
+  color: var(--muted);
+  max-width: 46ch;
+  font-size: 16px;
+  margin: 10px 0 22px;
+}
+label {
+  display: block;
+  color: var(--muted);
+  font: 500 11px / 1.5 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.controls {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+input,
+button {
+  font: inherit;
+  min-height: 44px;
+  border-radius: var(--r-pill);
+}
+input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--control-line);
+  padding: 0 18px;
+  color: var(--text);
+  background: var(--field);
+  font-size: 15px;
+}
+input::placeholder {
+  color: var(--muted);
+}
+button {
+  border: 1px solid var(--accent-edge);
+  padding: 0 18px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+button:not(:disabled):hover {
+  background: var(--accent-hover);
+}
+button span {
+  margin-left: 8px;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* Local (solo) closes the card, under the team form, so it never falls below the window's fold. */
+.edge {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+/* Linux ships no solo runtime: setup.js hides the whole block, hairline included. */
+.edge[hidden] {
+  display: none;
+}
+/* A remembered solo launch (setup.js `opening`): heading, sentence and status only. */
+main[data-opening] :is(#connection, #update, .edge) {
+  display: none;
+}
+.solo {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+/* A text link, not a second button: the sentence says why, the link starts it. */
+#solo {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#solo:not(:disabled):hover {
+  background: none;
+  text-decoration-thickness: 2px;
+}
+#status {
+  margin: 14px 0 0;
+  min-height: 1.5em;
+  color: var(--muted);
+}
+#status[data-error] {
+  color: var(--error);
+}
+.secondary {
+  min-height: 38px;
+  border-color: var(--control-line);
+  color: var(--text);
+  background: var(--field);
+}
+.secondary:not(:disabled):hover {
+  background: var(--page);
+}
+@media (max-width: 760px) {
+  h1 {
+    font-size: 34px;
+  }
+}
+/* Short windows (small or zoomed Windows screens, down to the minimum window's 400-pixel page):
+   tighter spacing, so the whole page, Local (solo) included, stays in view. */
+@media (max-height: 540px) {
+  body {
+    padding-bottom: 12px;
+  }
+  header {
+    min-height: 52px;
+  }
+  main {
+    margin-top: 10px;
+    padding-block: 20px;
+  }
+  h1 {
+    font-size: 34px;
+  }
+  .intro {
+    margin: 6px 0 14px;
+  }
+  #status {
+    margin-top: 8px;
+  }
+  .edge {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+}
+@media (max-width: 610px) {
+  .controls {
+    flex-direction: column;
+  }
+  header {
+    min-height: 62px;
+  }
+  .intro {
+    margin-bottom: 23px;
+  }
+}

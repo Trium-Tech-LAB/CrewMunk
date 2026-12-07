@@ -1,0 +1,1818 @@
+@import "tailwindcss";
+
+/* Round-2 palette (DIRECTION §4, D29): warm neutrals in light, neutral greys in dark (D46), dark
+   cards in the dark theme (D28) and Heather as the base accent (D31). Dark is the base; the light theme follows the system unless
+   data-theme on <html> forces a theme. Keep both light blocks identical, and each accent's two
+   light blocks identical (test/theme.test.ts checks it). */
+:root {
+  color-scheme: dark;
+  --page: #191919;
+  --surface: #242424;
+  --subtle: #353535;
+  --field: #1f1f1f;
+  --line: #353535;
+  --motif: #464646;
+  --control-line: #868686;
+  --text: #fafafa;
+  --muted: #bfbfbf;
+  --on-accent: #1c1a17;
+  --accent: #c4aad3;
+  --accent-hover: #d3c0de;
+  --accent-edge: #c4aad3;
+  --accent-text: #c4aad3;
+  --accent-soft: #2c2135;
+  --focus: #c4aad3;
+  --success: #8ccb9b;
+  --success-soft: #1d2b20;
+  --warning: #e2b868;
+  --warning-soft: #33291a;
+  --error: #f0a2ad;
+  --error-soft: #3a2226;
+  --lane-marketing: #20263a;
+  --lane-front: #2a2a2a;
+  --lane-back: #252a1d;
+  /* D33 phases (DIRECTION §11c): aqua teal and ink blue, each an ink on its own soft fill. */
+  --phase-mvp: #7fd6cd;
+  --phase-mvp-soft: #15302d;
+  --phase-prod: #afb8f2;
+  --phase-prod-soft: #20243f;
+  --overlay-shadow: #00000080;
+  --backdrop: rgb(0 0 0 / 55%);
+  /* Theme-invariant: QR modules stay dark on light for scanners, the map's miniature screens stay
+     light until lot 2 redraws the map, and each accent swatch shows that accent's own fill. */
+  --qr-dark: #1c1a17;
+  --qr-light: #ffffff;
+  --arch-window-line: #7f7a72;
+  --arch-window-text: #1c1a17;
+  --arch-window-bg: #f7f6f3;
+  --arch-window-bar: #5f5a53;
+  --arch-window-dot: #dad6cf;
+  --swatch-violet: #cbb2d8;
+  --swatch-blue: #a3dcf5;
+  --swatch-sage: #bcd6b4;
+  --swatch-petrol: #9fd0cc;
+  --swatch-rose: #e8b9c2;
+  --swatch-lime: #d4e48c;
+  --swatch-amber: #f2c98d;
+  /* The theme tiles of Settings › Appearance (DIRECTION §4.3): each theme's page, hairline and
+     ink; the dark card is a step lighter and the muted lines softer, so they read at tile size. */
+  --preview-light-page: #f7f6f3;
+  --preview-light-surface: #edebe7;
+  --preview-light-line: #dad6cf;
+  --preview-light-text: #1c1a17;
+  --preview-light-muted: #a39d94;
+  --preview-dark-page: #191919;
+  --preview-dark-surface: #2a2a2a;
+  --preview-dark-line: #353535;
+  --preview-dark-text: #fafafa;
+  --preview-dark-muted: #6f6f6f;
+  background: var(--page);
+  color: var(--text);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --page: #f7f6f3;
+    --surface: #edebe7;
+    --subtle: #e4e1db;
+    --field: #ffffff;
+    --line: #dad6cf;
+    --motif: #d3cec6;
+    --control-line: #7f7a72;
+    --text: #1c1a17;
+    --muted: #5f5a53;
+    --on-accent: #1c1a17;
+    --accent: #cbb2d8;
+    --accent-hover: #bea1cf;
+    --accent-edge: #7a5690;
+    --accent-text: #66437c;
+    --accent-soft: #efe6f4;
+    --focus: #66437c;
+    --success: #2d6a3e;
+    --success-soft: #dcebdd;
+    --warning: #7a4e00;
+    --warning-soft: #f6e6c8;
+    --error: #a8293f;
+    --error-soft: #f6dfe2;
+    --lane-marketing: #e1e6f2;
+    --lane-front: #e3dfd8;
+    --lane-back: #e1e9d5;
+    --phase-mvp: #0e6660;
+    --phase-mvp-soft: #d2efeb;
+    --phase-prod: #35438f;
+    --phase-prod-soft: #e0e3f7;
+    --overlay-shadow: #1c1a1729;
+    --backdrop: rgb(28 26 23 / 40%);
+  }
+  :root:not([data-theme="dark"])[data-accent="blue"] {
+    --accent: #a3dcf5;
+    --accent-hover: #8bd2f1;
+    --accent-edge: #2f7fa8;
+    --accent-text: #1f6286;
+    --accent-soft: #ddf1fa;
+    --focus: #1f6286;
+  }
+  :root:not([data-theme="dark"])[data-accent="sage"] {
+    --accent: #bcd6b4;
+    --accent-hover: #a9cb9f;
+    --accent-edge: #4f7446;
+    --accent-text: #3a5932;
+    --accent-soft: #e6efe2;
+    --focus: #3a5932;
+  }
+  :root:not([data-theme="dark"])[data-accent="petrol"] {
+    --accent: #9fd0cc;
+    --accent-hover: #87c5c0;
+    --accent-edge: #2c7672;
+    --accent-text: #1f5f5c;
+    --accent-soft: #dcefed;
+    --focus: #1f5f5c;
+  }
+  :root:not([data-theme="dark"])[data-accent="rose"] {
+    --accent: #e8b9c2;
+    --accent-hover: #dfa5b0;
+    --accent-edge: #9a4a5b;
+    --accent-text: #823a4b;
+    --accent-soft: #f7e4e8;
+    --focus: #823a4b;
+  }
+  :root:not([data-theme="dark"])[data-accent="lime"] {
+    --accent: #d4e48c;
+    --accent-hover: #c7da74;
+    --accent-edge: #45423c;
+    --accent-text: #3b3934;
+    --accent-soft: #eef4d2;
+    --focus: #3b3934;
+  }
+  :root:not([data-theme="dark"])[data-accent="amber"] {
+    --accent: #f2c98d;
+    --accent-hover: #ecbb72;
+    --accent-edge: #9a5d12;
+    --accent-text: #7f4c0a;
+    --accent-soft: #fbebd3;
+    --focus: #7f4c0a;
+  }
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page: #f7f6f3;
+  --surface: #edebe7;
+  --subtle: #e4e1db;
+  --field: #ffffff;
+  --line: #dad6cf;
+  --motif: #d3cec6;
+  --control-line: #7f7a72;
+  --text: #1c1a17;
+  --muted: #5f5a53;
+  --on-accent: #1c1a17;
+  --accent: #cbb2d8;
+  --accent-hover: #bea1cf;
+  --accent-edge: #7a5690;
+  --accent-text: #66437c;
+  --accent-soft: #efe6f4;
+  --focus: #66437c;
+  --success: #2d6a3e;
+  --success-soft: #dcebdd;
+  --warning: #7a4e00;
+  --warning-soft: #f6e6c8;
+  --error: #a8293f;
+  --error-soft: #f6dfe2;
+  --lane-marketing: #e1e6f2;
+  --lane-front: #e3dfd8;
+  --lane-back: #e1e9d5;
+  --phase-mvp: #0e6660;
+  --phase-mvp-soft: #d2efeb;
+  --phase-prod: #35438f;
+  --phase-prod-soft: #e0e3f7;
+  --overlay-shadow: #1c1a1729;
+  --backdrop: rgb(28 26 23 / 40%);
+}
+/* The six other accents (D31) override only the six accent tokens, in both themes. */
+:root[data-accent="blue"] {
+  --accent: #8fd3f2;
+  --accent-hover: #aadef6;
+  --accent-edge: #8fd3f2;
+  --accent-text: #8fd3f2;
+  --accent-soft: #17303b;
+  --focus: #8fd3f2;
+}
+:root[data-theme="light"][data-accent="blue"] {
+  --accent: #a3dcf5;
+  --accent-hover: #8bd2f1;
+  --accent-edge: #2f7fa8;
+  --accent-text: #1f6286;
+  --accent-soft: #ddf1fa;
+  --focus: #1f6286;
+}
+:root[data-accent="sage"] {
+  --accent: #a9c9a0;
+  --accent-hover: #bdd6b5;
+  --accent-edge: #a9c9a0;
+  --accent-text: #a9c9a0;
+  --accent-soft: #1f2a1c;
+  --focus: #a9c9a0;
+}
+:root[data-theme="light"][data-accent="sage"] {
+  --accent: #bcd6b4;
+  --accent-hover: #a9cb9f;
+  --accent-edge: #4f7446;
+  --accent-text: #3a5932;
+  --accent-soft: #e6efe2;
+  --focus: #3a5932;
+}
+:root[data-accent="petrol"] {
+  --accent: #8ccbc6;
+  --accent-hover: #a6d8d4;
+  --accent-edge: #8ccbc6;
+  --accent-text: #8ccbc6;
+  --accent-soft: #14302e;
+  --focus: #8ccbc6;
+}
+:root[data-theme="light"][data-accent="petrol"] {
+  --accent: #9fd0cc;
+  --accent-hover: #87c5c0;
+  --accent-edge: #2c7672;
+  --accent-text: #1f5f5c;
+  --accent-soft: #dcefed;
+  --focus: #1f5f5c;
+}
+:root[data-accent="rose"] {
+  --accent: #e3aab5;
+  --accent-hover: #ebc0c8;
+  --accent-edge: #e3aab5;
+  --accent-text: #e3aab5;
+  --accent-soft: #36222a;
+  --focus: #e3aab5;
+}
+:root[data-theme="light"][data-accent="rose"] {
+  --accent: #e8b9c2;
+  --accent-hover: #dfa5b0;
+  --accent-edge: #9a4a5b;
+  --accent-text: #823a4b;
+  --accent-soft: #f7e4e8;
+  --focus: #823a4b;
+}
+:root[data-accent="lime"] {
+  --accent: #c8db7c;
+  --accent-hover: #d5e597;
+  --accent-edge: #c8db7c;
+  --accent-text: #dcd8cf;
+  --accent-soft: #2a2f18;
+  --focus: #c8db7c;
+}
+:root[data-theme="light"][data-accent="lime"] {
+  --accent: #d4e48c;
+  --accent-hover: #c7da74;
+  --accent-edge: #45423c;
+  --accent-text: #3b3934;
+  --accent-soft: #eef4d2;
+  --focus: #3b3934;
+}
+:root[data-accent="amber"] {
+  --accent: #eec081;
+  --accent-hover: #f3cf9c;
+  --accent-edge: #eec081;
+  --accent-text: #eec081;
+  --accent-soft: #35281a;
+  --focus: #eec081;
+}
+:root[data-theme="light"][data-accent="amber"] {
+  --accent: #f2c98d;
+  --accent-hover: #ecbb72;
+  --accent-edge: #9a5d12;
+  --accent-text: #7f4c0a;
+  --accent-soft: #fbebd3;
+  --focus: #7f4c0a;
+}
+
+html {
+  --sans: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  /* Menlo: Chrome on macOS does not resolve ui-monospace and SF Mono is not system-wide (§5). */
+  --mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+  --r-tag: 4px;
+  --r-tile: 10px;
+  --r-card: 16px;
+  --r-pill: 999px;
+  --rail-width: 13.5rem;
+  --gutter: clamp(1.25rem, 3.8vw, 4rem);
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+  font: 14px / 1.5 var(--sans);
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--mono);
+}
+:where(h1, h2, h3, h4, p, dd, output, a, button, summary, legend) {
+  overflow-wrap: anywhere;
+}
+:where(h1, h2, h3, p) {
+  margin: 0;
+}
+.app h1 {
+  font-size: 34px;
+  line-height: 1.12;
+  letter-spacing: -.032em;
+  font-weight: 750;
+  text-wrap: balance;
+}
+h2 {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  line-height: 1.12;
+}
+h3 {
+  font-weight: 600;
+}
+p {
+  line-height: 1.5;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+summary,
+select {
+  cursor: pointer;
+}
+button:disabled,
+button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+:where(a) {
+  color: var(--accent-text);
+  text-underline-offset: .2em;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+:where(input, textarea, select) {
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-tile);
+  max-width: 100%;
+  min-width: 0;
+  accent-color: var(--accent-edge);
+}
+:where(input:not([type="checkbox"], [type="radio"]), textarea, select) {
+  padding: .65rem .8rem;
+  min-height: 42px;
+  width: 100%;
+}
+textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+::selection {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+::placeholder {
+  color: var(--muted);
+}
+:where(button, a, summary) {
+  touch-action: manipulation;
+}
+:where([id]) {
+  scroll-margin-block-start: 1rem;
+}
+.skip-link {
+  position: fixed;
+  top: .6rem;
+  left: .9rem;
+  transform: translateY(-180%);
+  z-index: 10;
+  padding: .65rem 1rem;
+  border: 1px solid var(--accent-edge);
+  border-radius: var(--r-pill);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.skip-link:focus {
+  transform: none;
+}
+/* Lucide, stroke 2: 16 px inline, 20 px in the navigation (DIRECTION §8). */
+.iris-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: inline-block;
+}
+/* The two-tone mark (§9): stream A in the text colour, stream B in the accent. */
+.mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.mark .mark-a {
+  fill: currentColor;
+}
+.mark .mark-b {
+  fill: var(--accent);
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  min-height: 56px;
+  padding-inline-end: var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  flex: none;
+  align-self: stretch;
+  width: var(--rail-width);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 1.25rem;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -.035em;
+}
+.environment {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font: 500 11px / 1.5 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+.preferences {
+  flex: none;
+  display: flex;
+  gap: .5rem;
+}
+.preferences select {
+  width: auto;
+  min-height: 36px;
+  padding-block: .35rem;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 38px;
+  max-width: 100%;
+  text-align: center;
+  padding: .45rem 18px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-pill);
+  color: var(--text);
+  background: var(--field);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .07em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  /* A pill never wraps its label; the row around it wraps instead. */
+  white-space: nowrap;
+}
+@media (max-width: 500px) {
+  /* On a phone the pill text is a little smaller so English and French labels stay on one line;
+     only a label still wider than the screen (the en-XA pseudo-locale) wraps, by words. */
+  .button {
+    padding-inline: 14px;
+    font-size: 11px;
+    white-space: normal;
+  }
+}
+.button.primary {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent-edge);
+}
+.button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.button.secondary:hover:not(:disabled) {
+  background: var(--subtle);
+}
+.button.danger {
+  color: var(--error);
+  border-color: var(--error);
+}
+.button.danger:hover:not(:disabled) {
+  background: var(--error-soft);
+}
+.app > .feedback:not(:empty) {
+  padding: .75rem var(--gutter);
+}
+.app:has(.workspace) > .feedback:not(:empty) {
+  margin-inline-start: var(--rail-width);
+}
+.status,
+.error {
+  padding: .65rem .95rem;
+  margin-block: .35rem;
+  border-radius: var(--r-tile);
+  color: var(--text);
+  background: var(--surface);
+  font-size: .9rem;
+}
+.status.success {
+  color: var(--text);
+  background: var(--success-soft);
+}
+.error {
+  color: var(--text);
+  background: var(--error-soft);
+}
+.stack {
+  display: grid;
+  gap: 1.15rem;
+}
+.field {
+  display: grid;
+  gap: .4rem;
+  min-width: 0;
+  font-weight: 600;
+}
+.hint,
+.count {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* Machine voice: small mono caps for labels and captions, never for a sentence (§5). */
+.label {
+  color: var(--muted);
+  font: 500 11px / 1.5 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+/* Big numbers (§5): a neutral numeral over a half-height accent stroke; in dark the stroke is the
+   deep soft accent, since light ink on the pastel would fall under large-text contrast. */
+.big-number {
+  justify-self: start;
+  padding: 0 8px;
+  margin-inline-start: -8px;
+  color: var(--text);
+  background: linear-gradient(
+    transparent 55%,
+    var(--accent) 55%,
+    var(--accent) 92%,
+    transparent 92%
+  );
+  font-size: 32px;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="dark"] .big-number {
+  background: linear-gradient(
+    transparent 55%,
+    var(--accent-soft) 55%,
+    var(--accent-soft) 92%,
+    transparent 92%
+  );
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .big-number {
+    background: linear-gradient(
+      transparent 55%,
+      var(--accent-soft) 55%,
+      var(--accent-soft) 92%,
+      transparent 92%
+    );
+  }
+}
+.hint {
+  margin-block: .65rem;
+}
+.login-layout {
+  max-width: 68rem;
+  margin: clamp(2rem, 9vh, 6.5rem) auto;
+  padding-inline: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, .9fr);
+  align-items: start;
+  gap: clamp(2rem, 5vw, 5rem);
+}
+.login-panel {
+  padding: clamp(1.6rem, 4vw, 3.5rem);
+}
+.intro {
+  margin: 1rem 0 1.7rem;
+  color: var(--muted);
+}
+/* Dark modules on light paper in both themes, as authenticator scanners expect. */
+.setup-qr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.setup-qr rect {
+  fill: var(--qr-light);
+}
+.setup-qr path {
+  fill: var(--qr-dark);
+}
+.login-panel > .hint {
+  margin: 1.2rem 0 0;
+}
+.login-note {
+  margin-top: 1rem;
+  padding-left: 1.5rem;
+  border-left: 1px solid var(--line);
+}
+.login-note .iris-icon {
+  color: var(--muted);
+  margin-bottom: 1rem;
+}
+.login-note p {
+  margin-top: .8rem;
+  color: var(--muted);
+}
+.workspace {
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.sidebar {
+  min-width: 0;
+  padding: 14px 10px;
+  background: var(--page);
+}
+.iris-nav {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: .2rem;
+}
+.iris-nav :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: var(--r-pill);
+  text-decoration: none;
+  color: var(--muted);
+  font-weight: 550;
+}
+.iris-nav .iris-icon {
+  width: 20px;
+  height: 20px;
+}
+.iris-nav :is(a, button):hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.iris-nav a[aria-current="page"],
+.iris-nav button[aria-current="page"],
+.iris-nav :is(a, button):focus-visible {
+  color: var(--text);
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+/* The lower group (Usage, Settings) is set apart by space alone. */
+.iris-nav .rail-low {
+  margin-top: auto;
+}
+.nav-count {
+  margin-inline-start: auto;
+  padding: 1px 6px;
+  border-radius: var(--r-tag);
+  color: var(--on-accent);
+  background: var(--accent);
+  font: 650 11px / 1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+/* The rail is as tall as the window, so the lower group can sit at its foot. */
+.rail-content {
+  position: sticky;
+  top: .875rem;
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 1.75rem);
+  overflow-y: auto;
+}
+/* D46 L9: the project button belongs to the narrow header (under 760 px) alone. */
+.rail-toggle {
+  display: none;
+}
+.rail-brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 16px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -.035em;
+}
+/* D46: the project list is the rail's first block; the open project is expanded in place. */
+.rail-projects-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: 0 4px .35rem 12px;
+}
+.iris-nav .rail-refresh {
+  min-height: 0;
+  padding: 0 4px;
+  border-radius: var(--r-tag);
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}
+.rail-projects,
+.rail-areas {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rail-areas {
+  margin-block: .15rem .5rem;
+  padding-inline-start: 10px;
+}
+/* The last line of the list is a button that looks like its neighbours' links: a reset low in
+   specificity, so the hover, current and focus rules of the entries still apply to it. */
+.iris-nav :where(button) {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+@media not all and (max-width: 760px) {
+  /* Full width in the column only: in the row it is as wide as its label. */
+  .iris-nav .rail-projects > li > button {
+    width: 100%;
+  }
+  /* D46 L8: a long list scrolls inside the rail, so Usage, Settings and the foot stay in the window.
+     The padding gives the focus ring of the first and last entries room inside the scroller. */
+  .iris-nav {
+    min-height: 0;
+  }
+  .iris-nav .rail-projects {
+    min-height: 0;
+    margin: -4px -4px 6px;
+    padding: 4px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+.rail-projects > .hint {
+  margin: 0;
+  padding: 4px 12px;
+}
+/* The open project's name is the heading of its areas; its phase sits under it, level with the name. */
+.iris-nav .rail-open > a {
+  align-items: flex-start;
+  min-height: 0;
+  padding-block: 6px 2px;
+  color: var(--text);
+  font-weight: 650;
+}
+.iris-nav .rail-open > a .iris-icon {
+  margin-block: 1px;
+}
+.rail-open > .phase-tag {
+  margin-inline-start: 42px;
+}
+.rail-foot {
+  flex: none;
+  display: grid;
+  gap: .4rem;
+  margin-top: .75rem;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.rail-foot .environment {
+  margin: 0;
+  color: var(--muted);
+  font: 500 11px / 1.5 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+.rail-identity,
+.rail-details summary {
+  display: flex;
+  align-items: baseline;
+  gap: .4rem;
+  min-width: 0;
+}
+/* The place and Details wrap as a unit, never inside a word. */
+.rail-details summary {
+  flex-wrap: wrap;
+}
+.rail-details summary > * {
+  flex: none;
+}
+.rail-identity > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-link,
+.rail-details summary u {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}
+.rail-details summary {
+  list-style: none;
+}
+.rail-details summary::-webkit-details-marker {
+  display: none;
+}
+.rail-details .hint,
+.rail-foot .hint {
+  margin: .35rem 0 0;
+  font-size: 12px;
+}
+.project-list,
+.members {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.project-list {
+  display: grid;
+  gap: .3rem;
+  min-width: 0;
+}
+.project-link {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  width: 100%;
+  text-align: left;
+  min-height: 44px;
+  border-radius: var(--r-tile);
+  padding: .6rem;
+}
+.project-link span {
+  min-width: 0;
+}
+.project-link strong,
+.project-link small {
+  display: block;
+}
+.project-link strong {
+  font-weight: 600;
+  font-size: .9rem;
+}
+.project-link small {
+  color: var(--muted);
+  font-size: .75rem;
+}
+.project-link .iris-icon {
+  color: var(--muted);
+}
+.project-link .iris-icon:last-child {
+  margin-left: auto;
+  width: .9rem;
+}
+.project-link:hover {
+  background: var(--subtle);
+}
+.project-link[aria-current="page"] {
+  background: var(--accent-soft);
+}
+.work-main {
+  min-width: 0;
+  width: 100%;
+  max-width: 95rem;
+  padding: 2.25rem var(--gutter) 4rem;
+}
+/* D46 L8: the board and the maps of Work are tabs above its title, dressed like the rail's entries. */
+.work-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  margin-bottom: 1.5rem;
+}
+.work-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 8px 16px;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-weight: 550;
+  text-decoration: none;
+}
+.work-tabs a:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.work-tabs a[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 650;
+}
+.empty-state {
+  max-width: 52rem;
+}
+.empty-state > p {
+  margin-block: .85rem;
+}
+.project-map-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
+  margin-bottom: clamp(1.5rem, 3vw, 2.5rem);
+}
+.project-map-header p {
+  margin-top: .4rem;
+  color: var(--muted);
+}
+.project-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 23%);
+  gap: clamp(1.35rem, 3vw, 3rem);
+  align-items: start;
+}
+.overview-work {
+  min-width: 0;
+}
+.work-section {
+  padding-block: 1.5rem;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+/* Soft cards: grey in light, dark in dark (D28), no border or shadow. */
+.iris-paper,
+.idea-panel {
+  color: var(--text);
+  background: var(--surface);
+  border-radius: var(--r-card);
+}
+.work-section.iris-paper,
+.work-section.idea-panel {
+  padding: 22px;
+  border: 0;
+}
+.section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: .8rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.project-team {
+  padding-left: 1.5rem;
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+.project-team .section-heading {
+  align-items: center;
+  justify-content: space-between;
+}
+.project-team .member-row {
+  display: grid;
+  grid-template-columns: 1.85rem minmax(0, 1fr);
+  align-items: start;
+  gap: .45rem .65rem;
+  padding-block: .95rem;
+  border-top: 1px solid var(--line);
+}
+.initial {
+  display: grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--subtle);
+  font-size: 11px;
+  font-weight: 650;
+}
+.member-row strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+}
+.member-email,
+.permission {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  font-size: .78rem;
+}
+/* The rights list has no initial: its single block spans the row instead of falling into the
+   1.85rem initial cell, where names and buttons went one letter per line. */
+.project-team .member-row > :only-child {
+  grid-column: 1 / -1;
+}
+.project-team .member-row li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding-block: 4px;
+  overflow-wrap: break-word;
+}
+.project-team .member-row .danger {
+  grid-column: 2;
+  justify-self: start;
+  min-height: 32px;
+  padding: .25rem .5rem;
+  font-size: .76rem;
+}
+.invite-form,
+.invitation-form {
+  max-width: 38rem;
+}
+.invite-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.invitation-form {
+  margin-top: 1rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+/* L4: the choice of the "Nouveau projet" page is a pill group over real radio buttons. It is
+   prefixed to beat the generic `.workflow fieldset` frame and its spacing between children. */
+.new-project .new-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: 1rem 0 1.5rem;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--line);
+}
+.new-project .new-choices > * + * {
+  margin-top: 0;
+}
+.new-project .new-choice {
+  position: relative;
+}
+.new-project .new-choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.new-project .new-choice span {
+  display: block;
+  padding: .4rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font: 650 12px / 1.4 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.new-project .new-choice input:checked + span {
+  color: var(--text);
+  background: var(--field);
+  border-color: var(--control-line);
+}
+.new-project .new-choice input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.local-invitation {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.local-invitation p {
+  font-size: .875rem;
+  margin: .8rem 0 1rem;
+}
+.actions {
+  display: flex;
+  gap: .65rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+@media (max-width: 1050px) {
+  .project-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-team {
+    padding: 1rem 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .project-team .members {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    column-gap: 1rem;
+  }
+}
+/* The sign-in page's top bar holds the mark, the place and two switches: under 1000 px they wrap. */
+@media (max-width: 1000px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: .5rem .7rem;
+    padding: .65rem var(--gutter);
+  }
+  .brand {
+    width: auto;
+    padding: 0;
+  }
+  .topbar .preferences {
+    order: 2;
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 760px) {
+  .app:has(.workspace) > .feedback:not(:empty) {
+    margin-inline-start: 0;
+  }
+  .login-layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 37rem;
+    gap: 1.7rem;
+  }
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  /* D46 L9, DIRECTION §10: a thin header (the brand, a button named after the open project, its
+     phase) over one row of the areas. The button opens the rest of the rail, full screen. */
+  .sidebar {
+    padding: 0 var(--gutter);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+  }
+  /* relative, not static: an out-of-flow child (the phase tag) stays inside the header. */
+  .rail-content {
+    position: relative;
+    top: auto;
+    height: auto;
+    overflow: visible;
+  }
+  .rail-head {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    height: 56px;
+  }
+  /* The mark alone: its link is still named by its label, and the button gets the room. */
+  .rail-head .rail-brand {
+    padding: 6px 4px 6px 0;
+  }
+  .rail-head .brand-word {
+    display: none;
+  }
+  .rail-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 38px;
+    padding: 6px 12px;
+    border: 1px solid var(--control-line);
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .rail-toggle:hover {
+    background: var(--surface);
+  }
+  .rail-toggle > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rail-toggle .iris-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+  /* The arrow points down; up while the sheet is open. */
+  .rail-toggle .iris-icon:last-child {
+    width: 16px;
+    height: 16px;
+    transform: rotate(90deg);
+  }
+  .rail-toggle[aria-expanded="true"] .iris-icon:last-child {
+    transform: rotate(-90deg);
+  }
+  /* Closed: the areas of the open project, then Usage and Settings, in one row of tabs. */
+  .rail-content:not(.is-open) .iris-nav {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: .3rem;
+    padding: .25rem .25rem .5rem;
+    margin-inline: -.25rem;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--control-line) transparent;
+  }
+  .rail-content:not(.is-open) .iris-nav a,
+  .rail-content:not(.is-open) .iris-nav button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .rail-content:not(.is-open) .iris-nav .rail-low {
+    margin-top: 0;
+    margin-inline-start: 12px;
+  }
+  /* The areas sit in the row: the lists dissolve; the other projects, the last line, the refresh
+     and the foot wait in the sheet. */
+  .rail-content:not(.is-open) .rail-projects,
+  .rail-content:not(.is-open) .rail-areas,
+  .rail-content:not(.is-open) .rail-projects > li,
+  .rail-content:not(.is-open) .rail-areas > li,
+  .rail-content:not(.is-open) .rail-open {
+    display: contents;
+  }
+  .rail-content:not(.is-open) .rail-foot,
+  .rail-content:not(.is-open) .rail-projects-head,
+  .rail-content:not(.is-open) .iris-nav > .hint,
+  .rail-content:not(.is-open) .rail-projects > li:not(.rail-open),
+  .rail-content:not(.is-open) .rail-open > a {
+    display: none;
+  }
+  /* The phase sits in the header beside the button: out of the row (and of its scroller), which
+     does not clip it, its containing block being the rail. */
+  .rail-content:not(.is-open) .rail-open > .phase-tag {
+    position: absolute;
+    top: 16px;
+    inset-inline-end: 0;
+    margin: 0;
+  }
+  .rail-content:not(.is-open):has(.rail-open > .phase-tag) .rail-head {
+    padding-inline-end: 7rem;
+  }
+  /* Open: the rail's own box covers the window, header included, so the button stays where it was.
+     Inside, the list is the column of the wide rail, with entries as tall as a finger. */
+  .rail-content.is-open {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    height: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 var(--gutter) 1.5rem;
+    background: var(--page);
+  }
+  /* A tall sheet (the foot with its factor reset) scrolls under the header, which stays. */
+  .rail-content.is-open .rail-head {
+    flex: none;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--page);
+  }
+  .rail-content.is-open .iris-nav {
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .rail-content.is-open .iris-nav a,
+  .rail-content.is-open .iris-nav button {
+    min-height: 44px;
+  }
+  .rail-content.is-open .rail-projects > li > button {
+    width: 100%;
+  }
+  .work-main {
+    padding-block: 1.6rem 2.5rem;
+  }
+}
+@media (max-width: 500px) {
+  .topbar .preferences {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  .invite-form,
+  .invitation-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+.idea-panel .idea-fields {
+  max-width: 42rem;
+  border: 0;
+  padding: 0;
+}
+.idea-panel .idea-fields > * {
+  margin: 0;
+}
+/* D46: the first run is one question above one box, like the Chat composer. */
+.work-section.idea-panel.first-run {
+  max-width: 42rem;
+  margin-inline: auto;
+  padding: 0;
+  background: none;
+}
+.first-run form {
+  padding: 1rem;
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-card);
+  background: var(--field);
+}
+.idea-panel dd {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.idea-panel dd ul {
+  padding-inline-start: 1.25rem;
+  list-style: disc;
+}
+.invite-form .workshop-choice {
+  grid-column: 1 / -1;
+}
+
+/* Settings › Appearance: the theme tiles, then the accent swatches (D31), each a radio group. */
+.appearance-setting {
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.appearance-setting > .hint {
+  margin-block: 4px 10px;
+}
+.theme-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-top: 8px;
+}
+.theme-option {
+  position: relative;
+  border-radius: var(--r-tile);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.theme-option input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.theme-option:has(input:checked) {
+  color: var(--text);
+  font-weight: 650;
+}
+.theme-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.theme-name .iris-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--accent-text);
+}
+/* 120 x 80 px, 96 x 64 under 760 px so the three stay on one line at 390 px. */
+.theme-tile {
+  position: relative;
+  display: block;
+  width: 120px;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: var(--r-tile);
+  box-shadow: 0 0 0 1px var(--control-line);
+}
+.theme-option:hover .theme-tile {
+  box-shadow: 0 0 0 1px var(--text);
+}
+.theme-option:has(input:checked) .theme-tile {
+  box-shadow: 0 0 0 2px var(--accent-edge);
+}
+/* The ring goes round the tile and its name, like the accent swatches. */
+.theme-option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+@media (max-width: 760px) {
+  /* DIRECTION §5: the page title shrinks at 760 px, not with the rail at 800. */
+  .app h1 {
+    font-size: 27px;
+  }
+  .theme-tile {
+    width: 96px;
+  }
+}
+.mini {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: 18% 1fr / 22% 1fr;
+  background: var(--m-page);
+}
+.mini.light {
+  --m-page: var(--preview-light-page);
+  --m-surface: var(--preview-light-surface);
+  --m-line: var(--preview-light-line);
+  --m-text: var(--preview-light-text);
+  --m-muted: var(--preview-light-muted);
+}
+.mini.dark {
+  --m-page: var(--preview-dark-page);
+  --m-surface: var(--preview-dark-surface);
+  --m-line: var(--preview-dark-line);
+  --m-text: var(--preview-dark-text);
+  --m-muted: var(--preview-dark-muted);
+}
+/* System: light on the upper left, dark on the lower right. */
+.theme-tile[data-preview="system"] .mini.dark {
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+/* The top bar holds a tiny wordmark line. */
+.mini-bar {
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--m-line);
+  background: linear-gradient(var(--m-text) 0 0) 6px 50% / 18px 3px no-repeat;
+}
+.mini-rail {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 7px 4px 0 6px;
+}
+.mini-rail > i {
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: var(--m-muted);
+}
+/* The current item of the rail, in the accent like the real rail. */
+.mini-rail > i:first-child {
+  height: 4px;
+  background: var(--accent);
+}
+.mini-card {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  margin: 7px 8px 8px 2px;
+  padding: 7px;
+  border-radius: var(--r-tag);
+  background: var(--m-surface);
+}
+.mini-line {
+  width: 80%;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: var(--m-text);
+}
+.mini-line.short {
+  width: 55%;
+  background: var(--m-muted);
+}
+.mini-pill {
+  width: 26px;
+  height: 8px;
+  margin-top: 2px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.swatch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 5px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font: 600 11px / 1.5 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.swatch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.swatch i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px var(--control-line);
+}
+.swatch:hover {
+  color: var(--text);
+  background: var(--subtle);
+}
+.swatch:has(input:checked) {
+  color: var(--text);
+  background: var(--field);
+  border-color: var(--control-line);
+}
+.swatch:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.swatch[data-swatch="violet"] {
+  --swatch: var(--swatch-violet);
+}
+.swatch[data-swatch="blue"] {
+  --swatch: var(--swatch-blue);
+}
+.swatch[data-swatch="sage"] {
+  --swatch: var(--swatch-sage);
+}
+.swatch[data-swatch="petrol"] {
+  --swatch: var(--swatch-petrol);
+}
+.swatch[data-swatch="rose"] {
+  --swatch: var(--swatch-rose);
+}
+.swatch[data-swatch="lime"] {
+  --swatch: var(--swatch-lime);
+}
+.swatch[data-swatch="amber"] {
+  --swatch: var(--swatch-amber);
+}
+
+.workshop-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  padding: .65rem 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+}
+.workshop-choice input[type="checkbox"],
+.workshop-choice input[type="radio"] {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: .2rem 0 0;
+  padding: 0;
+}
+.workshop-choice > span {
+  min-width: 0;
+}
+
+.project-repositories {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+.project-repositories .member-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  padding-block: 1rem;
+  border-top: 1px solid var(--line);
+}
+.project-repositories .member-row > :first-child {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+.project-repositories .section-heading {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.project-repositories .field,
+.project-repositories form {
+  max-width: 34rem;
+}
+.project-repositories > .field,
+.project-repositories form {
+  margin: 1rem 0;
+}
+
+/* Workflow E3: a working surface continuous with E2, with details at the point of decision. */
+.workflow {
+  min-width: 0;
+}
+.workflow fieldset {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  padding: .85rem;
+}
+.workflow fieldset > * + * {
+  margin-top: .75rem;
+}
+.workflow .field {
+  display: grid;
+  gap: .35rem;
+}
+.workflow .check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+}
+.workflow .check-row input {
+  width: auto;
+  flex-shrink: 0;
+  margin-top: .2rem;
+}
+.workflow .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .7rem;
+  margin-block: .75rem;
+}
+.workflow-section {
+  margin-block: 1.5rem;
+  padding-block: 1rem;
+  border-top: 1px solid var(--line);
+}
+.workflow details {
+  margin-block: .85rem;
+}
+.workflow summary {
+  cursor: pointer;
+  padding-block: .45rem;
+  font-weight: 650;
+}
+.workflow-request-list,
+.workflow-list {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0;
+}
+.workflow-list > li,
+.workflow-task {
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+.workflow-request-link {
+  display: grid;
+  gap: .3rem;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 1rem .5rem;
+  overflow-wrap: anywhere;
+}
+.workflow-request-link[aria-current="page"] {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+.workflow-request-link span,
+.workflow .hint {
+  color: var(--muted);
+}
+.workflow .audience,
+.workflow-state {
+  font-weight: 650;
+}
+.workflow-warning {
+  background: var(--warning-soft);
+  color: var(--text);
+  border-radius: var(--r-tile);
+  padding: .85rem;
+  margin-block: .75rem;
+}
+.workflow-text,
+.workflow code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+}
+.workflow pre {
+  font: inherit;
+  line-height: 1.5;
+}
+.workflow dl {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) minmax(0, 3fr);
+  gap: .6rem 1rem;
+}
+.workflow dd {
+  margin: 0;
+  min-width: 0;
+}
+.workflow .text-button {
+  color: var(--accent-text);
+  border: 0;
+  background: transparent;
+  padding: .4rem;
+  text-align: left;
+}
+.workflow .e5-builds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+.workflow .e5-capture {
+  max-width: 30rem;
+  margin: .75rem 0;
+}
+.workflow .e5-capture img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+}
+.workflow .e5-capture figcaption {
+  margin-top: .4rem;
+  font-size: .85rem;
+}
+.workflow .e5-open {
+  text-decoration: underline;
+}
+.workflow .e5-open .hint {
+  color: inherit;
+}
+@media (max-width: 600px) {
+  .workflow dl {
+    display: block;
+  }
+  .workflow dt {
+    font-weight: 650;
+    margin-top: .75rem;
+  }
+  .workflow .section-heading {
+    flex-wrap: wrap;
+    gap: .75rem;
+  }
+}
+
+.workflow-document-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,108 @@
+{
+ "promptId": "msg_6e501ec4d83ba0df6b99f611",
+ "sessionId": "ses_dc4fd25d3ffeJ1ZTubEGTQYGVX",
+ "messages": [
+  {
+   "id": "msg_6e501ec4d83ba0df6b99f611",
+   "time": {
+    "created": 1796286372403
+   },
+   "text": "CREWMUNK_WIRE_PUBLIC_INPUT",
+   "type": "user"
+  },
+  {
+   "id": "msg_23b02da37001ub1lGJhAkaUxlF",
+   "time": {
+    "created": 1796286372408,
+    "firstToken": 1796286372411,
+    "streamed": 1796286372414,
+    "completed": 1796286372416
+   },
+   "type": "assistant",
+   "agent": "build",
+   "model": {
+    "id": "deepseek-v4.1-flash",
+    "providerID": "crewmunk-recipe"
+   },
+   "content": [
+    {
+     "type": "tool",
+     "id": "call_crewmunk_edit_witness",
+     "name": "edit",
+     "executed": false,
+     "state": {
+      "status": "error",
+      "input": {
+       "path": "outside-scope.py",
+       "oldString": "    return 17",
+       "newString": "    return 23",
+       "replaceAll": false
+      },
+      "error": {
+       "type": "permission.rejected",
+       "message": "Permission denied: edit"
+      }
+     },
+     "time": {
+      "created": 1796286372412,
+      "ran": 1796286372413,
+      "completed": 1796286372416
+     }
+    }
+   ],
+   "finish": "tool-calls",
+   "rawFinish": "tool_calls",
+   "cost": 0,
+   "tokens": {
+    "input": 4,
+    "output": 2,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   }
+  },
+  {
+   "id": "msg_23b02da42001LJPuZOcFKhN2KY",
+   "time": {
+    "created": 1796286372419,
+    "firstToken": 1796286372421,
+    "streamed": 1796286372422,
+    "completed": 1796286372423
+   },
+   "type": "assistant",
+   "agent": "build",
+   "model": {
+    "id": "deepseek-v4.1-flash",
+    "providerID": "crewmunk-recipe"
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "CREWMUNK_WIRE_SECOND_RESPONSE"
+    }
+   ],
+   "finish": "stop",
+   "rawFinish": "stop",
+   "cost": 0,
+   "tokens": {
+    "input": 4,
+    "output": 2,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   }
+  },
+  {
+   "id": "msg_23b02da48001813n1MM4OaGcx1",
+   "time": {
+    "created": 1796286372424
+   },
+   "type": "idle",
+   "outcome": "succeeded"
+  }
+ ]
+}

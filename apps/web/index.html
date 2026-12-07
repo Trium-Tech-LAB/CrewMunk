@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#191919" />
+    <script>
+      // A forced theme and a chosen accent are applied before the first paint (src/preferences.ts
+      // writes the keys; Heather, the base palette, needs no attribute).
+      (() => {
+        try {
+          const root = document.documentElement;
+          const accent = localStorage.getItem("crewmunk.accent");
+          if (["blue", "sage", "petrol", "rose", "lime", "amber"].includes(accent))
+            root.dataset.accent = accent;
+          const theme = localStorage.getItem("crewmunk.theme");
+          if (theme !== "light" && theme !== "dark") return;
+          root.dataset.theme = theme;
+          for (const meta of document.querySelectorAll('meta[name="theme-color"]'))
+            meta.content = theme === "light" ? "#f7f6f3" : "#191919";
+        } catch {}
+      })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="../../design/iris/identite/logo.svg?inline" />
+    <title>Crewmunk</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

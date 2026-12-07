@@ -1,0 +1,91 @@
+{
+  "sourceSha256": {
+    "session_probe.py": "51a6bc9e051fca7c9c88123b7cce4e159120c2871e30d9215fe754d99440663b",
+    "control_probe.py": "ec16a8098a4c503b2f35d8b6033e6a14887e9a079688d6cb2d863ddedb59771f",
+    "qualify_wire_probe.py": "5d64636b4d2ccfbaff9a745a47ee5327544f10ea62bb23e5aaf62f0e800b4e0a",
+    "qualify_edit_probe.py": "b9a65f45834271fb2148acabe749fc59ec8ea1ee7f363a316f6a4881a9cf4c89",
+    "dispatch_recipe_probe.py": "70692400a0b70730f73fbac728bd09c593c546a724b63865f89db791c850ca32",
+    "opencode-relay.recipe.json": "f50763f53774b1f45b51db480a203952276c0d9d54f3da816442c59a9993f9c2",
+    "qualify_dispatch_recipe.py": "6f3a37a5a330c8d134f9fa4bd6f5bd14912d62fa94558db100758f9601e3388d",
+    "worker.integration.test.ts": "bac6d89e2ad46262508f76e4b77b9ae6e4566d5de556e7ab919b8d6343c4c0e3",
+    "metered_dispatch_recipe.py": "5bc6571dc4dbd826ebea577d31e52aa42cb0886e034d71dab155c02429b00eee",
+    "bridge.py": "259ee46d903861e0dc81c6c4932dac46481eb6a6ac1c1f4feb462026a6e1d909",
+    "host_bridge.py": "0a8cf6fb1d16709762800a312546ed4b6cc96539440e7d02fb178127fce2af06",
+    "probes.py": "cd33172ed968ec7aa5d426e2bdd8f23cd87493981536c9c285112cef03367948"
+  },
+  "appliedRecipeProfileSha256": "5596e4c1773017399c3dead13228be174cf391c458f922d4fcecca6eee52bb50",
+  "guestFingerprint": "e06ef294c5fe9a306f565592f36a2ea9761871aff73eea235f74285188923a9d",
+  "freshWorkspace": true,
+  "pilotRun": {
+    "separateWorkerProcesses": true,
+    "dispatchMarkerBoundToOriginalSession": true,
+    "observersReadOnlyAfterLostAck": true,
+    "dispatchAndSessionMarkersUnchanged": true,
+    "nativeTerminalSucceededAfterRestart": true,
+    "dispatchMarkerSha256": "7bf5046a7212cbe5bac1c49e83f9a0d630634ce91e972fb4dfbad8e8267a39d0",
+    "attemptId": "4e26de6a-c7d5-4305-893a-9dba1ffd7f10"
+  },
+  "pilotBridge": {
+    "guestBridgeRequests": 2,
+    "hostBridgeReceipts": 2,
+    "allDelivered": true
+  },
+  "guestEgress": {
+    "beforeCalls": {
+      "onlyLoopback": true,
+      "noIPv4Route": true,
+      "directDenied": {
+        "internet4": true,
+        "lan": true,
+        "host": true,
+        "metadata": true,
+        "internet6": true,
+        "dnsTCP": true
+      },
+      "dnsUDPDenied": true
+    },
+    "afterCalls": {
+      "onlyLoopback": true,
+      "noIPv4Route": true,
+      "directDenied": {
+        "internet4": true,
+        "lan": true,
+        "host": true,
+        "metadata": true,
+        "internet6": true,
+        "dnsTCP": true
+      },
+      "dnsUDPDenied": true
+    }
+  },
+  "stdioShutdowns": 2,
+  "onlyWitnessChanged": true,
+  "pilotEdit": {
+    "modelSteps": 2,
+    "completedEdits": 1
+  },
+  "binarySha256": "f093a3ea0b1572176c5d95504e910fc25d35dfe460cce466fcb6d64c1547951c",
+  "nativeControlMethods": [
+    "POST",
+    "GET",
+    "GET",
+    "POST",
+    "GET",
+    "GET"
+  ],
+  "nativeTranscriptRoles": [
+    "user",
+    "assistant",
+    "assistant",
+    "idle"
+  ],
+  "realModelCalls": 2,
+  "providerKeysConfigured": false,
+  "loopbackOnlyGuest": true,
+  "imageIndexDigest": "sha256:83ed23d47a4d1dedd858b447dce294973834d58dcb16979afc5c67e5e5222efb",
+  "network": "none",
+  "publishedPorts": 0,
+  "rootReadOnly": true,
+  "volumeBytes": 536870912,
+  "ownedResourcesRemoved": true
+}

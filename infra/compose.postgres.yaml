@@ -1,0 +1,16 @@
+services:
+  postgres-test:
+    image: postgres:18.0
+    environment:
+      POSTGRES_USER: crewmunk
+      POSTGRES_DB: crewmunk_test
+      POSTGRES_PASSWORD: ${CREWMUNK_TEST_DB_PASSWORD:?mot de passe local de test requis}
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crewmunk -d crewmunk_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 15

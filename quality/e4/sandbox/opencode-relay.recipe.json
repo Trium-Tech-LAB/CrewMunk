@@ -1,0 +1,26 @@
+{
+  "model": "crewmunk-recipe/deepseek-v4.1-flash",
+  "update": "disable",
+  "share": "disabled",
+  "warming": false,
+  "providers": {
+    "crewmunk-recipe": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://127.0.0.1:18080/v1" },
+      "models": {
+        "deepseek-v4.1-flash": {
+          "compatibility": { "maxTokensField": "max_tokens" },
+          "limit": { "context": 4096, "output": 64 },
+          "capabilities": { "tools": false }
+        }
+      }
+    }
+  },
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "crewmunk-recipe", "effect": "allow" },
+    { "action": "plugin.use", "resource": "*", "effect": "deny" },
+    { "action": "mcp.use", "resource": "*", "effect": "deny" },
+    { "action": "tool.use", "resource": "*", "effect": "deny" }
+  ]
+}

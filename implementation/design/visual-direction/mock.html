@@ -1,0 +1,2129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrewMunk direction, round 2</title>
+<style>
+/* Proposed palette, round 2: Heather (violet) accent by default (D31); six other accents under data-accent.
+   contrast.mjs reads these blocks: keep one `--token: #rrggbb;` per line. */
+:root {
+  color-scheme: light;
+  --page: #f7f6f3;
+  --surface: #edebe7;
+  --subtle: #e4e1db;
+  --field: #ffffff;
+  --line: #dad6cf;
+  --motif: #d3cec6;
+  --control-line: #7f7a72;
+  --text: #1c1a17;
+  --muted: #5f5a53;
+  --accent: #cbb2d8;
+  --accent-hover: #bea1cf;
+  --on-accent: #1c1a17;
+  --accent-edge: #7a5690;
+  --accent-text: #66437c;
+  --accent-soft: #efe6f4;
+  --focus: #66437c;
+  --success: #2d6a3e;
+  --success-soft: #dcebdd;
+  --warning: #7a4e00;
+  --warning-soft: #f6e6c8;
+  --error: #a8293f;
+  --error-soft: #f6dfe2;
+  --lane-marketing: #e1e6f2;
+  --lane-front: #e3dfd8;
+  --lane-back: #e1e9d5;
+  --phase-mvp: #0e6660;
+  --phase-mvp-soft: #d2efeb;
+  --phase-prod: #35438f;
+  --phase-prod-soft: #e0e3f7;
+  --overlay-shadow: #1c1a1729;
+  /* Theme previews (Settings): defined once here and never overridden, whatever the theme. */
+  --preview-light-page: #f7f6f3;
+  --preview-light-surface: #edebe7;
+  --preview-light-line: #dad6cf;
+  --preview-light-text: #1c1a17;
+  --preview-light-muted: #a39d94;
+  --preview-dark-page: #191919;
+  --preview-dark-surface: #2a2a2a;
+  --preview-dark-line: #353535;
+  --preview-dark-text: #fafafa;
+  --preview-dark-muted: #6f6f6f;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #191919;
+  --surface: #242424;
+  --subtle: #353535;
+  --field: #1f1f1f;
+  --line: #353535;
+  --motif: #464646;
+  --control-line: #868686;
+  --text: #fafafa;
+  --muted: #bfbfbf;
+  --accent: #c4aad3;
+  --accent-hover: #d3c0de;
+  --on-accent: #1c1a17;
+  --accent-edge: #c4aad3;
+  --accent-text: #c4aad3;
+  --accent-soft: #2c2135;
+  --focus: #c4aad3;
+  --success: #8ccb9b;
+  --success-soft: #1d2b20;
+  --warning: #e2b868;
+  --warning-soft: #33291a;
+  --error: #f0a2ad;
+  --error-soft: #3a2226;
+  --lane-marketing: #20263a;
+  --lane-front: #2a2a2a;
+  --lane-back: #252a1d;
+  --phase-mvp: #7fd6cd;
+  --phase-mvp-soft: #15302d;
+  --phase-prod: #afb8f2;
+  --phase-prod-soft: #20243f;
+  --overlay-shadow: #00000080;
+}
+/* Accent candidates for the owner's picker. Each swaps only the six accent tokens, in both themes. */
+:root[data-accent="blue"] {
+  --accent: #a3dcf5;
+  --accent-hover: #8bd2f1;
+  --accent-edge: #2f7fa8;
+  --accent-text: #1f6286;
+  --accent-soft: #ddf1fa;
+  --focus: #1f6286;
+}
+:root[data-theme="dark"][data-accent="blue"] {
+  --accent: #8fd3f2;
+  --accent-hover: #aadef6;
+  --accent-edge: #8fd3f2;
+  --accent-text: #8fd3f2;
+  --accent-soft: #17303b;
+  --focus: #8fd3f2;
+}
+:root[data-accent="sage"] {
+  --accent: #bcd6b4;
+  --accent-hover: #a9cb9f;
+  --accent-edge: #4f7446;
+  --accent-text: #3a5932;
+  --accent-soft: #e6efe2;
+  --focus: #3a5932;
+}
+:root[data-theme="dark"][data-accent="sage"] {
+  --accent: #a9c9a0;
+  --accent-hover: #bdd6b5;
+  --accent-edge: #a9c9a0;
+  --accent-text: #a9c9a0;
+  --accent-soft: #1f2a1c;
+  --focus: #a9c9a0;
+}
+:root[data-accent="petrol"] {
+  --accent: #9fd0cc;
+  --accent-hover: #87c5c0;
+  --accent-edge: #2c7672;
+  --accent-text: #1f5f5c;
+  --accent-soft: #dcefed;
+  --focus: #1f5f5c;
+}
+:root[data-theme="dark"][data-accent="petrol"] {
+  --accent: #8ccbc6;
+  --accent-hover: #a6d8d4;
+  --accent-edge: #8ccbc6;
+  --accent-text: #8ccbc6;
+  --accent-soft: #14302e;
+  --focus: #8ccbc6;
+}
+:root[data-accent="rose"] {
+  --accent: #e8b9c2;
+  --accent-hover: #dfa5b0;
+  --accent-edge: #9a4a5b;
+  --accent-text: #823a4b;
+  --accent-soft: #f7e4e8;
+  --focus: #823a4b;
+}
+:root[data-theme="dark"][data-accent="rose"] {
+  --accent: #e3aab5;
+  --accent-hover: #ebc0c8;
+  --accent-edge: #e3aab5;
+  --accent-text: #e3aab5;
+  --accent-soft: #36222a;
+  --focus: #e3aab5;
+}
+:root[data-accent="lime"] {
+  --accent: #d4e48c;
+  --accent-hover: #c7da74;
+  --accent-edge: #45423c;
+  --accent-text: #3b3934;
+  --accent-soft: #eef4d2;
+  --focus: #3b3934;
+}
+:root[data-theme="dark"][data-accent="lime"] {
+  --accent: #c8db7c;
+  --accent-hover: #d5e597;
+  --accent-edge: #c8db7c;
+  --accent-text: #dcd8cf;
+  --accent-soft: #2a2f18;
+  --focus: #c8db7c;
+}
+:root[data-accent="amber"] {
+  --accent: #f2c98d;
+  --accent-hover: #ecbb72;
+  --accent-edge: #9a5d12;
+  --accent-text: #7f4c0a;
+  --accent-soft: #fbebd3;
+  --focus: #7f4c0a;
+}
+:root[data-theme="dark"][data-accent="amber"] {
+  --accent: #eec081;
+  --accent-hover: #f3cf9c;
+  --accent-edge: #eec081;
+  --accent-text: #eec081;
+  --accent-soft: #35281a;
+  --focus: #eec081;
+}
+
+html {
+  --sans: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  /* Menlo: Chrome on macOS does not resolve ui-monospace, and SF Mono is not registered system-wide. */
+  --mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+  --r-tag: 4px;
+  --r-tile: 10px;
+  --r-card: 16px;
+  --r-pill: 999px;
+  /* The tally motif: groups of four strokes and a slash, drawn as a mask so its colour is a token. */
+  --tally: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cg fill='none' stroke='black' stroke-width='1.3' stroke-linecap='round'%3E%3Cpath d='M6 8v10M10 8v10M14 8v10M18 8v10M4 16.5 20 9.5M34 36v10M38 36v10M42 36v10M46 36v10M32 44.5 48 37.5'/%3E%3C/g%3E%3C/svg%3E");
+  background: var(--page);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--page);
+  font: 14px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+a { color: var(--accent-text); text-decoration-thickness: 1px; text-underline-offset: .22em; }
+::selection { background: var(--accent-soft); color: var(--text); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.icon { width: 16px; height: 16px; flex: none; }
+.icon.nav { width: 20px; height: 20px; }
+
+/* Machine voice: mono caps for labels, tags and buttons. People's sentences stay in sentence case. */
+.label, .btn, .tag, .seg button, details.more > summary {
+  font-family: var(--mono); text-transform: uppercase; letter-spacing: .07em;
+}
+.label { font-size: 11px; font-weight: 500; color: var(--muted); }
+
+/* Motif layers: empty, aria-hidden, never under text. */
+.motif { background-color: var(--motif); -webkit-mask: var(--tally) 0 0 / 56px 56px repeat; mask: var(--tally) 0 0 / 56px 56px repeat; }
+
+/* Mock page chrome (not part of the proposal). */
+.mock-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.mock-bar h1 { font-size: 14px; font-weight: 600; margin-inline-end: auto; }
+.mock-bar nav { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.accents { flex-basis: 100%; display: grid; gap: 6px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px; border: 0; margin: 0; padding: 0; }
+.swatch { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 5px; border: 1px solid transparent; border-radius: var(--r-pill); color: var(--muted); font: 600 11px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .07em; cursor: pointer; }
+.swatch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.swatch i { width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1.5px var(--e); }
+.swatch:hover { color: var(--text); background: var(--surface); }
+.swatch:has(input:checked) { color: var(--text); background: var(--field); border-color: var(--control-line); }
+.swatch:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+#accent-why { max-width: 90ch; }
+.row.stack { grid-template-columns: minmax(0, 1fr); }
+/* Theme tiles: a miniature window per choice, drawn in CSS. The pill follows the chosen accent. */
+.themes { display: flex; flex-wrap: wrap; gap: 16px; border: 0; margin: 0; padding: 0; }
+.theme-tile { position: relative; display: grid; gap: 8px; justify-items: start; cursor: pointer; }
+.theme-tile input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.mini { position: relative; display: block; width: 120px; height: 80px; border-radius: 12px; overflow: hidden; border: 1px solid var(--control-line); }
+.theme-tile:has(input:checked) .mini { border-color: var(--accent-edge); box-shadow: 0 0 0 1px var(--accent-edge); }
+.theme-tile:has(input:focus-visible) .mini { outline: 2px solid var(--focus); outline-offset: 3px; }
+.tile-name { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.tile-name .icon { visibility: hidden; color: var(--accent-text); }
+.theme-tile:has(input:checked) .tile-name { color: var(--text); }
+.theme-tile:has(input:checked) .tile-name .icon { visibility: visible; }
+.win { position: absolute; inset: 0; display: grid; grid-template-columns: 24px minmax(0, 1fr); grid-template-rows: 13px minmax(0, 1fr); background: var(--pv-page); }
+.win.pv-light { --pv-page: var(--preview-light-page); --pv-surface: var(--preview-light-surface); --pv-line: var(--preview-light-line); --pv-text: var(--preview-light-text); --pv-muted: var(--preview-light-muted); }
+.win.pv-dark { --pv-page: var(--preview-dark-page); --pv-surface: var(--preview-dark-surface); --pv-line: var(--preview-dark-line); --pv-text: var(--preview-dark-text); --pv-muted: var(--preview-dark-muted); }
+.mini-system .pv-dark { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.w-bar { grid-column: 1 / -1; display: flex; align-items: center; padding-inline: 6px; border-bottom: 1px solid var(--pv-line); }
+.w-bar::before { content: ""; width: 14px; height: 3px; border-radius: 2px; background: var(--pv-text); }
+.w-rail { display: grid; align-content: start; gap: 4px; padding: 7px 5px; }
+.w-rail i { height: 3px; border-radius: 2px; background: var(--pv-muted); }
+.w-rail i:first-child { background: var(--accent); height: 5px; }
+.w-card { display: grid; align-content: start; gap: 4px; margin: 7px 8px 0 2px; padding: 6px; height: 28px; border-radius: 6px; background: var(--pv-surface); }
+.w-card i { height: 3px; width: 80%; border-radius: 2px; background: var(--pv-text); }
+.w-card i + i { width: 55%; background: var(--pv-muted); }
+.w-pill { position: absolute; right: 9px; bottom: 9px; width: 28px; height: 9px; border-radius: 999px; background: var(--accent); }
+.mock { padding: 24px 16px 64px; display: grid; gap: 48px; }
+.mock > section { max-width: 1240px; width: 100%; margin-inline: auto; }
+.mock > section > h2 { margin-bottom: 10px; }
+
+/* App frame */
+.app { display: grid; grid-template-columns: 216px minmax(0, 1fr); grid-template-rows: 56px auto; border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; background: var(--page); }
+.topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 18px; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 8px; width: 186px; font-size: 17px; font-weight: 750; letter-spacing: -.035em; }
+.brand svg { width: 24px; height: 24px; }
+/* The mark is drawn through <use>: selectors do not reach its shadow tree, so it reads currentColor and --accent. */
+.picker { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 12px; border-radius: var(--r-pill); font: inherit; font-weight: 600; color: var(--text); background: none; border: 0; }
+.picker:hover { background: var(--surface); }
+.picker span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .end { margin-inline-start: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: var(--r-pill); background: var(--surface); }
+.avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface); color: var(--text); font-size: 11px; font-weight: 650; }
+
+/* The rail is as tall as the window and stays put; Settings sits at its foot, set apart by space only. */
+.rail { padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; align-self: start; height: calc(100vh - 58px); max-height: 100%; }
+.rail a.rail-low { margin-top: auto; }
+.rail .soon { margin-inline-start: auto; font: 500 10.5px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.stat b.unknown { font-size: 28px; background: none; padding: 0; margin: 0; }
+.runs { width: 100%; border-collapse: collapse; font-size: 13px; }
+.runs th { text-align: start; font-weight: 500; color: var(--muted); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+.runs td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); }
+.runs tr:last-child td { border-bottom: 0; }
+.runs td:last-child, .runs th:last-child { text-align: end; padding-inline-end: 0; white-space: nowrap; }
+.set-nav button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: inherit; font-weight: 550; text-align: start; cursor: pointer; }
+.set-nav button:hover { background: var(--surface); color: var(--text); }
+.set-nav button[aria-current="location"] { background: var(--accent-soft); color: var(--text); font-weight: 650; }
+.set-nav .set-back { margin-top: auto; }
+.set-title { padding: 4px 12px 10px; font-size: 22px; font-weight: 750; letter-spacing: -.02em; outline: none; }
+.set-nav h2.label { padding: 14px 12px 4px; }
+.set-tabs { display: contents; }
+/* The Settings layer replaces the whole app view; its sections scroll in one column beside the menu. */
+.settings-layer { grid-template-rows: minmax(0, 1fr); height: min(860px, calc(100vh - 40px)); }
+.settings-layer .set-nav { align-self: stretch; height: auto; max-height: none; position: static; padding-top: 24px; border-inline-end: 1px solid var(--line); }
+.settings-layer .main { overflow-y: auto; }
+.settings-layer .content { gap: 56px; padding-bottom: min(60vh, 520px); }
+.pane { display: grid; gap: 22px; scroll-margin-top: 24px; }
+.pane .title { font-size: 26px; outline: none; }
+.pane .lede .tag { margin-inline-start: 6px; vertical-align: 1px; }
+.who-row { display: flex; align-items: center; gap: 14px; }
+.avatar.big { width: 44px; height: 44px; font-size: 15px; }
+.notes { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.notes li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.notes li:first-child { border-top: 0; }
+.danger-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.btn.danger { color: var(--error); border-color: var(--error); }
+.confirm { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--r-tile); background: var(--error-soft); }
+.confirm[hidden] { display: none; }
+.confirm p { margin: 0; color: var(--text); }
+.keys { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; margin: 0; padding: 14px; font-size: 14px; }
+.keys dd { margin: 0; display: flex; gap: 4px; }
+kbd { font: 600 12px/1 var(--mono); padding: 4px 7px; border: 1px solid var(--control-line); border-bottom-width: 2px; border-radius: 6px; background: var(--field); color: var(--text); }
+:root:not([data-mode="solo"]) .solo-only, :root[data-mode="solo"] .team-only { display: none; }
+.person-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; }
+.name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.role-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.role-tag { padding: 2px 8px; border-radius: var(--r-tag); background: var(--field); color: var(--text); font-size: 12px; font-weight: 500; }
+.roles-editor { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--r-tile); background: var(--field); }
+.roles-editor[hidden] { display: none; }
+.holders { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 20px; margin: 4px 0 0; font-size: 14px; }
+.holders dt { color: var(--muted); }
+.holders dd { margin: 0; }
+.holders .gap { display: inline-flex; padding: 1px 8px; border: 1px dashed var(--control-line); border-radius: var(--r-tag); color: var(--muted); font-size: 12px; }
+:root:not([data-access="readonly"]) .access-readonly, :root:not([data-access="readonly"]) .view-only, :root[data-access="readonly"] .edit-only { display: none; }
+:root:not([data-formal="on"]) .formal-only, :root[data-formal="on"] .simple-only { display: none; }
+.person-simple .side { gap: 10px; }
+.role-input { width: 9.5em; padding: 2px 8px; border: 1px solid transparent; border-radius: var(--r-tag); background: var(--field); color: var(--text); font: 500 12px/1.6 var(--sans); }
+.role-input::placeholder { color: var(--muted); }
+.role-input:placeholder-shown { border-color: var(--control-line); border-style: dashed; }
+.role-input:hover, .role-input:focus { border-color: var(--control-line); }
+.view-only.role-tag:empty { display: none; }
+.access-word { font-size: 13px; font-weight: 600; }
+select.field.small { min-height: 30px; padding: 3px 8px; font-size: 13px; }
+.levels { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 13px; color: var(--muted); }
+.levels dt { color: var(--text); font-weight: 600; }
+.levels dd { margin: 0; }
+.rights-more { padding: 4px 14px 12px; }
+.approve-by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.approve-by select { width: 12em; max-width: 100%; }
+:root[data-mode="solo"] .solo-only { border-top: 0; }
+.rail a { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--r-pill); color: var(--muted); text-decoration: none; font-weight: 550; }
+.rail a:hover { background: var(--surface); color: var(--text); }
+.rail a[aria-current="page"] { background: var(--accent-soft); color: var(--text); font-weight: 650; }
+.count { margin-inline-start: auto; padding: 1px 6px; border-radius: var(--r-tag); background: var(--accent); color: var(--on-accent); font: 650 11px/1.5 var(--mono); }
+
+.main { padding: 36px 44px 52px; min-width: 0; }
+.content { max-width: 840px; display: grid; gap: 28px; }
+.content.wide { max-width: 1120px; }
+.head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px 24px; }
+.head > div:first-child { display: grid; gap: 8px; }
+.head .motif { width: 196px; height: 84px; align-self: stretch; -webkit-mask-image: var(--tally), linear-gradient(90deg, transparent, black 60%); mask-image: var(--tally), linear-gradient(90deg, transparent, black 60%); -webkit-mask-composite: source-in; mask-composite: intersect; }
+/* Headlines wrap at most twice: tight but above 1.1. */
+.title { font-size: 34px; line-height: 1.12; font-weight: 750; letter-spacing: -.032em; text-wrap: balance; }
+.lede { font-size: 16px; color: var(--muted); max-width: 60ch; }
+.lede b { color: var(--text); font-weight: 600; }
+
+/* Big numbers: the count that needs you gets the highlighter. */
+.stats { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+.stat { display: grid; gap: 4px; }
+.stat b { font-size: 44px; line-height: 1.1; font-weight: 750; letter-spacing: -.04em; justify-self: start; }
+/* Highlighter stroke across the lower half of the number, like a marker pass. Light: ink on the
+   pastel stroke. Dark: the number takes the accent and the stroke the deep soft accent, so every
+   part of the glyph keeps 3:1 or more as large text. */
+/* Highlighter stroke across the lower half of every big number, in the accent. The numeral stays
+   neutral ink. Dark: the stroke takes the deep soft accent, because light ink on the pastel fill
+   would fall under large-text contrast. */
+.stat b { background: linear-gradient(transparent 55%, var(--accent) 55%, var(--accent) 92%, transparent 92%); color: var(--text); padding: 0 8px; margin-inline-start: -8px; }
+:root[data-theme="dark"] .stat b { background: linear-gradient(transparent 55%, var(--accent-soft) 55%, var(--accent-soft) 92%, transparent 92%); }
+
+/* Buttons: pills. Ink edge on everything you can press. */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 18px; border-radius: var(--r-pill); border: 1px solid var(--control-line); background: var(--field); color: var(--text); font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap; text-decoration: none; }
+.btn:hover { background: var(--subtle); }
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent-edge); }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.quiet { border-color: transparent; background: none; color: var(--muted); padding-inline: 10px; }
+.btn.quiet:hover { color: var(--text); background: var(--subtle); }
+.btn.small { min-height: 32px; padding: 0 14px; font-size: 11px; }
+
+/* Cards: soft grey, no border, no shadow. Tiles inside them are the lighter field. */
+.card { background: var(--surface); border-radius: var(--r-card); padding: 22px; display: grid; gap: 16px; }
+.tile { background: var(--field); border-radius: var(--r-tile); padding: 12px 16px; }
+.list { background: var(--surface); border-radius: var(--r-card); padding: 6px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; padding: 14px 14px; border-radius: var(--r-tile); }
+.row + .row { border-top: 1px solid var(--line); }
+.row .name { font-weight: 650; }
+.row .say { color: var(--muted); font-size: 13px; }
+.row .side { display: flex; align-items: center; gap: 12px; }
+a.row { color: inherit; text-decoration: none; }
+a.row:hover { background: var(--subtle); }
+.group { display: grid; gap: 12px; }
+.group > .stat { grid-auto-flow: column; justify-content: start; align-items: baseline; gap: 12px; }
+.group > .stat b { font-size: 44px; }
+
+/* Status: icon + word (mono caps) + colour. Only "your turn" is highlighted. */
+.tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 650; white-space: nowrap; justify-self: start; }
+.tag.you { background: var(--accent); color: var(--on-accent); padding: 3px 8px 3px 6px; border-radius: var(--r-tag); }
+/* Status tags sit on their own soft fill so they read at a glance on cards and map nodes. */
+.tag.ok, .tag.warn, .tag.bad, .tag.wait { padding: 3px 8px 3px 6px; border-radius: var(--r-tag); }
+.tag.ok { color: var(--success); background: var(--success-soft); }
+.tag.warn { color: var(--warning); background: var(--warning-soft); }
+.tag.bad { color: var(--error); background: var(--error-soft); }
+.tag.wait { color: var(--muted); background: var(--subtle); }
+
+/* Decision card */
+.decision .ask { font-size: 17px; line-height: 1.45; font-weight: 650; max-width: 58ch; letter-spacing: -.005em; }
+.decision ol { display: grid; gap: 6px; counter-reset: task; }
+.decision ol li { counter-increment: task; display: grid; grid-template-columns: 24px 1fr; }
+.decision ol li::before { content: counter(task) "."; color: var(--muted); font-family: var(--mono); font-size: 12px; padding-top: 2px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fine { font-size: 13px; color: var(--muted); }
+details.more > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 10px 4px 6px; margin-inline-start: -6px; border-radius: var(--r-pill); }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary:hover { color: var(--text); background: var(--subtle); }
+details.more[open] > summary .icon { transform: rotate(90deg); }
+details.more > dl { margin-top: 10px; display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 13px; }
+details.more dt { color: var(--muted); }
+code { font: 12px/1.4 var(--mono); }
+.history { display: grid; gap: 6px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; }
+.history li { display: grid; grid-template-columns: 16px 1fr; gap: 8px; align-items: start; }
+.history li .icon { margin-top: 2px; }
+.history q { color: var(--text); }
+.notice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: var(--r-tile); font-size: 13px; }
+.notice.ok { background: var(--success-soft); }
+.notice.ok .icon { color: var(--success); }
+
+/* Settings */
+.set { background: var(--surface); border-radius: var(--r-card); padding: 6px; }
+.set > h2 { padding: 12px 14px 4px; }
+.set .row:nth-child(2) { border-top: 0; }
+.seg { display: inline-flex; flex-wrap: wrap; padding: 3px; gap: 2px; border-radius: var(--r-pill); background: var(--subtle); }
+.seg button { white-space: nowrap; border: 1px solid transparent; background: none; color: var(--muted); font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: var(--r-pill); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--field); color: var(--text); border-color: var(--control-line); }
+select.field { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--control-line); border-radius: var(--r-tile); padding: 6px 10px; min-height: 36px; }
+.money { font-weight: 650; }
+
+/* Stream panel: the logo's two streams, cropped large over the tally field. Empty states and setup only. */
+.stream { position: relative; overflow: hidden; border-radius: var(--r-card); background: var(--surface); min-height: 220px; }
+.stream .motif { position: absolute; inset: 0; }
+.stream .big { position: absolute; width: 300px; height: 300px; right: -46px; bottom: -70px; color: var(--text); }
+.empty { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 0; padding: 0; overflow: hidden; }
+.empty .say-block { padding: 28px; display: grid; gap: 14px; align-content: center; }
+.empty .say-block p { font-size: 17px; line-height: 1.5; font-weight: 600; max-width: 40ch; }
+.empty .stream { border-radius: 0; }
+
+/* Architecture map */
+.map-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; }
+.canvas { position: relative; display: grid; grid-template-columns: 118px repeat(3, minmax(0, 1fr)); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+.canvas > .motif { position: absolute; inset: 0; opacity: .9; }
+.canvas svg.links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.links path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.links path.on { stroke: var(--text); stroke-width: 2; }
+.links path.tip { fill: var(--muted); stroke: none; }
+.links path.tip.on { fill: var(--text); }
+.lane { grid-column: 1; position: relative; display: flex; align-items: center; padding: 0 14px; }
+.lane + .lane, .lane-row + .lane { border-top: 1px dashed var(--line); }
+/* Lane names sit on an opaque tag so the tally field never runs behind the letters. */
+.lane .label { background: var(--field); color: var(--text); border: 1px solid var(--line); padding: 4px 8px; border-radius: var(--r-tag); }
+/* Each lane has its own soft fill, shared by its name tag and its nodes, so a role is found at a
+   glance. The hues stay clear of the status colours; the node shape still tells the kind. */
+.lane.marketing .label, .node.journey { background: var(--lane-marketing); }
+.lane.front .label, .node.screen { background: var(--lane-front); }
+.lane.back .label, .node.doc { background: var(--lane-back); }
+.cell { position: relative; display: flex; align-items: center; justify-content: center; padding: 26px 14px; }
+.node { position: relative; width: 100%; max-width: 200px; display: grid; gap: 4px; text-align: start; padding: 10px 12px 11px; background: var(--field); color: var(--text); border: 1px solid var(--control-line); font: inherit; cursor: pointer; }
+.node .label { display: flex; align-items: center; gap: 6px; }
+.node .label .icon { width: 14px; height: 14px; }
+.node .name { font-weight: 650; line-height: 1.35; }
+.node:hover { background: var(--subtle); }
+.node.journey { border-radius: 22px; padding-inline: 16px; }
+.node.screen { border-radius: var(--r-tile); border-top-width: 5px; }
+.node.doc { border-radius: var(--r-tile) 18px var(--r-tile) var(--r-tile); }
+.node[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
+.side-panel { display: grid; gap: 14px; align-content: start; }
+.side-panel .ask { font-size: 15px; font-weight: 600; }
+
+/* Desktop setup page (apps/desktop/ui): full-colour logo, the one big headline. */
+.setup { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 32px; padding: 28px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--page); min-height: 600px; }
+.setup .left { display: grid; align-content: start; gap: 22px; padding: 8px 12px; }
+.setup header { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 750; letter-spacing: -.035em; margin-bottom: 52px; }
+.display { font-size: 60px; line-height: 1.04; font-weight: 780; letter-spacing: -.045em; max-width: 9ch; }
+.setup form { display: grid; gap: 8px; max-width: 520px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.controls input { flex: 1 1 240px; min-height: 44px; font: inherit; font-size: 15px; color: var(--text); background: var(--field); border: 1px solid var(--control-line); border-radius: var(--r-pill); padding: 0 18px; }
+.controls input::placeholder { color: var(--muted); }
+.controls .btn { min-height: 44px; }
+.or { display: grid; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); max-width: 520px; }
+.setup .stream { min-height: 100%; }
+.setup .stream .big { width: 420px; height: 420px; right: -70px; bottom: -90px; }
+
+/* Chat: the conversation with Iris alone by default; Conversations and Draft are panels the
+   person turns on or off (data-left / data-right on .space). The thread keeps one reading width
+   (600 px) in all four states; the panels' tracks slide open around it. */
+.mock > section.wide { max-width: none; }
+.main.flush { padding: 24px 28px 40px; }
+.space { --lw: 0px; --rw: 0px; position: relative; display: grid; grid-template-columns: var(--lw) minmax(0, 1fr) var(--rw); align-items: start; }
+.space[data-left="on"] { --lw: 232px; }
+.space[data-right="on"] { --rw: 312px; }
+.p-left { grid-column: 1; grid-row: 1; min-width: 0; margin-inline-end: 24px; }
+.p-right { grid-column: 3; grid-row: 1; min-width: 0; margin-inline-start: 24px; }
+.thread { grid-column: 2; grid-row: 1; width: 100%; max-width: 600px; margin-inline: auto; display: grid; gap: 16px; min-width: 0; }
+.space:not([data-left="on"]) .p-left, .space:not([data-right="on"]) .p-right { visibility: hidden; opacity: 0; max-height: 0; overflow: hidden; }
+.space:not([data-left="on"]) .p-left { transform: translateX(-16px); }
+.space:not([data-right="on"]) .p-right { transform: translateX(16px); }
+.space[data-right="on"] .draft-card { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .space { transition: grid-template-columns .24s cubic-bezier(.2, .8, .2, 1); }
+  .p-left, .p-right { transition: opacity .18s ease-out, transform .24s cubic-bezier(.2, .8, .2, 1), visibility .24s; }
+}
+.chat-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 16px; }
+.chat-head > div:first-child { flex: 1 1 240px; display: grid; gap: 6px; }
+.chat-head { position: relative; }
+.chat-head .title { font-size: 28px; }
+.popover { position: absolute; right: 0; top: calc(100% + 8px); z-index: 4; width: min(380px, 100%); display: grid; gap: 10px; padding: 14px; border-radius: var(--r-card); background: var(--field); border: 1px solid var(--line); box-shadow: 0 18px 48px var(--overlay-shadow); }
+.popover[hidden] { display: none; }
+#chat .app { overflow: visible; }
+.popover input { width: 100%; min-height: 36px; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--control-line); border-radius: var(--r-pill); padding: 0 14px; }
+.results { display: grid; gap: 2px; }
+.results a { display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--r-tile); color: var(--text); text-decoration: none; font-size: 13px; }
+.results a:hover { background: var(--subtle); }
+mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding: 0 2px; }
+.thread .day { justify-self: center; }
+.convs a .tag { justify-self: start; margin-top: 3px; font-size: 11px; font-weight: 650; }
+.small-card { padding: 10px 14px; gap: 6px; }
+.set > h3.sub { padding: 10px 14px 0; }
+.opts { display: grid; gap: 8px; margin: 4px 0 0; padding: 0; border: 0; min-width: 0; }
+.opts legend { padding: 0 0 6px; }
+.opt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.opt input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent-edge); }
+.opts .now { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 0; }
+.tasks { display: grid; gap: 4px; }
+.tasks .btn { margin-inline-start: 8px; min-height: 26px; }
+:root:not([data-role="viewer"]) .viewer-only, :root[data-role="viewer"] .editor-only { display: none; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Phase colours: their own hues (teal, ink blue), never the accent or a status colour. */
+[data-phase="mvp"] { --ph: var(--phase-mvp); --ph-soft: var(--phase-mvp-soft); }
+[data-phase="production"] { --ph: var(--phase-prod); --ph-soft: var(--phase-prod-soft); }
+.tag.phase { flex: none; padding: 3px 8px 3px 6px; border-radius: var(--r-tag); background: var(--ph-soft); color: var(--ph); }
+.ph-mvp { color: var(--phase-mvp); vertical-align: -3px; margin-inline-end: 6px; }
+.phases { margin-block: 6px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.phase-card { position: relative; display: grid; align-content: start; gap: 8px; padding: 14px 16px; border-radius: var(--r-tile); background: var(--field); border: 1px solid var(--control-line); }
+.phase-card:has(input:checked) { border-color: var(--ph); box-shadow: 0 0 0 1px var(--ph); }
+.phase-name > svg:not(.tick) { color: var(--ph); }
+.phase-card:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.phase-name { display: flex; align-items: center; gap: 8px; font-weight: 650; cursor: pointer; }
+.phase-name::after { content: ""; position: absolute; inset: 0; }
+.phase-name input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.phase-name .tick { margin-inline-start: auto; visibility: hidden; color: var(--ph); }
+.phase-card:has(input:checked) .tick { visibility: visible; }
+.phase-body { display: grid; gap: 8px; font-size: 13px; }
+.phase-body .effort { font-weight: 650; }
+.phase-body ul { margin: 0; padding: 0; list-style: none; color: var(--muted); display: grid; gap: 2px; }
+:root:not([data-expert="multi"]) .multi-only, :root[data-expert="multi"] .single-only { display: none; }
+.popover .seg { justify-self: start; }
+.switch { position: relative; flex: none; width: 44px; height: 26px; padding: 0; border-radius: var(--r-pill); border: 1px solid var(--control-line); background: var(--field); cursor: pointer; }
+.switch i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--control-line); transition: transform .15s ease-out; }
+.switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent-edge); }
+.switch[aria-checked="true"] i { transform: translateX(18px); background: var(--on-accent); }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px; }
+.toggle[aria-pressed="true"] { background: var(--accent-soft); }
+.panel-head, .sheet-close { display: none; }
+.p-left { display: grid; align-content: start; gap: 14px; }
+.p-left > .btn { justify-self: stretch; }
+.needs { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--r-pill); color: var(--text); text-decoration: none; font-weight: 650; }
+.needs:hover { background: var(--subtle); }
+.convs { display: grid; gap: 2px; }
+.convs h3 { padding: 0 12px 6px; }
+.convs a { display: grid; gap: 1px; padding: 7px 12px; border-radius: var(--r-tile); color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600; }
+.convs a span { color: var(--muted); font-size: 12px; font-weight: 400; }
+.convs a:hover { background: var(--subtle); }
+.convs a[aria-current="page"] { background: var(--accent-soft); }
+.mode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.turn { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--r-card); }
+/* Iris speaks on the soft tint of the chosen accent; the full accent stays for "act here". */
+.turn.iris { background: var(--accent-soft); margin-inline-end: 5%; }
+.turn.you { background: var(--field); margin-inline-start: 14%; }
+.turn .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.reads { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.src { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border: 1px solid var(--control-line); border-radius: var(--r-pill); background: var(--field); color: var(--text); font-size: 12px; text-decoration: none; }
+.src:hover { background: var(--subtle); }
+.src .icon { width: 14px; height: 14px; }
+.icard { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--r-tile); background: var(--field); }
+.icard .ask { font-weight: 650; }
+.working { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; padding-inline: 16px; }
+.composer { display: grid; gap: 8px; margin-top: 6px; }
+.composer textarea { width: 100%; min-height: 80px; resize: vertical; font: inherit; line-height: 1.5; color: var(--text); background: var(--field); border: 1px solid var(--control-line); border-radius: var(--r-card); padding: 12px 16px; }
+.composer textarea::placeholder { color: var(--muted); }
+.composer .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.composer .bar .send { margin-inline-start: auto; }
+.private-note { display: flex; align-items: flex-start; gap: 6px; line-height: 1.5; }
+.private-note .icon { width: 14px; height: 14px; margin-top: 1px; }
+.draft { gap: 14px; }
+.draft-title { font-size: 17px; line-height: 1.3; font-weight: 700; letter-spacing: -.01em; }
+.draft section { display: grid; gap: 6px; }
+.draft ul { display: grid; gap: 6px; font-size: 13px; }
+.draft li { display: grid; grid-template-columns: 16px 1fr; gap: 8px; align-items: start; padding: 4px 6px; margin-inline: -6px; border-radius: 6px; }
+.draft li .icon { margin-top: 2px; color: var(--muted); }
+.draft li.new { background: var(--accent-soft); }
+.files { display: flex; flex-wrap: wrap; gap: 6px; }
+.files .tag { background: var(--field); color: var(--text); padding: 3px 8px 3px 6px; border-radius: var(--r-tag); text-transform: none; letter-spacing: 0; font-family: var(--sans); font-weight: 500; font-size: 12px; }
+
+/* Panel treatments, on :root[data-pstyle]. Floating: soft surfaces detached from the edges, sticky
+   beside the thread. Margins: no surface, quieter type. Hybrid: Conversations in the margin, the
+   Draft as a floating surface. */
+:root[data-pstyle="float"] .p-left { position: sticky; top: 16px; padding: 16px 12px; border-radius: 20px; background: var(--surface); }
+:root[data-pstyle="float"] .p-left .needs { background: var(--field); }
+:root:is([data-pstyle="float"], [data-pstyle="hybrid"]) .p-right { position: sticky; top: 16px; }
+:root:is([data-pstyle="float"], [data-pstyle="hybrid"]) .p-right .draft { padding: 20px; border-radius: 20px; }
+:root:is([data-pstyle="margin"], [data-pstyle="hybrid"]) .p-left { padding: 4px 0; }
+:root:is([data-pstyle="margin"], [data-pstyle="hybrid"]) .p-left > .btn { justify-self: start; }
+:root:is([data-pstyle="margin"], [data-pstyle="hybrid"]) .needs { padding-inline: 0; background: none; font-size: 13px; }
+:root:is([data-pstyle="margin"], [data-pstyle="hybrid"]) .convs a { padding-inline: 10px; }
+:root[data-pstyle="margin"] .p-right .draft { background: none; padding: 4px 0 0; border-radius: 0; gap: 12px; }
+:root[data-pstyle="margin"] .draft-title { font-size: 15px; }
+:root[data-pstyle="margin"] .draft-sum { color: var(--muted); font-size: 13px; }
+:root[data-pstyle="margin"] .draft ul { font-size: 12.5px; color: var(--muted); }
+:root[data-pstyle="margin"] .draft li.new { color: var(--text); }
+:root[data-pstyle="margin"] .files .tag { background: var(--surface); }
+:root[data-pstyle="margin"] .p-right .tile { background: var(--surface); }
+
+.share-wrap, .guards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.dialog { display: grid; gap: 16px; padding: 24px; border-radius: var(--r-card); background: var(--field); border: 1px solid var(--line); box-shadow: 0 18px 48px var(--overlay-shadow); }
+.dialog h2 { font-size: 22px; line-height: 1.15; font-weight: 750; letter-spacing: -.02em; }
+.dialog section { display: grid; gap: 8px; }
+.dialog label { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; font-size: 13px; }
+.dialog input[type="checkbox"] { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent-edge); }
+.dialog .kept { display: grid; grid-template-columns: 16px 1fr; gap: 10px; font-size: 13px; color: var(--muted); }
+.dialog .kept .icon { margin-top: 2px; }
+.sim { display: grid; gap: 14px; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--page); }
+.notice.warn { background: var(--warning-soft); }
+.notice.warn .icon { color: var(--warning); }
+@media (max-width: 760px) {
+  .main.flush { padding: 20px 16px 32px; }
+  /* On a phone the panels are full-width sheets over the thread, not columns. */
+  .space, .space[data-left="on"], .space[data-right="on"] { --lw: 0px; --rw: 0px; grid-template-columns: minmax(0, 1fr); }
+  .thread { grid-column: 1; }
+  :root .p-left, :root .p-right { grid-column: 1; position: absolute; inset: -20px -16px auto; min-height: calc(100% + 52px); margin: 0; padding: 20px 16px 32px; border-radius: 0; background: var(--page); align-content: start; z-index: 2; }
+  :root .p-right { z-index: 3; }
+  .space:not([data-left="on"]) .p-left, .space:not([data-right="on"]) .p-right { min-height: 0; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .panel-head h2 { font-size: 17px; font-weight: 700; }
+  .sheet-close { display: inline-flex; }
+  .chat-head .title { font-size: 24px; }
+  .turn.iris { margin-inline-end: 0; }
+  .turn.you { margin-inline-start: 8%; }
+  .share-wrap, .guards { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px auto auto; }
+  .brand { width: auto; }
+  .brand b { display: none; }
+  .topbar { padding-inline: 14px; }
+  .topbar .end .who { display: none; }
+  .rail { display: flex; flex-direction: row; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--line); overflow-x: auto; position: static; height: auto; }
+  .rail a.rail-low { margin-top: 0; margin-inline-start: 12px; }
+  .runs thead { display: none; }
+  .runs tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .runs td { border: 0; padding: 0; }
+  .runs td:nth-child(2), .runs td:nth-child(3) { grid-column: 1; color: var(--muted); font-size: 12px; }
+  .runs td:last-child { grid-column: 2; grid-row: 1; }
+  .settings-layer { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: min(780px, calc(100vh - 24px)); }
+  .settings-layer .set-nav { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 10px 12px 8px; border-inline-end: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  .settings-layer .set-back { grid-row: 1; grid-column: 1; margin: 0; padding: 6px 10px; }
+  .settings-layer .set-title { grid-row: 1; grid-column: 2; padding: 0; font-size: 19px; }
+  .settings-layer .set-nav h2.label { display: none; }
+  .settings-layer .set-tabs { grid-column: 1 / -1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .settings-layer .set-tabs button { flex: none; width: auto; padding: 7px 12px; font-size: 13px; }
+  .settings-layer .set-tabs .icon { display: none; }
+  .notes li { grid-template-columns: minmax(0, 1fr) auto; }
+  .notes li .fine { grid-row: 2; }
+  .person-line { grid-template-columns: minmax(0, 1fr); }
+  .holders { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .holders dd { margin-bottom: 8px; }
+  .levels { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .levels dd { margin-bottom: 6px; }
+  .person-simple .side { flex-wrap: wrap; }
+  .rail a { flex: none; padding: 6px 12px; font-size: 13px; }
+  .rail a .icon { display: none; }
+  .count { margin-inline-start: 6px; }
+  .main { padding: 24px 16px 36px; }
+  .head { grid-template-columns: minmax(0, 1fr); }
+  .head .motif { display: none; }
+  .title { font-size: 27px; }
+  .lede { font-size: 15px; }
+  .stat b { font-size: 36px; }
+  .themes { gap: 8px; }
+  .mini { width: 84px; height: 56px; }
+  .row { grid-template-columns: minmax(0, 1fr); }
+  .card { padding: 18px; }
+  .empty { grid-template-columns: minmax(0, 1fr); }
+  .empty .stream { min-height: 160px; }
+  .map-wrap { grid-template-columns: minmax(0, 1fr); }
+  .canvas { grid-template-columns: minmax(0, 1fr); }
+  .canvas svg.links { display: none; }
+  .lane { grid-column: 1; padding-top: 14px; }
+  .lane + .lane, .lane-row + .lane { border-top: 0; }
+  .cell { padding: 6px 14px; }
+  .cell:empty { display: none; }
+  .node { max-width: none; }
+  .setup { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .setup header { margin-bottom: 16px; }
+  .display { font-size: 40px; }
+  .setup .stream { min-height: 200px; }
+  .setup .stream .big { width: 260px; height: 260px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .rail a, a.row, .node, details.more > summary .icon { transition: background-color .12s ease-out, color .12s ease-out, transform .15s ease-out; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Icons: Lucide (lucide-static 1.72.0), https://lucide.dev, ISC License, Copyright (c) 2026 Lucide Icons and Contributors. Only the icons used here, stroke width 2 (the Lucide default). -->
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol>
+  <symbol id="i-git-branch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6a9 9 0 0 0-9 9V3" /><circle cx="18" cy="6" r="3" /><circle cx="6" cy="18" r="3" /></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1" /><rect x="2" y="16" width="6" height="6" rx="1" /><rect x="9" y="2" width="6" height="6" rx="1" /><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" /><path d="M12 12V8" /></symbol>
+  <symbol id="i-list-checks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8" /><path d="M13 12h8" /><path d="M13 19h8" /><path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" /></symbol>
+  <symbol id="i-sliders-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></symbol>
+  <symbol id="i-circle-dot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /><circle cx="12" cy="12" r="10" /></symbol>
+  <symbol id="i-loader-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></symbol>
+  <symbol id="i-circle-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="m16 9-5.5 5.5L8 12" /></symbol>
+  <symbol id="i-circle-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><line x1="10" x2="10" y1="15" y2="9" /><line x1="14" x2="14" y1="15" y2="9" /></symbol>
+  <symbol id="i-triangle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" /><path d="M20.054 15.987H3.946" /></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><path d="M16 3.128a4 4 0 0 1 0 7.744" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><circle cx="9" cy="7" r="4" /></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" /></symbol>
+  <symbol id="i-app-window" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="M10 4v4" /><path d="M2 8h20" /><path d="M6 4v4" /></symbol>
+  <symbol id="i-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></symbol>
+  <symbol id="i-scroll-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 12h-5" /><path d="M15 8h-5" /><path d="M19 17V5a2 2 0 0 0-2-2H4" /><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" /></symbol>
+  <symbol id="i-panel-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /></symbol>
+  <symbol id="i-panel-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M15 3v18" /></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+  <symbol id="i-messages-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" /><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1" /></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></symbol>
+  <symbol id="i-paperclip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" /></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><circle cx="12" cy="12" r="3" /></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></symbol>
+  <symbol id="i-rocket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" /><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09" /><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z" /><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05" /></symbol>
+  <symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></symbol>
+  <symbol id="i-hourglass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14" /><path d="M5 2h14" /><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" /><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" /></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" /><circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /><circle cx="17.5" cy="10.5" r=".5" fill="currentColor" /><circle cx="6.5" cy="12.5" r=".5" fill="currentColor" /><circle cx="8.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
+  <symbol id="i-flask-conical" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" /><path d="M6.453 15h11.094" /><path d="M8.5 2h7" /></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v2" /><path d="M12 2v2" /><path d="M17 20v2" /><path d="M17 2v2" /><path d="M2 12h2" /><path d="M2 17h2" /><path d="M2 7h2" /><path d="M20 12h2" /><path d="M20 17h2" /><path d="M20 7h2" /><path d="M7 20v2" /><path d="M7 2v2" /><rect x="4" y="4" width="16" height="16" rx="2" /><rect x="8" y="8" width="8" height="8" rx="1" /></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></symbol>
+  <symbol id="i-circle-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="10" r="3" /><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662" /></symbol>
+  <symbol id="i-languages" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6" /><path d="m4 14 6-6 2-3" /><path d="M2 5h12" /><path d="M7 2h1" /><path d="m22 22-5-10-5 10" /><path d="M14 18h6" /></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V5" /><path d="M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4" /><path d="M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294" /><path d="M17.996 5.125a4 4 0 012.526 5.77" /><path d="M18 18a4 4 0 002-7.465" /><path d="M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517" /><path d="M6 18a4 4 0 01-2-7.465" /><path d="M6.004 5.125a4 4 0 00-2.526 5.77" /></symbol>
+  <symbol id="i-key-round" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5V19A9 3 0 0 0 21 19V5" /><path d="M3 12A9 3 0 0 0 21 12" /></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8h.01" /><path d="M12 12h.01" /><path d="M14 8h.01" /><path d="M16 12h.01" /><path d="M18 8h.01" /><path d="M6 8h.01" /><path d="M7 16h10" /><path d="M8 12h.01" /><rect width="20" height="16" x="2" y="4" rx="2" /></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></symbol>
+  <symbol id="i-blocks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2" /><rect x="14" y="2" width="8" height="8" rx="1" /></symbol>
+  <symbol id="i-radio-tower" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 16.1C1 12.2 1 5.8 4.9 1.9" /><path d="M7.8 4.7a6.14 6.14 0 0 0-.8 7.5" /><circle cx="12" cy="9" r="2" /><path d="M16.2 4.8c2 2 2.26 5.11.8 7.47" /><path d="M19.1 1.9a9.96 9.96 0 0 1 0 14.1" /><path d="M9.5 18h5" /><path d="m8 22 4-11 4 11" /></symbol>
+  <symbol id="i-chart-column" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></symbol>
+  <symbol id="i-vault" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" /><circle cx="7.5" cy="7.5" r=".5" fill="currentColor" /><path d="m7.9 7.9 2.7 2.7" /><circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /><path d="m13.4 10.6 2.7-2.7" /><circle cx="7.5" cy="16.5" r=".5" fill="currentColor" /><path d="m7.9 16.1 2.7-2.7" /><circle cx="16.5" cy="16.5" r=".5" fill="currentColor" /><path d="m13.4 13.4 2.7 2.7" /><circle cx="12" cy="12" r="2" /></symbol>
+  <!-- CrewMunk mark, two-tone for the interface: stream A in the text colour, stream B in the accent. -->
+  <symbol id="mark" viewBox="0 0 64 64"><path style="fill:currentColor" d="M48 16C39 7 25 9 17 18C8 28 11 43 21 50C27 54 34 55 40 52L44 43C39 46 32 47 26 43C19 39 18 30 23 24C28 18 36 17 42 22Z"/><path style="fill:var(--accent)" d="M46 26C40 21 32 23 28 28C24 33 26 40 31 43C36 46 43 44 47 40L54 31L46 27L40 35C38 38 34 38 32 36C30 34 31 31 33 30C35 28 38 29 39 31Z"/></symbol>
+  <!-- Full-colour logo (design/iris/identite/logo.svg): app icon and setup page only. -->
+</svg>
+
+<header class="mock-bar">
+  <h1>CrewMunk visual direction, round 2 (static mock)</h1>
+  <nav aria-label="Screens"><a href="#projects">Projects</a><a href="#chat">Chat</a><a href="#request">Request</a><a href="#review">Review</a><a href="#usage">Usage</a><a href="#vault">Vault</a><a href="#settings">Settings</a><a href="#map">Architecture map</a><a href="#setup">Setup page</a><a href="#empty">Empty state</a></nav>
+  <div class="seg" role="group" aria-label="Chat panels, for design review"><button type="button" data-pstyle="hybrid">Hybrid, decided</button><button type="button" data-pstyle="margin">Margins</button><button type="button" data-pstyle="float">Floating</button></div>
+  <div class="seg" role="group" aria-label="Theme"><button type="button" data-set="light">Light</button><button type="button" data-set="dark">Dark</button></div>
+  <div class="accents">
+    <div class="swatches" role="radiogroup" aria-label="Accent colour" aria-describedby="accent-why"><label class="swatch"><input type="radio" name="accent" value="violet"><i style="--c:#cbb2d8;--e:#7a5690"></i>Heather</label><label class="swatch"><input type="radio" name="accent" value="blue"><i style="--c:#a3dcf5;--e:#2f7fa8"></i>Sky</label><label class="swatch"><input type="radio" name="accent" value="sage"><i style="--c:#bcd6b4;--e:#4f7446"></i>Sage</label><label class="swatch"><input type="radio" name="accent" value="petrol"><i style="--c:#9fd0cc;--e:#2c7672"></i>Petrol</label><label class="swatch"><input type="radio" name="accent" value="rose"><i style="--c:#e8b9c2;--e:#9a4a5b"></i>Dusty rose</label><label class="swatch"><input type="radio" name="accent" value="lime"><i style="--c:#d4e48c;--e:#45423c"></i>Graphite and lime</label><label class="swatch"><input type="radio" name="accent" value="amber"><i style="--c:#f2c98d;--e:#9a5d12"></i>Tamia amber</label></div>
+    <p class="fine" id="accent-why" aria-live="polite"></p>
+  </div>
+</header>
+
+<main class="mock">
+
+<!-- Projects (solo window) -->
+<section id="projects" aria-labelledby="h-projects">
+  <h2 class="label" id="h-projects">Projects, in the solo window</h2>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><b>crewmunk</b></div>
+      <div class="end"><span class="chip label"><svg class="icon" aria-hidden="true"><use href="#i-laptop"/></svg>On this computer</span><span class="avatar" aria-label="Léa Martin">LM</span></div>
+    </div>
+    <nav class="rail" aria-label="Main">
+      <a href="#projects" aria-current="page"><svg class="icon nav" aria-hidden="true"><use href="#i-folder"/></svg>Projects</a>
+      <a href="#apps" class="rail-low"><svg class="icon nav" aria-hidden="true"><use href="#i-blocks"/></svg>Apps<span class="soon">Coming</span></a>
+      <a href="#channels"><svg class="icon nav" aria-hidden="true"><use href="#i-radio-tower"/></svg>Channels<span class="soon">Coming</span></a>
+      <a href="#usage"><svg class="icon nav" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</a>
+      <a href="#vault"><svg class="icon nav" aria-hidden="true"><use href="#i-vault"/></svg>Vault<span class="soon">Coming</span></a>
+      <a href="#settings"><svg class="icon nav" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Settings</a>
+    </nav>
+    <div class="main"><div class="content">
+      <div class="head">
+        <div><h1 class="title">Your projects</h1><p class="lede"><b>Karim</b> is waiting for you in one project.</p></div>
+        <i class="motif" aria-hidden="true"></i>
+      </div>
+      <div class="list">
+        <a class="row" href="#review">
+          <div><div class="name">Studio Lumière gallery</div><div class="say">Karim asks you to approve a plan. Iris is building another request.</div></div>
+          <div class="side"><span class="tag you"><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg>Needs you</span></div>
+        </a>
+        <a class="row" href="#review">
+          <div><div class="name">Bakery orders site</div><div class="say">Iris is building the opening-hours page.</div></div>
+          <div class="side"><span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-loader-circle"/></svg>Iris is working</span></div>
+        </a>
+        <a class="row" href="#review">
+          <div><div class="name">Workshop invoices</div><div class="say">Nothing is waiting. Léa tried the last change on 21 Nov.</div></div>
+          <div class="side"><span class="tag ok"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg>Up to date</span></div>
+        </a>
+      </div>
+      <div><button class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Start a project</button></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- Request with its plan decision -->
+<section id="request" aria-labelledby="h-request">
+  <h2 class="label" id="h-request">A request with its plan to approve</h2>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><b>crewmunk</b></div>
+      <button class="picker" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Studio Lumière gallery</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <span class="tag phase" data-phase-tag data-phase="mvp"><span class="vh">Project phase: </span><svg class="icon" aria-hidden="true"><use href="#i-rocket"/></svg><span data-phase-word>MVP</span></span>
+      <div class="end"><span class="who">Léa Martin</span><span class="avatar" aria-hidden="true">LM</span></div>
+    </div>
+    <nav class="rail" aria-label="Project">
+      <a href="#chat"><svg class="icon nav" aria-hidden="true"><use href="#i-messages-square"/></svg>Chat</a>
+      <a href="#request" aria-current="page"><svg class="icon nav" aria-hidden="true"><use href="#i-inbox"/></svg>Requests</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-git-branch"/></svg>Work</a>
+      <a href="#map"><svg class="icon nav" aria-hidden="true"><use href="#i-network"/></svg>Architecture</a>
+      <a href="#review"><svg class="icon nav" aria-hidden="true"><use href="#i-list-checks"/></svg>Review<span class="count">2</span></a>
+      <a href="#apps" class="rail-low"><svg class="icon nav" aria-hidden="true"><use href="#i-blocks"/></svg>Apps<span class="soon">Coming</span></a>
+      <a href="#channels"><svg class="icon nav" aria-hidden="true"><use href="#i-radio-tower"/></svg>Channels<span class="soon">Coming</span></a>
+      <a href="#usage"><svg class="icon nav" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</a>
+      <a href="#vault"><svg class="icon nav" aria-hidden="true"><use href="#i-vault"/></svg>Vault<span class="soon">Coming</span></a>
+      <a href="#settings"><svg class="icon nav" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Settings</a>
+    </nav>
+    <div class="main"><div class="content">
+      <div class="head">
+        <div>
+          <h1 class="title">Show the selection on a phone</h1>
+          <p class="lede">Karim wants clients to browse the photos they picked from their phone. He asked on 17 Nov.</p>
+        </div>
+        <i class="motif" aria-hidden="true"></i>
+      </div>
+      <article class="card decision" aria-labelledby="ask">
+        <span class="tag you"><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg>Needs you</span>
+        <p class="ask" id="ask">Karim asks you to approve Iris’s plan: two tasks, at most €40.</p>
+        <ol class="tile">
+          <li>Make the selection page fit narrow screens.</li>
+          <li>Let clients swipe between photos.</li>
+        </ol>
+        <div class="actions">
+          <button class="btn primary" type="button">Approve the plan</button>
+          <button class="btn" type="button">Refuse</button>
+          <button class="btn quiet" type="button">Comment</button>
+        </div>
+        <p class="fine">Approving starts the work. Nothing is merged or published until someone tries the result.</p>
+        <details class="more">
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>Details</summary>
+          <dl class="tile">
+            <dt>Plan</dt><dd>Version 3, written by Karim Haddad</dd>
+            <dt>Profile</dt><dd><svg class="icon ph-mvp" aria-hidden="true"><use href="#i-rocket"/></svg>MVP · Pi (pending, OpenCode used) · DeepSeek V4.1 Flash · effort low, pinned at version 3</dd>
+            <dt>Fingerprint</dt><dd><code>4f1c9a7e2b</code></dd>
+            <dt>Your right</dt><dd>Review assigned decisions</dd>
+            <dt>Spending cap</dt><dd>€40 of the project’s €200 default</dd>
+            <dt>Tasks</dt><dd class="tasks"><span>Fit narrow screens · Harness: Pi (default)<button class="btn small quiet editor-only" type="button">Change</button></span><span>Swipe between photos · Harness: Pi (default)<button class="btn small quiet editor-only" type="button">Change</button></span><span class="fine">A different harness makes a new plan version, which needs a new decision.</span></dd>
+          </dl>
+        </details>
+        <ul class="history">
+          <li><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg><span>Karim approved version 3 on 17 Nov: <q>The two-task split works for me.</q></span></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>You have not decided yet.</span></li>
+        </ul>
+      </article>
+      <div class="notice ok"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg><span>Up to date with the server.</span></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- Chat: the conversation with Iris alone by default; Conversations and Draft can be turned on. -->
+<section id="chat" class="wide" aria-labelledby="h-chat">
+  <h2 class="label" id="h-chat">Chat: one private thread with Iris per project (D32), panels on demand</h2>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><b>crewmunk</b></div>
+      <button class="picker" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Studio Lumière gallery</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <span class="tag phase" data-phase-tag data-phase="mvp"><span class="vh">Project phase: </span><svg class="icon" aria-hidden="true"><use href="#i-rocket"/></svg><span data-phase-word>MVP</span></span>
+      <div class="end"><span class="who">Léa Martin</span><span class="avatar" aria-hidden="true">LM</span></div>
+    </div>
+    <nav class="rail" aria-label="Project">
+      <a href="#chat" aria-current="page"><svg class="icon nav" aria-hidden="true"><use href="#i-messages-square"/></svg>Chat</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-inbox"/></svg>Requests</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-git-branch"/></svg>Work</a>
+      <a href="#map"><svg class="icon nav" aria-hidden="true"><use href="#i-network"/></svg>Architecture</a>
+      <a href="#review"><svg class="icon nav" aria-hidden="true"><use href="#i-list-checks"/></svg>Review<span class="count">2</span></a>
+      <a href="#apps" class="rail-low"><svg class="icon nav" aria-hidden="true"><use href="#i-blocks"/></svg>Apps<span class="soon">Coming</span></a>
+      <a href="#channels"><svg class="icon nav" aria-hidden="true"><use href="#i-radio-tower"/></svg>Channels<span class="soon">Coming</span></a>
+      <a href="#usage"><svg class="icon nav" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</a>
+      <a href="#vault"><svg class="icon nav" aria-hidden="true"><use href="#i-vault"/></svg>Vault<span class="soon">Coming</span></a>
+      <a href="#settings"><svg class="icon nav" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Settings</a>
+    </nav>
+    <div class="main flush"><div class="space" id="space" data-left="off" data-right="off">
+
+      <aside class="p-left" id="p-drafts" aria-labelledby="h-p-drafts">
+        <div class="panel-head"><h2 id="h-p-drafts">Drafts &amp; requests</h2><button class="btn small quiet sheet-close" type="button" data-close="left"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>Close</button></div>
+        <a class="needs" href="#review"><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg>Needs you<span class="count">2</span></a>
+        <nav class="convs multi-only" aria-labelledby="h-convs">
+          <h3 class="label" id="h-convs">Conversations</h3>
+          <a href="#chat" aria-current="page">Main<span>Today, 9:52</span></a>
+          <a href="#chat">Client portal ideas<span>Yesterday</span></a>
+          <a href="#chat">Pricing page wording<span>20 Nov</span></a>
+        </nav>
+        <nav class="convs" aria-labelledby="h-drafts">
+          <h3 class="label" id="h-drafts">From this chat</h3>
+          <a href="#t-notes" aria-current="true">Let clients leave a note on a photo<span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Private draft</span></a>
+          <a href="#c-plan">Show the selection on a phone<span class="tag you"><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg>Needs you</span></a>
+          <a href="#c-try">Fix the thumbnail order<span class="tag you"><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg>Try it</span></a>
+          <a href="#c-update">Faster gallery on 4G<span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-loader-circle"/></svg>Iris is working</span></a>
+          <a href="#chat-search">Watermark wording<span class="tag ok"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg>Shared</span></a>
+        </nav>
+      </aside>
+
+      <div class="thread">
+        <div class="chat-head">
+          <div>
+            <h1 class="title">Chat</h1>
+            <p class="lede single-only">Your one private thread with Iris for Studio Lumière gallery. Nothing reaches the team until you share it.</p>
+            <p class="lede multi-only">Main, your private conversation with Iris for Studio Lumière gallery. Nothing reaches the team until you share it.</p>
+          </div>
+          <div class="toggles">
+            <button class="btn small multi-only" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New conversation</button>
+            <button class="btn small" type="button" id="search-btn" aria-expanded="false" aria-controls="chat-search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search chat</button>
+            <button class="btn small toggle" type="button" data-panel="left" aria-controls="p-drafts" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-panel-left"/></svg>Drafts &amp; requests</button>
+            <button class="btn small toggle" type="button" data-panel="right" aria-controls="p-draft" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-panel-right"/></svg>Draft</button>
+          </div>
+          <div class="popover" id="chat-search" role="dialog" aria-label="Search chat" hidden>
+            <input type="search" value="note" aria-label="Search this chat" spellcheck="false">
+            <div class="seg multi-only" role="group" aria-label="Search in"><button type="button" data-scope aria-pressed="true">This conversation</button><button type="button" data-scope aria-pressed="false">All conversations</button></div>
+            <p class="fine">3 messages match.</p>
+            <div class="results">
+              <a href="#t-notes"><span class="label">You, today 9:34</span><span>Could they leave a <mark>note</mark> right on a photo?</span></a>
+              <a href="#t-notes"><span class="label">Iris, today 9:38</span><span>Then the studio needs a list of <mark>note</mark>s per client.</span></a>
+              <a href="#chat"><span class="label">Iris, 20 Nov</span><span>Draft “Watermark wording”: the <mark>note</mark> on each preview says “Proof”.</span></a>
+            </div>
+          </div>
+        </div>
+        <div class="mode"><span class="tag ok"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg>Real model</span><span class="fine"><span data-phase-profile>MVP profile</span> · DeepSeek V4.1 Flash · <span data-phase-effort>effort low</span>. Admitted for this project.</span></div>
+
+        <p class="label day">Today</p>
+        <div class="turn iris">
+          <div class="who"><span class="label">Iris, 9:30</span></div>
+          <p>Good morning, Léa. Two things in Studio Lumière gallery are waiting for you.</p>
+          <article class="icard" aria-labelledby="c-plan">
+            <span class="tag you"><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg>Needs you</span>
+            <p class="ask" id="c-plan">Karim asks you to approve Iris’s plan for “Show the selection on a phone”: two tasks, at most €40.</p>
+            <div class="actions"><button class="btn primary" type="button">Approve the plan</button><button class="btn" type="button">Refuse</button></div>
+            <p class="fine">Karim wrote version 3 of this plan, so he cannot decide it. You can.</p>
+            <details class="more">
+              <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>Details</summary>
+              <dl class="tile"><dt>Tasks</dt><dd>Fit narrow screens; swipe between photos</dd><dt>Plan</dt><dd>Version 3, written by Karim Haddad</dd><dt>Profile</dt><dd><svg class="icon ph-mvp" aria-hidden="true"><use href="#i-rocket"/></svg>MVP · Pi (pending, OpenCode used) · DeepSeek V4.1 Flash · effort low, pinned at version 3</dd><dt>Your right</dt><dd>Review assigned decisions</dd></dl>
+            </details>
+          </article>
+          <article class="icard" aria-labelledby="c-try">
+            <span class="tag you"><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg>Try it</span>
+            <p class="ask" id="c-try">Version 2 of “Fix the thumbnail order” is ready. Try it and say if the order is right.</p>
+            <div class="actions"><button class="btn" type="button">Try version 2</button></div>
+            <label class="approve-by"><span>Approve by</span><select class="field small" aria-label="Who approves this result"><option selected>Karim Haddad</option></select></label>
+            <p class="fine alone-note" hidden>Nobody else in this project can approve, so you approve it yourself. It will be marked “Approved without independent review”.</p>
+          </article>
+        </div>
+
+        <div class="turn you">
+          <div class="who"><span class="label">You, 9:34</span></div>
+          <p>Before that: clients keep emailing Karim about specific photos. Could they leave a note right on a photo?</p>
+        </div>
+
+        <div class="working"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Iris read 2 sources, listed in her reply</div>
+
+        <div class="turn iris">
+          <div class="who"><span class="label">Iris, 9:35</span></div>
+          <p>Yes. The selection page already lists each photo a client picked, so a short note can sit under the photo, visible only to the studio and that client.</p>
+          <div class="reads"><span class="label">Read</span>
+            <a class="src" href="#map"><svg class="icon" aria-hidden="true"><use href="#i-app-window"/></svg>Selection page, version 3</a>
+            <a class="src" href="#chat"><svg class="icon" aria-hidden="true"><use href="#i-paperclip"/></svg>notes-brief.md</a>
+          </div>
+          <div class="icard">
+            <p>Success criterion: “A client can leave a note of up to 500 characters on a photo they picked.”</p>
+            <div class="actions"><span class="tag ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>In the draft</span></div>
+          </div>
+        </div>
+
+        <div class="turn you">
+          <div class="who"><span class="label">You, 9:37</span></div>
+          <p>Karim also needs to see every note of a client in one place.</p>
+        </div>
+
+        <div class="turn iris" id="t-notes">
+          <div class="who"><span class="label">Iris, 9:38</span></div>
+          <p>Then the studio needs a list of notes per client. That changes the Selection API contract: today it keeps picks per client, not notes.</p>
+          <div class="reads"><span class="label">Read</span>
+            <a class="src" href="#map"><svg class="icon" aria-hidden="true"><use href="#i-file-text"/></svg>Selection API, version 4</a>
+          </div>
+          <div class="icard">
+            <p>Impact to expect: “The Selection API stores a note with each pick; its contract moves to version 5.”</p>
+            <div class="actions"><button class="btn small" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add to the draft</button></div>
+          </div>
+          <article class="icard draft-card" aria-labelledby="c-draft">
+            <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Private draft</span>
+            <p class="ask" id="c-draft">Let clients leave a note on a photo: three success criteria, two impacts, one excerpt attached.</p>
+            <div class="actions"><a class="btn" href="#share">Share as a request</a></div>
+            <p class="fine">Sharing first shows exactly what Karim and Iris will read. This chat is never shared.</p>
+          </article>
+        </div>
+
+        <div class="turn iris">
+          <div class="who"><span class="label">Iris, 9:52</span></div>
+          <article class="icard small-card" aria-labelledby="c-update">
+            <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-loader-circle"/></svg>Iris is working</span>
+            <p id="c-update">Update on “Faster gallery on 4G”: task 1 of 2 is done. Nothing needs you yet.</p>
+          </article>
+        </div>
+
+        <form class="composer" onsubmit="return false">
+          <label class="label" for="chat-msg">Message to Iris</label>
+          <textarea id="chat-msg" placeholder="Ask Iris, or describe what you want to change"></textarea>
+          <div class="bar">
+            <button class="btn quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-paperclip"/></svg>Attach a TXT or MD file</button>
+            <button class="btn send" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Send</button>
+          </div>
+          <p class="label private-note"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Private: Iris reads this chat, 2 sources, 1 file</p>
+        </form>
+      </div>
+
+      <aside class="p-right" id="p-draft" aria-labelledby="h-p-draft">
+        <div class="panel-head"><h2 id="h-p-draft">Draft in focus</h2><button class="btn small quiet sheet-close" type="button" data-close="right"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>Close</button></div>
+        <div class="card draft">
+          <h3 class="draft-title">Let clients leave a note on a photo</h3>
+          <p class="fine">In focus in the thread, from 9:38.</p>
+          <p class="draft-sum">Clients write a short note on a photo they picked, and Karim reads every note of a client in one list.</p>
+          <section aria-labelledby="h-crit">
+            <h4 class="label" id="h-crit">Success criteria</h4>
+            <ul>
+              <li class="new"><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg><span>A client can leave a note of up to 500 characters on a photo they picked.</span></li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg><span>Karim sees every note of a client in one list.</span></li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg><span>Only the studio and that client see a note.</span></li>
+            </ul>
+          </section>
+          <section aria-labelledby="h-imp">
+            <h4 class="label" id="h-imp">Impacts to expect</h4>
+            <ul>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-app-window"/></svg><span>Selection page: a note field under each photo.</span></li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-app-window"/></svg><span>Studio view: a new list of notes per client.</span></li>
+            </ul>
+          </section>
+          <section aria-labelledby="h-att">
+            <h4 class="label" id="h-att">Attached</h4>
+            <div class="files">
+              <span class="tag"><svg class="icon" aria-hidden="true"><use href="#i-file-text"/></svg>Selection page, v3, lines 12–40</span>
+              <span class="tag"><svg class="icon" aria-hidden="true"><use href="#i-paperclip"/></svg>notes-brief.md</span>
+            </div>
+          </section>
+          <p class="fine">Only you see this draft. Sharing first shows exactly what Karim and Iris will read.</p>
+          <div><a class="btn" href="#share">Share as a request</a></div>
+          <details class="more">
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>Details</summary>
+            <dl class="tile"><dt>Draft</dt><dd>Version 4, saved 9:38</dd><dt>Model</dt><dd>DeepSeek V4.1 Flash</dd><dt>Conversation</dt><dd>6 messages, never shared</dd></dl>
+          </details>
+        </div>
+      </aside>
+    </div></div>
+  </div>
+</section>
+
+<!-- Chat: the sharing preview, and the honest simulated mode -->
+<section id="share" aria-labelledby="h-share">
+  <h2 class="label" id="h-share">Chat: the sharing preview, and the simulated mode</h2>
+  <div class="share-wrap">
+    <div class="dialog" role="dialog" aria-labelledby="h-share-d" aria-modal="false">
+      <h2 id="h-share-d">Share as a request?</h2>
+      <p><b>Karim Haddad</b> and <b>Iris</b> will read it in Studio Lumière gallery. Your chat with Iris stays private.</p>
+      <section aria-labelledby="h-inc">
+        <h3 class="label" id="h-inc">Included</h3>
+        <label><input type="checkbox" checked>Title and summary</label>
+        <label><input type="checkbox" checked>3 success criteria</label>
+        <label><input type="checkbox" checked>2 impacts to expect</label>
+        <label><input type="checkbox" checked>Excerpt: Selection page, version 3, lines 12–40</label>
+        <label><input type="checkbox">File: notes-brief.md (2 KB)</label>
+      </section>
+      <section aria-labelledby="h-kept">
+        <h3 class="label" id="h-kept">Stays private</h3>
+        <p class="kept"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span>Your chat with Iris, all of it.</span></p>
+        <p class="kept"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span>notes-brief.md, unless you tick it above.</span></p>
+      </section>
+      <div class="actions"><button class="btn primary" type="button">Share the request</button><button class="btn" type="button">Back to the draft</button></div>
+    </div>
+
+    <div class="sim">
+      <div class="mode"><span class="tag warn"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>Simulated replies</span></div>
+      <div class="notice warn"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg><span>Local simulation, no real AI. No model is admitted for this project yet, so Iris’s replies are examples and nothing you write is sent to a model.</span></div>
+      <div class="turn you">
+        <div class="who"><span class="label">You, 10:02</span></div>
+        <p>Could clients leave a note right on a photo?</p>
+      </div>
+      <div class="turn iris">
+        <div class="who"><span class="label">Iris</span><span class="tag warn"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>Simulated reply</span></div>
+        <p>This is an example reply. A real model would read your picked sources and propose changes to the draft.</p>
+      </div>
+      <p class="label private-note"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Private. In simulated mode nothing is sent to a model.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Chat guards: the same rules hold in the thread -->
+<section id="chat-guards" aria-labelledby="h-chat-guards">
+  <h2 class="label" id="h-chat-guards">Chat: a decision in the solo window, and the simulated mode</h2>
+  <div class="guards">
+    <div class="sim">
+      <div class="mode"><span class="chip label"><svg class="icon" aria-hidden="true"><use href="#i-laptop"/></svg>On this computer</span></div>
+      <div class="turn iris">
+        <div class="who"><span class="label">Iris, 9:30</span></div>
+        <article class="icard" aria-labelledby="c-solo">
+          <span class="tag you"><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg>Solo decision</span>
+          <p class="ask" id="c-solo">Iris proposes a plan for “Bakery opening hours”: one task, at most €5. You decide alone on this computer.</p>
+          <div class="actions"><button class="btn primary" type="button">Approve the plan</button><button class="btn" type="button">Refuse</button></div>
+          <p class="fine">The history records it as a solo decision. If you invite a team later, a second manager decides plans you wrote.</p>
+        </article>
+      </div>
+    </div>
+    <div class="sim">
+      <div class="mode"><span class="tag warn"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>Simulated replies</span></div>
+      <div class="notice warn"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg><span>Local simulation, no real AI. No model is admitted for this project yet, so Iris’s replies are examples and cannot propose plans.</span></div>
+      <div class="turn iris">
+        <div class="who"><span class="label">Iris</span><span class="tag warn"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>Simulated reply</span></div>
+        <p>This is an example reply. A real model would read the sources you allow and draft a request with you.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Review -->
+<section id="review" aria-labelledby="h-review">
+  <h2 class="label" id="h-review">Review, with what needs you first</h2>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><b>crewmunk</b></div>
+      <button class="picker" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Studio Lumière gallery</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <span class="tag phase" data-phase-tag data-phase="mvp"><span class="vh">Project phase: </span><svg class="icon" aria-hidden="true"><use href="#i-rocket"/></svg><span data-phase-word>MVP</span></span>
+      <div class="end"><span class="who">Léa Martin</span><span class="avatar" aria-hidden="true">LM</span></div>
+    </div>
+    <nav class="rail" aria-label="Project">
+      <a href="#chat"><svg class="icon nav" aria-hidden="true"><use href="#i-messages-square"/></svg>Chat</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-inbox"/></svg>Requests</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-git-branch"/></svg>Work</a>
+      <a href="#map"><svg class="icon nav" aria-hidden="true"><use href="#i-network"/></svg>Architecture</a>
+      <a href="#review" aria-current="page"><svg class="icon nav" aria-hidden="true"><use href="#i-list-checks"/></svg>Review<span class="count">2</span></a>
+      <a href="#apps" class="rail-low"><svg class="icon nav" aria-hidden="true"><use href="#i-blocks"/></svg>Apps<span class="soon">Coming</span></a>
+      <a href="#channels"><svg class="icon nav" aria-hidden="true"><use href="#i-radio-tower"/></svg>Channels<span class="soon">Coming</span></a>
+      <a href="#usage"><svg class="icon nav" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</a>
+      <a href="#vault"><svg class="icon nav" aria-hidden="true"><use href="#i-vault"/></svg>Vault<span class="soon">Coming</span></a>
+      <a href="#settings"><svg class="icon nav" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Settings</a>
+    </nav>
+    <div class="main"><div class="content">
+      <div class="head">
+        <div><h1 class="title">Review</h1><p class="lede"><b>Karim</b> is waiting on you for two decisions.</p></div>
+        <i class="motif" aria-hidden="true"></i>
+      </div>
+      <div class="stats" role="list" aria-label="Review at a glance">
+        <div class="stat you" role="listitem"><b>2</b><span class="label">decisions need you</span></div>
+        <div class="stat" role="listitem"><b>3</b><span class="label">waiting on others</span></div>
+        <div class="stat" role="listitem"><b>4</b><span class="label">done this week</span></div>
+      </div>
+      <div class="group">
+        <h2 class="label">Needs you</h2>
+        <div class="list">
+          <div class="row">
+            <div><div class="name">Show the selection on a phone</div><div class="say">Karim asks you to approve the plan: two tasks, at most €40.</div></div>
+            <div class="side"><a class="btn small primary" href="#request">Review the plan</a></div>
+          </div>
+          <div class="row">
+            <div><div class="name">Fix the thumbnail order</div><div class="say">Iris finished. Try version 2 and say if the order is right.</div></div>
+            <div class="side"><a class="btn small" href="#request">Try version 2</a></div>
+          </div>
+        </div>
+      </div>
+      <div class="group">
+        <h2 class="label">Waiting on others</h2>
+        <div class="list">
+          <div class="row">
+            <div><div class="name">Add a filter by series</div><div class="say">Iris is building task 1 of 2.</div></div>
+            <div class="side"><span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-loader-circle"/></svg>Iris is working</span></div>
+          </div>
+          <div class="row">
+            <div><div class="name">Export the selection as PDF</div><div class="say">Task 2 failed twice. Karim decides whether to retry.</div></div>
+            <div class="side"><span class="tag bad"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>Failed</span></div>
+          </div>
+          <div class="row">
+            <div><div class="name">Watermark the previews</div><div class="say">The plan would cost €260, over the €200 cap. Karim must raise it or trim the plan.</div></div>
+            <div class="side"><span class="tag warn"><svg class="icon" aria-hidden="true"><use href="#i-circle-pause"/></svg>Over the cap</span></div>
+          </div>
+        </div>
+      </div>
+      <details class="more">
+        <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>Four requests done this week</summary>
+        <dl class="tile"><dt>24 Nov</dt><dd>Rename the gallery tabs, accepted by Karim</dd><dt>22 Nov</dt><dd>Faster thumbnails, accepted by you</dd></dl>
+      </details>
+    </div></div>
+  </div>
+</section>
+
+<!-- Usage, read-only -->
+<section id="usage" aria-labelledby="h-usage">
+  <h2 class="label" id="h-usage">Usage, read-only</h2>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><b>crewmunk</b></div>
+      <button class="picker" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Studio Lumière gallery</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <span class="tag phase" data-phase-tag data-phase="mvp"><span class="vh">Project phase: </span><svg class="icon" aria-hidden="true"><use href="#i-rocket"/></svg><span data-phase-word>MVP</span></span>
+      <div class="end"><span class="who">Léa Martin</span><span class="avatar" aria-hidden="true">LM</span></div>
+    </div>
+    <nav class="rail" aria-label="Project">
+      <a href="#chat"><svg class="icon nav" aria-hidden="true"><use href="#i-messages-square"/></svg>Chat</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-inbox"/></svg>Requests</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-git-branch"/></svg>Work</a>
+      <a href="#map"><svg class="icon nav" aria-hidden="true"><use href="#i-network"/></svg>Architecture</a>
+      <a href="#review"><svg class="icon nav" aria-hidden="true"><use href="#i-list-checks"/></svg>Review<span class="count">2</span></a>
+      <a href="#apps" class="rail-low"><svg class="icon nav" aria-hidden="true"><use href="#i-blocks"/></svg>Apps<span class="soon">Coming</span></a>
+      <a href="#channels"><svg class="icon nav" aria-hidden="true"><use href="#i-radio-tower"/></svg>Channels<span class="soon">Coming</span></a>
+      <a href="#usage" aria-current="page"><svg class="icon nav" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</a>
+      <a href="#vault"><svg class="icon nav" aria-hidden="true"><use href="#i-vault"/></svg>Vault<span class="soon">Coming</span></a>
+      <a href="#settings"><svg class="icon nav" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Settings</a>
+    </nav>
+    <div class="main"><div class="content">
+      <div class="head"><div><h1 class="title">Usage</h1><p class="lede">What Iris has cost this month, read from the project’s ledger. Nothing here can be changed.</p></div></div>
+      <section class="set" aria-labelledby="u-me">
+        <h2 class="label" id="u-me">You, this month</h2>
+        <div class="row">
+          <div class="stats"><div class="stat"><b>€12.80</b><span class="label">spent by you</span></div></div>
+          <div class="say">Across your projects, your private chat with Iris included. Only its cost shows, never its content.</div>
+        </div>
+      </section>
+      <section class="set" aria-labelledby="u-project">
+        <h2 class="label" id="u-project">Studio Lumière gallery, this month</h2>
+        <div class="row">
+          <div class="stats">
+            <div class="stat"><b>€37.40</b><span class="label">settled</span></div>
+            <div class="stat"><b>€6.00</b><span class="label">reserved</span></div>
+            <div class="stat"><b class="unknown">1 run</b><span class="label">cost unknown</span></div>
+          </div>
+        </div>
+        <div class="row"><div class="say">€43.40 of the €200 account cap is used or held. A run whose cost is not reported yet is counted as unknown, never as zero.</div></div>
+        <div class="row stack">
+          <div class="name">Runs</div>
+          <table class="runs">
+            <thead><tr><th scope="col">What</th><th scope="col">Source</th><th scope="col">Profile</th><th scope="col">Cost</th></tr></thead>
+            <tbody>
+              <tr><td>Fix the thumbnail order</td><td>Plan</td><td>MVP · DeepSeek V4.1 Flash · low</td><td>€4.20 settled</td></tr>
+              <tr><td>Show the selection on a phone</td><td>Plan</td><td>MVP · DeepSeek V4.1 Flash · low</td><td>€6.00 reserved</td></tr>
+              <tr><td>Faster gallery on 4G</td><td>Plan</td><td>MVP · DeepSeek V4.1 Flash · low</td><td>Unknown</td></tr>
+              <tr><td>Your chat with Iris</td><td>Chat</td><td>MVP · DeepSeek V4.1 Flash · low</td><td>€2.10 settled</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="set edit-only" aria-labelledby="u-people">
+        <h2 class="label" id="u-people">By person</h2>
+        <div class="row"><div><div class="name">Léa Martin</div><div class="say">Can manage</div></div><div class="side"><b>€12.80</b></div></div>
+        <div class="row"><div><div class="name">Karim Haddad</div><div class="say">Can contribute</div></div><div class="side"><b>€24.60</b></div></div>
+        <div class="row"><div class="say">Only people who can manage the project see each person’s spend.</div></div>
+      </section>
+      <p class="fine view-only">You see your own spend and the project’s totals. People who can manage the project also see each person’s spend.</p>
+    </div></div>
+  </div>
+</section>
+
+<!-- Apps, coming after the pilot -->
+<section id="apps" aria-labelledby="h-apps">
+  <h2 class="label" id="h-apps">Apps, coming after the pilot</h2>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><b>crewmunk</b></div>
+      <button class="picker" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Studio Lumière gallery</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <span class="tag phase" data-phase-tag data-phase="mvp"><span class="vh">Project phase: </span><svg class="icon" aria-hidden="true"><use href="#i-rocket"/></svg><span data-phase-word>MVP</span></span>
+      <div class="end"><span class="who">Léa Martin</span><span class="avatar" aria-hidden="true">LM</span></div>
+    </div>
+    <nav class="rail" aria-label="Project">
+      <a href="#chat"><svg class="icon nav" aria-hidden="true"><use href="#i-messages-square"/></svg>Chat</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-inbox"/></svg>Requests</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-git-branch"/></svg>Work</a>
+      <a href="#map"><svg class="icon nav" aria-hidden="true"><use href="#i-network"/></svg>Architecture</a>
+      <a href="#review"><svg class="icon nav" aria-hidden="true"><use href="#i-list-checks"/></svg>Review<span class="count">2</span></a>
+      <a href="#apps" aria-current="page" class="rail-low"><svg class="icon nav" aria-hidden="true"><use href="#i-blocks"/></svg>Apps<span class="soon">Coming</span></a>
+      <a href="#channels"><svg class="icon nav" aria-hidden="true"><use href="#i-radio-tower"/></svg>Channels<span class="soon">Coming</span></a>
+      <a href="#usage"><svg class="icon nav" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</a>
+      <a href="#vault"><svg class="icon nav" aria-hidden="true"><use href="#i-vault"/></svg>Vault<span class="soon">Coming</span></a>
+      <a href="#settings"><svg class="icon nav" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Settings</a>
+    </nav>
+    <div class="main"><div class="content">
+      <div class="head"><div><h1 class="title">Apps</h1><p class="lede">Apps arrive after the E9 pilot, so this is off for now. <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Coming · after the E9 pilot</span></p></div></div>
+      <div class="set">
+        <div class="row"><div class="say">Until then Iris works only on this project and on GitHub; nothing reaches outside tools.</div></div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- Channels, coming -->
+<section id="channels" aria-labelledby="h-channels">
+  <h2 class="label" id="h-channels">Channels, coming</h2>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><b>crewmunk</b></div>
+      <button class="picker" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Studio Lumière gallery</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <span class="tag phase" data-phase-tag data-phase="mvp"><span class="vh">Project phase: </span><svg class="icon" aria-hidden="true"><use href="#i-rocket"/></svg><span data-phase-word>MVP</span></span>
+      <div class="end"><span class="who">Léa Martin</span><span class="avatar" aria-hidden="true">LM</span></div>
+    </div>
+    <nav class="rail" aria-label="Project">
+      <a href="#chat"><svg class="icon nav" aria-hidden="true"><use href="#i-messages-square"/></svg>Chat</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-inbox"/></svg>Requests</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-git-branch"/></svg>Work</a>
+      <a href="#map"><svg class="icon nav" aria-hidden="true"><use href="#i-network"/></svg>Architecture</a>
+      <a href="#review"><svg class="icon nav" aria-hidden="true"><use href="#i-list-checks"/></svg>Review<span class="count">2</span></a>
+      <a href="#apps" class="rail-low"><svg class="icon nav" aria-hidden="true"><use href="#i-blocks"/></svg>Apps<span class="soon">Coming</span></a>
+      <a href="#channels" aria-current="page"><svg class="icon nav" aria-hidden="true"><use href="#i-radio-tower"/></svg>Channels<span class="soon">Coming</span></a>
+      <a href="#usage"><svg class="icon nav" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</a>
+      <a href="#vault"><svg class="icon nav" aria-hidden="true"><use href="#i-vault"/></svg>Vault<span class="soon">Coming</span></a>
+      <a href="#settings"><svg class="icon nav" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Settings</a>
+    </nav>
+    <div class="main"><div class="content">
+      <div class="head"><div><h1 class="title">Channels</h1><p class="lede">Follow your project from a chat app. <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Coming · M3</span></p></div></div>
+      <div class="set">
+        <div class="row"><div class="say">Telegram first; no decisions from a channel; titles and status only.</div></div>
+        <div class="row"><div class="say">A channel never decides: to approve or refuse, it opens CrewMunk.</div></div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- Vault, coming -->
+<section id="vault" aria-labelledby="h-vault">
+  <h2 class="label" id="h-vault">Vault, coming</h2>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><b>crewmunk</b></div>
+      <button class="picker" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Studio Lumière gallery</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <span class="tag phase" data-phase-tag data-phase="mvp"><span class="vh">Project phase: </span><svg class="icon" aria-hidden="true"><use href="#i-rocket"/></svg><span data-phase-word>MVP</span></span>
+      <div class="end"><span class="who">Léa Martin</span><span class="avatar" aria-hidden="true">LM</span></div>
+    </div>
+    <nav class="rail" aria-label="Project">
+      <a href="#chat"><svg class="icon nav" aria-hidden="true"><use href="#i-messages-square"/></svg>Chat</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-inbox"/></svg>Requests</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-git-branch"/></svg>Work</a>
+      <a href="#map"><svg class="icon nav" aria-hidden="true"><use href="#i-network"/></svg>Architecture</a>
+      <a href="#review"><svg class="icon nav" aria-hidden="true"><use href="#i-list-checks"/></svg>Review<span class="count">2</span></a>
+      <a href="#apps" class="rail-low"><svg class="icon nav" aria-hidden="true"><use href="#i-blocks"/></svg>Apps<span class="soon">Coming</span></a>
+      <a href="#channels"><svg class="icon nav" aria-hidden="true"><use href="#i-radio-tower"/></svg>Channels<span class="soon">Coming</span></a>
+      <a href="#usage"><svg class="icon nav" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</a>
+      <a href="#vault" aria-current="page"><svg class="icon nav" aria-hidden="true"><use href="#i-vault"/></svg>Vault<span class="soon">Coming</span></a>
+      <a href="#settings"><svg class="icon nav" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Settings</a>
+    </nav>
+    <div class="main"><div class="content">
+      <div class="head"><div><h1 class="title">Vault</h1><p class="lede">Keys and passwords Iris may use for this project. <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Coming · after the E9 pilot</span></p></div></div>
+      <div class="set">
+        <div class="row"><div class="say">Write-only: a secret is never shown again after saving. You can only replace or delete it.</div></div>
+        <div class="row"><div class="say">Managed by people who can manage the project.</div></div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- Settings -->
+<section id="settings" aria-labelledby="h-settings">
+  <h2 class="label" id="h-settings">Project settings</h2>
+  <div class="app settings-layer" id="settings-app">
+    <nav class="rail set-nav" aria-labelledby="h-set-nav">
+      <h1 class="set-title" id="h-set-nav" tabindex="-1">Settings</h1>
+      <div class="set-tabs">
+      <h2 class="label">For you</h2>
+      <button type="button" data-pane="profile" aria-controls="pane-profile"><svg class="icon nav" aria-hidden="true"><use href="#i-circle-user"/></svg>Profile</button>
+      <button type="button" data-pane="look" aria-controls="pane-look"><svg class="icon nav" aria-hidden="true"><use href="#i-palette"/></svg>Appearance</button>
+      <button type="button" data-pane="region" aria-controls="pane-region"><svg class="icon nav" aria-hidden="true"><use href="#i-languages"/></svg>Language &amp; region</button>
+      <button type="button" data-pane="notify" aria-controls="pane-notify"><svg class="icon nav" aria-hidden="true"><use href="#i-bell"/></svg>Notifications</button>
+      <button type="button" data-pane="memory" aria-controls="pane-memory"><svg class="icon nav" aria-hidden="true"><use href="#i-brain"/></svg>Memory</button>
+      <button type="button" data-pane="security" aria-controls="pane-security"><svg class="icon nav" aria-hidden="true"><use href="#i-key-round"/></svg>Security</button>
+      <button type="button" data-pane="privacy" aria-controls="pane-privacy"><svg class="icon nav" aria-hidden="true"><use href="#i-database"/></svg>Data &amp; privacy</button>
+      <button type="button" data-pane="keys" aria-controls="pane-keys"><svg class="icon nav" aria-hidden="true"><use href="#i-keyboard"/></svg>Keyboard shortcuts</button>
+      <button type="button" data-pane="expert" aria-controls="pane-expert"><svg class="icon nav" aria-hidden="true"><use href="#i-flask-conical"/></svg>Expert</button>
+      <button type="button" data-pane="about" aria-controls="pane-about"><svg class="icon nav" aria-hidden="true"><use href="#i-info"/></svg>About</button>
+      <h2 class="label">For this project</h2>
+      <button type="button" data-pane="phase" aria-controls="pane-phase"><svg class="icon nav" aria-hidden="true"><use href="#i-flag"/></svg>Phase</button>
+      <button type="button" data-pane="harness" aria-controls="pane-harness"><svg class="icon nav" aria-hidden="true"><use href="#i-cpu"/></svg>Harness</button>
+      <button type="button" data-pane="people" aria-controls="pane-people"><svg class="icon nav" aria-hidden="true"><use href="#i-users"/></svg>People &amp; access</button>
+      <button type="button" data-pane="spend" aria-controls="pane-spend"><svg class="icon nav" aria-hidden="true"><use href="#i-wallet"/></svg>Spending</button>
+      </div>
+      <a class="set-back" href="#chat" aria-keyshortcuts="Escape"><svg class="icon nav" aria-hidden="true"><use href="#i-arrow-left"/></svg>Back</a>
+    </nav>
+    <div class="main"><div class="content">
+      <section class="pane" id="pane-profile" aria-labelledby="t-profile">
+        <div class="head"><div><h2 class="title" id="t-profile" tabindex="-1">Profile</h2><p class="lede">What people in your projects see.</p></div></div>
+        <div class="set">
+          <div class="row">
+            <div class="who-row"><span class="avatar big" aria-hidden="true">LM</span><div><div class="name">Léa Martin</div><div class="say">lea.martin@example.com</div></div></div>
+            <div class="side"><button class="btn small" type="button">Edit</button></div>
+          </div>
+          <div class="row"><div class="say">Your initials stand in for a photo. Your email is only for signing in and is never shown to the team.</div></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-look" aria-labelledby="t-look">
+        <div class="head"><div><h2 class="title" id="t-look" tabindex="-1">Appearance</h2><p class="lede">Only for you, on every project.</p></div></div>
+        <div class="set">
+        <div class="row stack" id="theme-row">
+          <div class="name" id="theme-setting">Theme</div>
+          <div class="side"><div class="themes" role="radiogroup" aria-labelledby="theme-setting"><label class="theme-tile"><input type="radio" name="theme-setting" value="system" checked><span class="mini mini-system" aria-hidden="true"><span class="win pv-light"><span class="w-bar"></span><span class="w-rail"><i></i><i></i><i></i></span><span class="w-card"><i></i><i></i></span><span class="w-pill"></span></span><span class="win pv-dark"><span class="w-bar"></span><span class="w-rail"><i></i><i></i><i></i></span><span class="w-card"><i></i><i></i></span><span class="w-pill"></span></span></span><span class="tile-name"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>System</span></label><label class="theme-tile"><input type="radio" name="theme-setting" value="light"><span class="mini mini-light" aria-hidden="true"><span class="win pv-light"><span class="w-bar"></span><span class="w-rail"><i></i><i></i><i></i></span><span class="w-card"><i></i><i></i></span><span class="w-pill"></span></span></span><span class="tile-name"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Light</span></label><label class="theme-tile"><input type="radio" name="theme-setting" value="dark"><span class="mini mini-dark" aria-hidden="true"><span class="win pv-dark"><span class="w-bar"></span><span class="w-rail"><i></i><i></i><i></i></span><span class="w-card"><i></i><i></i></span><span class="w-pill"></span></span></span><span class="tile-name"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Dark</span></label></div></div>
+        </div>
+        <div class="row stack">
+          <div><div class="name" id="accent-setting">Accent colour</div><div class="say">Changes the highlight colour for you. Heather is the default.</div></div>
+          <div class="swatches" role="radiogroup" aria-labelledby="accent-setting"><label class="swatch"><input type="radio" name="accent-setting" value="violet"><i style="--c:#cbb2d8;--e:#7a5690"></i>Heather</label><label class="swatch"><input type="radio" name="accent-setting" value="blue"><i style="--c:#a3dcf5;--e:#2f7fa8"></i>Sky</label><label class="swatch"><input type="radio" name="accent-setting" value="sage"><i style="--c:#bcd6b4;--e:#4f7446"></i>Sage</label><label class="swatch"><input type="radio" name="accent-setting" value="petrol"><i style="--c:#9fd0cc;--e:#2c7672"></i>Petrol</label><label class="swatch"><input type="radio" name="accent-setting" value="rose"><i style="--c:#e8b9c2;--e:#9a4a5b"></i>Dusty rose</label><label class="swatch"><input type="radio" name="accent-setting" value="lime"><i style="--c:#d4e48c;--e:#45423c"></i>Graphite and lime</label><label class="swatch"><input type="radio" name="accent-setting" value="amber"><i style="--c:#f2c98d;--e:#9a5d12"></i>Tamia amber</label></div>
+        </div>
+        </div>
+      </section>
+      <section class="pane" id="pane-region" aria-labelledby="t-region">
+        <div class="head"><div><h2 class="title" id="t-region" tabindex="-1">Language &amp; region</h2><p class="lede">Only for you, on every project.</p></div></div>
+        <div class="set">
+          <div class="row">
+            <label class="name" for="lang">Language</label>
+            <div class="side"><select class="field" id="lang"><option>English</option><option>Français</option></select></div>
+          </div>
+          <div class="row">
+            <label class="name" for="datefmt">Date format</label>
+            <div class="side"><select class="field" id="datefmt"><option>28 Nov 2026</option><option>28/11/2026</option><option>2026-11-28</option></select></div>
+          </div>
+          <div class="row">
+            <div><div class="name">Time zone</div><div class="say">Europe/Paris, from this device. Used for quiet hours and schedules.</div></div>
+            <div class="side"><button class="btn small" type="button">Change</button></div>
+          </div>
+          <div class="row">
+            <div><div class="name">Currency</div><div class="say">Euro (EUR), set for the whole workspace. Caps and costs use it.</div></div>
+          </div>
+          <div class="row"><div class="say">Language works today. Date format and time zone come with schedules. <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Coming · M2</span></div></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-notify" aria-labelledby="t-notify">
+        <div class="head"><div><h2 class="title" id="t-notify" tabindex="-1">Notifications</h2><p class="lede">Only for you, on every project. <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Coming · M2</span></p></div></div>
+        <div class="set">
+          <div class="row">
+            <div><div class="name" id="n-app-name">In the app</div><div class="say" id="n-app-say">A badge on Review and a quiet line in Chat when a plan, a trial or a decision needs you.</div></div>
+            <div class="side"><span class="fine" aria-hidden="true">On</span><button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="n-app-name" aria-describedby="n-app-say"><i></i></button></div>
+          </div>
+          <div class="row">
+            <div><div class="name">Quiet hours</div><div class="say">22:00 to 08:00. Nothing pings you then; it waits in the app.</div></div>
+            <div class="side"><button class="btn small" type="button">Change</button></div>
+          </div>
+          <div class="row"><div class="say">Telegram comes in M3 and WhatsApp later. You will turn them on here; decisions always open the app.</div></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-memory" aria-labelledby="t-memory">
+        <div class="head"><div><h2 class="title" id="t-memory" tabindex="-1">Memory</h2><p class="lede">Only for you. Iris remembers a few things about how you work. <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Coming · M2</span></p></div></div>
+        <div class="set">
+          <div class="row">
+            <div><div class="name" id="m-learn-name">Learn from my messages</div><div class="say" id="m-learn-say">Short notes from what you type in your own chat. Never from files, pages, apps or other people.</div></div>
+            <div class="side"><span class="fine" aria-hidden="true">On</span><button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="m-learn-name" aria-describedby="m-learn-say"><i></i></button></div>
+          </div>
+          <div class="row">
+            <div><div class="name" id="m-sensitive-name">Include sensitive topics</div><div class="say" id="m-sensitive-say">Health, money, relationships, identifiers and secrets stay out unless you turn this on.</div></div>
+            <div class="side"><span class="fine" aria-hidden="true">Off</span><button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="m-sensitive-name" aria-describedby="m-sensitive-say"><i></i></button></div>
+          </div>
+          <div class="row stack">
+            <div class="name">Notes</div>
+            <ul class="notes">
+              <li><span>Prefers short answers, in French.</span><span class="fine">From your message, 21 Nov</span><button class="btn small quiet" type="button">Forget</button></li>
+              <li><span>Reviews Karim’s plans before 10:00.</span><span class="fine">From your message, 26 Nov</span><button class="btn small quiet" type="button">Forget</button></li>
+            </ul>
+          </div>
+          <div class="row">
+            <div class="say">Notes stay yours. They reach a project only if you share them.</div>
+            <div class="side"><button class="btn small" type="button">Forget all notes</button></div>
+          </div>
+        </div>
+      </section>
+      <section class="pane" id="pane-security" aria-labelledby="t-security">
+        <div class="head"><div><h2 class="title" id="t-security" tabindex="-1">Security</h2><p class="lede">Only for you. Protects your account on this server. <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Coming · M2</span></p></div></div>
+        <div class="set" id="set-security">
+          <div class="row team-only">
+            <div><div class="name">Two-step verification</div><div class="say">A code from your authenticator app at each sign-in. Required for every member.</div></div>
+            <div class="side"><span class="tag ok"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg>On</span></div>
+          </div>
+          <div class="row team-only">
+            <div><div class="name">Recovery codes</div><div class="say">8 of 10 left. Each one works once if you lose your phone.</div></div>
+            <div class="side"><button class="btn small" type="button">Show new codes</button></div>
+          </div>
+          <div class="row stack team-only">
+            <div class="name">Signed in</div>
+            <ul class="notes">
+              <li><span>This browser, Paris</span><span class="fine">Now</span><span class="fine">This one</span></li>
+              <li><span>Desktop app, Paris</span><span class="fine">Yesterday, 18:40</span><button class="btn small quiet" type="button">Sign out</button></li>
+            </ul>
+          </div>
+          <div class="row team-only">
+            <div class="say">Signs you out on every device except this one.</div>
+            <div class="side"><button class="btn small" type="button">Sign out everywhere</button></div>
+          </div>
+          <div class="row solo-only"><div class="say">On this computer there is no sign-in, so there is nothing to protect here. Two-step verification starts when the project moves to a server for a team.</div></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-privacy" aria-labelledby="t-privacy">
+        <div class="head"><div><h2 class="title" id="t-privacy" tabindex="-1">Data &amp; privacy</h2><p class="lede">Only for you, on every project. <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Coming</span></p></div></div>
+        <div class="set" id="set-privacy">
+          <div class="row">
+            <div><div class="name">What is stored</div><div class="say">Your chat with Iris, your drafts, your notes and your settings, on this server only. No usage data is sent to anyone.</div></div>
+          </div>
+          <div class="row">
+            <div><div class="name">Export my data</div><div class="say">A ZIP with your chat, drafts, notes and settings.</div></div>
+            <div class="side"><button class="btn small" type="button">Export</button></div>
+          </div>
+          <div class="row stack">
+            <div class="danger-row">
+              <div><div class="name">Delete my chat history</div><div class="say">Your whole chat with Iris in Studio Lumière gallery. Shared requests stay.</div></div>
+              <div class="side"><button class="btn small danger" type="button" id="del-open" aria-expanded="false" aria-controls="del-confirm">Delete my chat history</button></div>
+            </div>
+            <div class="confirm" id="del-confirm" role="group" aria-labelledby="del-q" hidden>
+              <p id="del-q"><b>Delete your chat with Iris?</b> 214 messages and 3 private drafts go. This cannot be undone.</p>
+              <div class="actions"><button class="btn small danger" type="button">Delete for good</button><button class="btn small" type="button" id="del-cancel">Keep my chat</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="pane" id="pane-keys" aria-labelledby="t-keys">
+        <div class="head"><div><h2 class="title" id="t-keys" tabindex="-1">Keyboard shortcuts</h2><p class="lede">Only for you, on every project. <span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Coming</span></p></div></div>
+        <div class="set">
+          <dl class="keys">
+            <dt>Send to Iris</dt><dd><kbd>⌘</kbd><kbd>Enter</kbd></dd>
+            <dt>Search the chat</dt><dd><kbd>⌘</kbd><kbd>F</kbd></dd>
+            <dt>Open Settings</dt><dd><kbd>⌘</kbd><kbd>,</kbd></dd>
+            <dt>Back, close a panel or a sheet</dt><dd><kbd>Esc</kbd></dd>
+          </dl>
+          <div class="row"><div class="say">On Windows and Linux, Ctrl stands for ⌘.</div></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-expert" aria-labelledby="t-expert">
+        <div class="head"><div><h2 class="title" id="t-expert" tabindex="-1">Expert</h2><p class="lede">Only for you. Options for people who want more control.</p></div></div>
+        <div class="set" id="set-expert">
+          <div class="row">
+            <div><div class="name" id="formal-name">Formal approval roles</div><div class="say" id="formal-say">Use five decision roles (product, business, design, engineering, quality) and detailed rights for stricter review. For everyone in the project; only people who manage it can turn this on.</div></div>
+            <div class="side"><span class="fine" id="formal-word" aria-hidden="true">Off</span><button class="switch" type="button" role="switch" id="formal-switch" aria-checked="false" aria-labelledby="formal-name" aria-describedby="formal-say"><i></i></button></div>
+          </div>
+        <div class="row">
+          <div><div class="name" id="multi-name">Several conversations per project</div><div class="say" id="multi-say">Off: one private thread with Iris per project. On: start separate conversations and switch between them.</div></div>
+          <div class="side"><span class="fine" id="multi-word" aria-hidden="true">Off</span><button class="switch" type="button" role="switch" id="multi-switch" aria-checked="false" aria-labelledby="multi-name" aria-describedby="multi-say"><i></i></button></div>
+        </div>
+        </div>
+      </section>
+      <section class="pane" id="pane-about" aria-labelledby="t-about">
+        <div class="head"><div><h2 class="title" id="t-about" tabindex="-1">About</h2><p class="lede">The CrewMunk running here.</p></div></div>
+        <div class="set">
+          <div class="row">
+            <div><div class="name">CrewMunk 0.4.0</div><div class="say">Open source. You run your own copy.</div></div>
+            <div class="side"><button class="btn small" type="button">Check for updates</button></div>
+          </div>
+          <div class="row">
+            <div><div class="name">Licences</div><div class="say">CrewMunk and the parts it is built from, such as Lucide icons (ISC).</div></div>
+            <div class="side"><a class="btn small quiet" href="#about-notices" title="apps/desktop/THIRD_PARTY_NOTICES">Third-party notices</a></div>
+          </div>
+          <div class="row">
+            <div><div class="name">Open at login</div><div class="say">Desktop app only. Starts CrewMunk when you sign in to this computer.</div></div>
+            <div class="side"><span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Coming · M1</span></div>
+          </div>
+        </div>
+      </section>
+      <section class="pane" id="pane-phase" aria-labelledby="t-phase">
+        <div class="head"><div><h2 class="title" id="t-phase" tabindex="-1">Phase</h2><p class="lede">For everyone in Studio Lumière gallery.</p></div></div>
+        <div class="set" id="set-phase">
+        <div class="row stack">
+          <div><div class="name" id="phase-setting">Project phase</div><div class="say">Sets how Iris works on new plans in Studio Lumière gallery.</div></div>
+          <div class="phases" role="radiogroup" aria-labelledby="phase-setting">
+          <div class="phase-card" data-phase="mvp">
+            <label class="phase-name"><input type="radio" name="phase" value="mvp" checked aria-describedby="ph-mvp"><svg class="icon" aria-hidden="true"><use href="#i-rocket"/></svg>MVP<svg class="icon tick" aria-hidden="true"><use href="#i-check"/></svg></label>
+            <div class="phase-body" id="ph-mvp">
+              <p>Produce fast: quick, low-cost results to test the idea.</p>
+              <p class="effort">Effort: low · fast and cheap</p>
+              <ul><li>Fast, low-cost model and harness profile</li><li>A light plan and a quick trial</li><li>Essential checks only</li></ul>
+              <p class="fine">The spending cap still applies, and so do the approval rules.</p>
+            </div>
+          </div>
+          <div class="phase-card" data-phase="production">
+            <label class="phase-name"><input type="radio" name="phase" value="production" aria-describedby="ph-production"><svg class="icon" aria-hidden="true"><use href="#i-shield-check"/></svg>Production<svg class="icon tick" aria-hidden="true"><use href="#i-check"/></svg></label>
+            <div class="phase-body" id="ph-production">
+              <p>Build to last: the most thorough way of working.</p>
+              <p class="effort">Effort: max · thorough, costs more</p>
+              <ul><li>Stronger model and harness profile</li><li>Full plan with tests, and an independent review</li><li>Protected integration and a staged trial</li></ul>
+              <p class="fine">The spending cap still applies, and so do the approval rules.</p>
+            </div>
+          </div>
+          </div>
+          <p class="fine">Changing the phase applies to new plans only. Running work keeps its settings.<br>Only people who manage the project can change it.</p>
+        </div>
+        </div>
+      </section>
+      <section class="pane" id="pane-harness" aria-labelledby="t-harness">
+        <div class="head"><div><h2 class="title" id="t-harness" tabindex="-1">Harness</h2><p class="lede">For everyone in Studio Lumière gallery.</p></div></div>
+        <div class="set">
+        <div class="row stack" id="harness-row">
+          <div><div class="name">Default and allowed harnesses</div><div class="say">The tool Iris runs to do the work. It is chosen apart from the model and the provider.</div></div>
+          <fieldset class="opts" id="harness-default">
+            <legend class="label">Default harness</legend>
+            <label class="opt"><input type="radio" name="harness" value="pi" checked><b>Pi</b><span class="fine">Default (like Nod)</span></label>
+            <label class="opt"><input type="radio" name="harness" value="opencode"><b>OpenCode</b><span class="tag ok"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg>Qualified</span></label>
+            <p class="now"><span class="label">Now</span><span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-hourglass"/></svg>Pi · qualification pending</span><span class="fine">OpenCode is used until then.</span></p>
+          </fieldset>
+          <fieldset class="opts" id="harness-allowed">
+            <legend class="label">Allowed for tasks</legend>
+            <label class="opt"><input type="checkbox" checked><b>OpenCode</b><span class="tag ok"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg>Qualified</span></label>
+            <label class="opt"><input type="checkbox" disabled><b>Pi</b><span class="fine">Can be allowed once it is qualified.</span></label>
+          </fieldset>
+          <p class="fine">Changing the harness applies to new plans only. Running work keeps its harness.</p>
+          <p class="fine viewer-only">Only people who manage the project can change it.</p>
+        </div>
+        </div>
+      </section>
+      <section class="pane" id="pane-people" aria-labelledby="t-people">
+        <div class="head"><div><h2 class="title" id="t-people" tabindex="-1">People &amp; access</h2><p class="lede">Who works on Studio Lumière gallery, and what each person can do.</p></div></div>
+        <div class="set">
+        <div class="row team-only simple-only person-simple" data-person="lea">
+          <div class="name-line"><span class="name">Léa Martin (you)</span><input class="role-input edit-only" type="text" value="Product" placeholder="Add a role" aria-label="Role of Léa Martin" maxlength="40"><span class="role-tag view-only">Product</span></div>
+          <div class="side"><span class="access-word">Can manage</span><span class="fine">You cannot change your own access.</span></div>
+        </div>
+        <div class="row team-only simple-only person-simple" data-person="karim">
+          <div class="name-line"><span class="name">Karim Haddad</span><input class="role-input edit-only" type="text" value="Developer" placeholder="Add a role" aria-label="Role of Karim Haddad" maxlength="40"><span class="role-tag view-only">Developer</span></div>
+          <div class="side"><select class="field small edit-only" aria-label="Access of Karim Haddad"><option value="view">Can view</option><option value="contribute" selected>Can contribute</option><option value="manage">Can manage</option></select><span class="access-word view-only">Can contribute</span></div>
+        </div>
+        <div class="row team-only simple-only person-simple" data-person="ines">
+          <div class="name-line"><span class="name">Inès Roux</span><input class="role-input edit-only" type="text" value="" placeholder="Add a role" aria-label="Role of Inès Roux" maxlength="40"><span class="role-tag view-only"></span></div>
+          <div class="side"><select class="field small edit-only" aria-label="Access of Inès Roux"><option value="view" selected>Can view</option><option value="contribute">Can contribute</option><option value="manage">Can manage</option></select><span class="access-word view-only">Can view</span></div>
+        </div>
+        <div class="row stack team-only formal-only person" data-person="lea">
+          <div class="person-line">
+            <div><div class="name-line"><span class="name">Léa Martin (you)</span><span class="role-tags"><span class="role-tag" data-role="product">Product lead</span><span class="role-tag" data-role="quality">Quality and acceptance</span></span></div><div class="say">Manages access, reviews assigned decisions, sends requests.</div></div>
+            <div class="side"><button class="btn small roles-edit edit-only" type="button" aria-expanded="false" aria-controls="roles-lea">Change roles</button><span class="fine">You cannot change your own rights.</span></div>
+          </div>
+          <div class="roles-editor" id="roles-lea" hidden>
+            <fieldset class="opts">
+              <legend class="label">Roles of Léa Martin</legend>
+              <label class="opt"><input type="checkbox" value="product" checked>Product lead</label>
+              <label class="opt"><input type="checkbox" value="business">Business referent</label>
+              <label class="opt"><input type="checkbox" value="design">Design and experience</label>
+              <label class="opt"><input type="checkbox" value="engineering">Engineering</label>
+              <label class="opt"><input type="checkbox" value="quality" checked>Quality and acceptance</label>
+            </fieldset>
+            <p class="fine">Roles add up. A role grants no right: rights are granted separately, and each decision has its own mandate.</p>
+            <div class="actions"><button class="btn small" type="button" data-save="lea">Save roles</button><button class="btn small quiet" type="button" data-cancel="lea">Cancel</button></div>
+          </div>
+        </div>
+        <div class="row stack team-only formal-only person" data-person="karim">
+          <div class="person-line">
+            <div><div class="name-line"><span class="name">Karim Haddad</span><span class="role-tags"><span class="role-tag" data-role="engineering">Engineering</span><span class="role-tag" data-role="design">Design and experience</span></span></div><div class="say">Sends requests and reviews assigned decisions.</div></div>
+            <div class="side"><button class="btn small roles-edit edit-only" type="button" aria-expanded="false" aria-controls="roles-karim">Change roles</button><button class="btn small edit-only" type="button">Change rights</button></div>
+          </div>
+          <div class="roles-editor" id="roles-karim" hidden>
+            <fieldset class="opts">
+              <legend class="label">Roles of Karim Haddad</legend>
+              <label class="opt"><input type="checkbox" value="product">Product lead</label>
+              <label class="opt"><input type="checkbox" value="business">Business referent</label>
+              <label class="opt"><input type="checkbox" value="design" checked>Design and experience</label>
+              <label class="opt"><input type="checkbox" value="engineering" checked>Engineering</label>
+              <label class="opt"><input type="checkbox" value="quality">Quality and acceptance</label>
+            </fieldset>
+            <p class="fine">Roles add up. A role grants no right: rights are granted separately, and each decision has its own mandate.</p>
+            <div class="actions"><button class="btn small" type="button" data-save="karim">Save roles</button><button class="btn small quiet" type="button" data-cancel="karim">Cancel</button></div>
+          </div>
+        </div>
+        <div class="row stack team-only formal-only person" data-person="ines">
+          <div class="person-line">
+            <div><div class="name-line"><span class="name">Inès Roux</span><span class="role-tags"></span></div><div class="say">Views the project.</div></div>
+            <div class="side"><button class="btn small roles-edit edit-only" type="button" aria-expanded="false" aria-controls="roles-ines">Change roles</button><button class="btn small edit-only" type="button">Change rights</button></div>
+          </div>
+          <div class="roles-editor" id="roles-ines" hidden>
+            <fieldset class="opts">
+              <legend class="label">Roles of Inès Roux</legend>
+              <label class="opt"><input type="checkbox" value="product">Product lead</label>
+              <label class="opt"><input type="checkbox" value="business">Business referent</label>
+              <label class="opt"><input type="checkbox" value="design">Design and experience</label>
+              <label class="opt"><input type="checkbox" value="engineering">Engineering</label>
+              <label class="opt"><input type="checkbox" value="quality">Quality and acceptance</label>
+            </fieldset>
+            <p class="fine">Roles add up. A role grants no right: rights are granted separately, and each decision has its own mandate.</p>
+            <div class="actions"><button class="btn small" type="button" data-save="ines">Save roles</button><button class="btn small quiet" type="button" data-cancel="ines">Cancel</button></div>
+          </div>
+        </div>
+        <details class="more formal-only team-only rights-more">
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>Details: rights</summary>
+          <dl class="tile">
+            <dt>Léa Martin</dt><dd>View the project, manage access, manage business roles and screen mandates, review assigned decisions, submit your requests</dd>
+            <dt>Karim Haddad</dt><dd>View the project, submit your requests, manage plans and their mandates, review assigned decisions</dd>
+            <dt>Inès Roux</dt><dd>View the project</dd>
+          </dl>
+        </details>
+        <div class="row team-only access-readonly"><div class="say">Only people who manage the project can change access.</div></div>
+        <div class="row team-only edit-only">
+          <div class="say">Invite someone by email. They can view the project first.</div>
+          <div class="side"><button class="btn small" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Invite someone</button></div>
+        </div>
+        <div class="row stack team-only simple-only"><dl class="levels"><dt>Can view</dt><dd>sees the project.</dd><dt>Can contribute</dt><dd>makes requests and approves results assigned to them.</dd><dt>Can manage</dt><dd>invites people, sets access and budget.</dd></dl></div>
+        <div class="row team-only simple-only"><div class="say">When a result is ready, Iris asks someone other than the person who made the request: a manager first, otherwise a contributor. If nobody else can, you approve it yourself and it is marked as approved without independent review.</div></div>
+        <div class="row solo-only"><div class="say">On this computer you work alone: there is no one to invite and no access to share out. Both arrive when the project moves to a server for a team.</div></div>
+        </div>
+        <div class="set team-only formal-only" id="roles-summary">
+          <div class="row stack">
+            <div><div class="name">Who holds each role</div><div class="say">Roles say who does what. A role grants no right: rights are granted separately, and each decision has its own mandate.</div></div>
+            <dl class="holders">
+              <dt>Product lead</dt><dd data-holds="product"></dd>
+              <dt>Business referent</dt><dd data-holds="business"></dd>
+              <dt>Design and experience</dt><dd data-holds="design"></dd>
+              <dt>Engineering</dt><dd data-holds="engineering"></dd>
+              <dt>Quality and acceptance</dt><dd data-holds="quality"></dd>
+            </dl>
+          </div>
+        </div>
+      </section>
+      <section class="pane" id="pane-spend" aria-labelledby="t-spend">
+        <div class="head"><div><h2 class="title" id="t-spend" tabindex="-1">Spending</h2><p class="lede">For everyone in Studio Lumière gallery.</p></div></div>
+        <div class="set">
+        <div class="row">
+          <div class="stats">
+            <div class="stat"><b>€37.40</b><span class="label">spent this month</span></div>
+            <div class="stat"><b>€200</b><span class="label">cap for each plan</span></div>
+          </div>
+          <div class="side"><button class="btn small" type="button">Change the cap</button></div>
+        </div>
+        <div class="row"><div class="say">Iris stops and asks before a plan goes over the cap.</div></div>
+        </div>
+      </section>
+    </div></div>
+  </div>
+</section>
+
+<!-- Architecture map -->
+<section id="map" aria-labelledby="h-map">
+  <h2 class="label" id="h-map">Architecture map</h2>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><b>crewmunk</b></div>
+      <button class="picker" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Studio Lumière gallery</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <span class="tag phase" data-phase-tag data-phase="mvp"><span class="vh">Project phase: </span><svg class="icon" aria-hidden="true"><use href="#i-rocket"/></svg><span data-phase-word>MVP</span></span>
+      <div class="end"><span class="who">Léa Martin</span><span class="avatar" aria-hidden="true">LM</span></div>
+    </div>
+    <nav class="rail" aria-label="Project">
+      <a href="#chat"><svg class="icon nav" aria-hidden="true"><use href="#i-messages-square"/></svg>Chat</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-inbox"/></svg>Requests</a>
+      <a href="#request"><svg class="icon nav" aria-hidden="true"><use href="#i-git-branch"/></svg>Work</a>
+      <a href="#map" aria-current="page"><svg class="icon nav" aria-hidden="true"><use href="#i-network"/></svg>Architecture</a>
+      <a href="#review"><svg class="icon nav" aria-hidden="true"><use href="#i-list-checks"/></svg>Review<span class="count">2</span></a>
+      <a href="#apps" class="rail-low"><svg class="icon nav" aria-hidden="true"><use href="#i-blocks"/></svg>Apps<span class="soon">Coming</span></a>
+      <a href="#channels"><svg class="icon nav" aria-hidden="true"><use href="#i-radio-tower"/></svg>Channels<span class="soon">Coming</span></a>
+      <a href="#usage"><svg class="icon nav" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</a>
+      <a href="#vault"><svg class="icon nav" aria-hidden="true"><use href="#i-vault"/></svg>Vault<span class="soon">Coming</span></a>
+      <a href="#settings"><svg class="icon nav" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Settings</a>
+    </nav>
+    <div class="main"><div class="content wide">
+      <div class="head">
+        <div><h1 class="title">How the gallery fits together</h1><p class="lede">From who it is for, to the screens they use, to the contracts behind them.</p></div>
+        <div class="seg" role="group" aria-label="Reading"><button type="button" aria-pressed="true">All</button><button type="button" aria-pressed="false">Marketing</button><button type="button" aria-pressed="false">Front end</button><button type="button" aria-pressed="false">Back end</button></div>
+      </div>
+      <div class="map-wrap">
+        <div class="canvas" id="canvas">
+          <i class="motif" aria-hidden="true"></i>
+          <svg class="links" aria-hidden="true"></svg>
+          <div class="lane marketing"><span class="label">Marketing</span></div>
+          <div class="cell"><button class="node journey" id="n-aud" type="button" aria-pressed="false"><span class="label"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Audience</span><span class="name">Clients who picked photos</span></button></div>
+          <div class="cell"><button class="node journey" id="n-obj" type="button" aria-pressed="false"><span class="label"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>Objective</span><span class="name">Browse the picks on a phone</span></button></div>
+          <div class="cell"><button class="node journey" id="n-res" type="button" aria-pressed="false"><span class="label"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg>Expected result</span><span class="name">Fewer emails asking for the link</span></button></div>
+          <div class="lane front"><span class="label">Front end</span></div>
+          <div class="cell"><button class="node screen" id="n-sel" type="button" aria-pressed="false"><span class="label"><svg class="icon" aria-hidden="true"><use href="#i-app-window"/></svg>Screen</span><span class="name">Selection page</span><span class="tag ok"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg>Verified</span></button></div>
+          <div class="cell"><button class="node screen" id="n-view" type="button" aria-pressed="true"><span class="label"><svg class="icon" aria-hidden="true"><use href="#i-app-window"/></svg>Screen</span><span class="name">Photo viewer</span><span class="tag you"><svg class="icon" aria-hidden="true"><use href="#i-circle-dot"/></svg>Needs you</span></button></div>
+          <div class="cell"></div>
+          <div class="lane back"><span class="label">Back end</span></div>
+          <div class="cell"><button class="node doc" id="n-api" type="button" aria-pressed="false"><span class="label"><svg class="icon" aria-hidden="true"><use href="#i-file-text"/></svg>Contract</span><span class="name">Selection API, version 4</span><span class="tag ok"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg>Accepted</span></button></div>
+          <div class="cell"><button class="node doc" id="n-adr" type="button" aria-pressed="false"><span class="label"><svg class="icon" aria-hidden="true"><use href="#i-scroll-text"/></svg>Decision</span><span class="name">Keep picks per client</span><span class="tag wait"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Draft</span></button></div>
+          <div class="cell"><button class="node doc" id="n-thumb" type="button" aria-pressed="false"><span class="label"><svg class="icon" aria-hidden="true"><use href="#i-file-text"/></svg>Contract</span><span class="name">Thumbnails, version 2</span><span class="tag ok"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg>Accepted</span></button></div>
+        </div>
+        <aside class="card side-panel" aria-labelledby="side-name">
+          <h2 class="title" id="side-name" style="font-size:22px">Photo viewer screen</h2>
+          <p class="ask">Karim’s request “Show the selection on a phone” changes this screen. You approve its plan.</p>
+          <div class="actions"><a class="btn primary" href="#request">Open the request</a></div>
+          <details class="more">
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>Details</summary>
+            <dl class="tile"><dt>Route</dt><dd><code>/photo/:id</code></dd><dt>Version</dt><dd>2, in the catalogue</dd><dt>Linked</dt><dd>Selection API, Keep picks per client</dd></dl>
+          </details>
+        </aside>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- Desktop setup page -->
+<section id="setup" aria-labelledby="h-setup">
+  <h2 class="label" id="h-setup">Desktop setup page (first launch)</h2>
+  <div class="setup">
+    <div class="left">
+      <header><svg width="36" height="36" aria-hidden="true"><use href="#mark"/></svg>crewmunk</header>
+      <h1 class="display">Join your workspace</h1>
+      <p class="lede">Use the address your team gave you. CrewMunk keeps it for the next launch.</p>
+      <form onsubmit="return false">
+        <label class="label" for="address">Workspace address</label>
+        <div class="controls"><input id="address" type="url" placeholder="https://team.example.com" spellcheck="false" autocomplete="off"><button class="btn primary" type="submit">Open the workspace</button></div>
+      </form>
+      <div class="or">
+        <p class="fine">No team yet? Work alone on this computer. You can invite people later.</p>
+        <div><button class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-laptop"/></svg>Use it on this computer</button></div>
+      </div>
+    </div>
+    <div class="stream" aria-hidden="true"><i class="motif"></i><svg class="big"><use href="#mark"/></svg></div>
+  </div>
+</section>
+
+<!-- Empty state -->
+<section id="empty" aria-labelledby="h-empty">
+  <h2 class="label" id="h-empty">Empty state: a new project</h2>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand"><svg aria-hidden="true"><use href="#mark"/></svg><b>crewmunk</b></div>
+      <button class="picker" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Bakery orders site</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <span class="tag phase" data-phase-tag data-phase="mvp"><span class="vh">Project phase: </span><svg class="icon" aria-hidden="true"><use href="#i-rocket"/></svg><span data-phase-word>MVP</span></span>
+      <div class="end"><span class="who">Léa Martin</span><span class="avatar" aria-hidden="true">LM</span></div>
+    </div>
+    <nav class="rail" aria-label="Project">
+      <a href="#chat"><svg class="icon nav" aria-hidden="true"><use href="#i-messages-square"/></svg>Chat</a>
+      <a href="#empty" aria-current="page"><svg class="icon nav" aria-hidden="true"><use href="#i-inbox"/></svg>Requests</a>
+      <a href="#empty"><svg class="icon nav" aria-hidden="true"><use href="#i-git-branch"/></svg>Work</a>
+      <a href="#map"><svg class="icon nav" aria-hidden="true"><use href="#i-network"/></svg>Architecture</a>
+      <a href="#review"><svg class="icon nav" aria-hidden="true"><use href="#i-list-checks"/></svg>Review</a>
+      <a href="#apps" class="rail-low"><svg class="icon nav" aria-hidden="true"><use href="#i-blocks"/></svg>Apps<span class="soon">Coming</span></a>
+      <a href="#channels"><svg class="icon nav" aria-hidden="true"><use href="#i-radio-tower"/></svg>Channels<span class="soon">Coming</span></a>
+      <a href="#usage"><svg class="icon nav" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</a>
+      <a href="#vault"><svg class="icon nav" aria-hidden="true"><use href="#i-vault"/></svg>Vault<span class="soon">Coming</span></a>
+      <a href="#settings"><svg class="icon nav" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Settings</a>
+    </nav>
+    <div class="main"><div class="content">
+      <div class="head"><div><h1 class="title">Requests</h1></div></div>
+      <div class="card empty">
+        <div class="say-block">
+          <p>Nobody has asked for anything yet. Describe what you want built, and Iris drafts a plan for you to approve.</p>
+          <div><button class="btn primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Write a request</button></div>
+        </div>
+        <div class="stream" aria-hidden="true"><i class="motif"></i><svg class="big"><use href="#mark"/></svg></div>
+      </div>
+    </div></div>
+  </div>
+</section>
+</main>
+<script>
+  // Theme and accent: ?theme= and ?accent= win, then the remembered accent, else the system scheme and Sky.
+  const root = document.documentElement;
+  const q = new URLSearchParams(location.search);
+  const press = (sel, key, v) => {
+    for (const b of document.querySelectorAll(`.mock-bar [${sel}]`)) b.setAttribute("aria-pressed", String(b.dataset[key] === v));
+  };
+  const setTheme = (t) => {
+    root.dataset.theme = t;
+    press("data-set", "set", t);
+    drawLinks();
+  };
+  // Chat panels: ?panels=none|left|right|both wins, then the remembered choice. ?pstyle=margin|float|hybrid, Hybrid by default (owner).
+  const space = document.getElementById("space");
+  const remember = (key) => ({
+    get: () => { try { return localStorage.getItem(key); } catch { return null; } },
+    set: (v) => { try { localStorage.setItem(key, v); } catch {} },
+  });
+  const panelStore = remember("crewmunk-mock-panels");
+  const panelsNow = () => {
+    const l = space.dataset.left === "on";
+    const r = space.dataset.right === "on";
+    return l && r ? "both" : l ? "left" : r ? "right" : "none";
+  };
+  const setPanels = (v) => {
+    const on = { left: v === "left" || v === "both", right: v === "right" || v === "both" };
+    for (const side of ["left", "right"]) space.dataset[side] = on[side] ? "on" : "off";
+    for (const b of space.querySelectorAll("[data-panel]")) b.setAttribute("aria-pressed", String(on[b.dataset.panel]));
+  };
+  const flip = (side, open) => {
+    const l = side === "left" ? open : space.dataset.left === "on";
+    const r = side === "right" ? open : space.dataset.right === "on";
+    setPanels(l && r ? "both" : l ? "left" : r ? "right" : "none");
+    panelStore.set(panelsNow());
+  };
+  const setPstyle = (v) => {
+    root.dataset.pstyle = v;
+    press("data-pstyle", "pstyle", v);
+  };
+  const accents = {"blue":["Sky","The logo’s light stream, softened. The closest to the logo and the app icon."],"violet":["Heather","The default (D31). A dusty violet, kept grey so it never reads as the usual generated purple; soft on the warm greys."],"sage":["Sage","A grey-green, calm like paper and plants. Risk: close to the green of “Up to date”, so “your turn” and “done” can blur."],"petrol":["Petrol","A blue-green between the logo’s two streams, a touch more serious than Sky. Close to Sky in the light theme."],"rose":["Dusty rose","Warm without orange, friendly and unexpected for a work tool. Risk: it sits near the red of “Failed”."],"lime":["Graphite and lime","Graphite edges and links, one muted lime highlight for what needs you. The most distinctive, the least soft."],"amber":["Tamia amber","The chipmunk’s fur, muted. The warmest option; it sits near the amber of “Over the cap”."]};
+  const store = {
+    get: () => { try { return localStorage.getItem("crewmunk-mock-accent"); } catch { return null; } },
+    set: (v) => { try { localStorage.setItem("crewmunk-mock-accent", v); } catch {} },
+  };
+  const setAccent = (a) => {
+    if (a === "violet") delete root.dataset.accent;
+    else root.dataset.accent = a;
+    for (const r of document.querySelectorAll('input[name^="accent"]')) r.checked = r.value === a;
+    document.getElementById("accent-why").textContent = `${accents[a][0]}: ${accents[a][1]}`;
+  };
+
+  // Map links, measured from the nodes so they follow any layout: [from, to, on the selected path].
+  const links = [
+    ["n-aud", "n-obj", false], ["n-obj", "n-res", false], ["n-obj", "n-view", true],
+    ["n-sel", "n-api", false], ["n-view", "n-api", true], ["n-view", "n-adr", true],
+  ];
+  function drawLinks() {
+    const canvas = document.getElementById("canvas");
+    const svg = canvas.querySelector("svg.links");
+    const c = canvas.getBoundingClientRect();
+    const box = (id) => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return { l: r.left - c.left, r: r.right - c.left, t: r.top - c.top, b: r.bottom - c.top, x: r.left - c.left + r.width / 2, y: r.top - c.top + r.height / 2 };
+    };
+    svg.innerHTML = links.map(([f, t, on]) => {
+      const a = box(f);
+      const b = box(t);
+      const cls = on ? ' class="on"' : "";
+      if (Math.abs(a.y - b.y) < 4) {
+        const x1 = a.r + 4, x2 = b.l - 6;
+        return `<path${cls} d="M${x1} ${a.y}H${x2}"/><path class="tip${on ? " on" : ""}" d="M${x2 + 6} ${b.y}l-7 -4v8z"/>`;
+      }
+      const y1 = a.b + 4, y2 = b.t - 6, mid = (y1 + y2) / 2, dx = b.x - a.x, r = Math.min(10, Math.abs(dx) / 2), s = Math.sign(dx);
+      const path = dx === 0 || Math.abs(dx) < 2
+        ? `M${a.x} ${y1}V${y2}`
+        : `M${a.x} ${y1}V${mid - r}q0 ${r} ${s * r} ${r}H${b.x - s * r}q${s * r} 0 ${s * r} ${r}V${y2}`;
+      return `<path${cls} d="${path}"/><path class="tip${on ? " on" : ""}" d="M${b.x} ${y2 + 6}l-4 -7h8z"/>`;
+    }).join("");
+  }
+  addEventListener("resize", drawLinks);
+
+  const searchBtn = document.getElementById("search-btn");
+  const searchBox = document.getElementById("chat-search");
+  const setSearch = (open) => {
+    searchBox.hidden = !open;
+    searchBtn.setAttribute("aria-expanded", String(open));
+    if (open) searchBox.querySelector("input").focus({ preventScroll: true });
+  };
+  searchBtn.addEventListener("click", () => setSearch(searchBox.hidden));
+  searchBox.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      setSearch(false);
+      searchBtn.focus();
+    }
+  });
+  if (q.get("search") === "open") setSearch(true);
+  const expertStore = remember("crewmunk-mock-expert");
+  const multiSwitch = document.getElementById("multi-switch");
+  const setExpert = (v) => {
+    root.dataset.expert = v;
+    multiSwitch.setAttribute("aria-checked", String(v === "multi"));
+    document.getElementById("multi-word").textContent = v === "multi" ? "On" : "Off";
+  };
+  setExpert([q.get("expert"), expertStore.get()].find((v) => v === "multi" || v === "single") ?? "single");
+  multiSwitch.addEventListener("click", () => {
+    const v = root.dataset.expert === "multi" ? "single" : "multi";
+    setExpert(v);
+    expertStore.set(v);
+  });
+  for (const b of document.querySelectorAll("[data-scope]"))
+    b.addEventListener("click", () => {
+      for (const o of document.querySelectorAll("[data-scope]")) o.setAttribute("aria-pressed", String(o === b));
+    });
+  const setPhase = (p) => {
+    const prod = p === "production";
+    for (const t of document.querySelectorAll("[data-phase-tag]")) {
+      t.dataset.phase = p;
+      t.querySelector("use").setAttribute("href", prod ? "#i-shield-check" : "#i-rocket");
+      t.querySelector("[data-phase-word]").textContent = prod ? "Production" : "MVP";
+    }
+    for (const s of document.querySelectorAll("[data-phase-profile]")) s.textContent = prod ? "Production profile" : "MVP profile";
+    for (const s of document.querySelectorAll("[data-phase-effort]")) s.textContent = prod ? "effort max" : "effort low";
+    for (const r of document.querySelectorAll('input[name="phase"]')) r.checked = r.value === p;
+  };
+  setPhase(q.get("phase") === "production" ? "production" : "mvp");
+  for (const r of document.querySelectorAll('input[name="phase"]')) r.addEventListener("change", () => setPhase(r.value));
+  if (q.get("role") === "viewer") {
+    root.dataset.role = "viewer";
+    for (const f of document.querySelectorAll("#harness-row fieldset")) f.disabled = true;
+  }
+  const setApp = document.getElementById("settings-app");
+  const setMain = setApp.querySelector(".main");
+  const setBack = setApp.querySelector(".set-back");
+  const setButtons = [...setApp.querySelectorAll("[data-pane]")];
+  const mark = (id) => {
+    for (const b of setButtons) {
+      if (b.dataset.pane === id) b.setAttribute("aria-current", "location");
+      else b.removeAttribute("aria-current");
+    }
+    // On a phone the menu is a row of tabs: keep the current one in view without moving the page.
+    const tabs = setApp.querySelector(".set-tabs");
+    const cur = setApp.querySelector('[aria-current="location"]');
+    if (getComputedStyle(tabs).display === "flex") tabs.scrollLeft = cur.offsetLeft - tabs.offsetLeft - 12;
+  };
+  // The spy stays quiet while a jump scrolls: until the scroll ends, or 2 s at most.
+  let spyQuietUntil = 0;
+  setMain.addEventListener("scrollend", () => {
+    spyQuietUntil = 0;
+  });
+  const jump = (id, focus) => {
+    spyQuietUntil = Date.now() + 2000;
+    const pane = document.getElementById(`pane-${id}`);
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const top = setMain.scrollTop + pane.getBoundingClientRect().top - setMain.getBoundingClientRect().top - 24;
+    setMain.scrollTo({ top, behavior: focus && smooth ? "smooth" : "instant" });
+    mark(id);
+    if (focus) document.getElementById(`t-${id}`).focus({ preventScroll: true });
+  };
+  for (const b of setButtons) b.addEventListener("click", () => jump(b.dataset.pane, true));
+  // Scroll-spy: the current section is the last one whose top has passed the column's top.
+  setMain.addEventListener("scroll", () => {
+    if (Date.now() < spyQuietUntil) return;
+    const atEnd = setMain.scrollTop + setMain.clientHeight >= setMain.scrollHeight - 2;
+    const top = setMain.getBoundingClientRect().top + 48;
+    const panes = [...setMain.querySelectorAll(".pane")];
+    const current = atEnd ? panes.at(-1) : panes.filter((p) => p.getBoundingClientRect().top <= top).at(-1) ?? panes[0];
+    mark(current.id.slice(5));
+  });
+  // Back returns to the screen that opened Settings; Chat when it is unknown.
+  for (const a of document.querySelectorAll('a[href="#settings"]'))
+    a.addEventListener("click", () => {
+      const from = a.closest("section[id]");
+      if (from && from.id !== "settings") setBack.setAttribute("href", `#${from.id}`);
+    });
+  setApp.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setBack.click();
+  });
+  const section = q.get("section");
+  jump(setButtons.some((b) => b.dataset.pane === section) ? section : "profile", false);
+  for (const s of setApp.querySelectorAll(".switch:not(#multi-switch):not(#formal-switch)"))
+    s.addEventListener("click", () => {
+      const on = s.getAttribute("aria-checked") !== "true";
+      s.setAttribute("aria-checked", String(on));
+      s.previousElementSibling.textContent = on ? "On" : "Off";
+    });
+  const delOpen = document.getElementById("del-open");
+  const delBox = document.getElementById("del-confirm");
+  const setDel = (open) => {
+    delBox.hidden = !open;
+    delOpen.setAttribute("aria-expanded", String(open));
+  };
+  delOpen.addEventListener("click", () => setDel(true));
+  document.getElementById("del-cancel").addEventListener("click", () => {
+    setDel(false);
+    delOpen.focus();
+  });
+  if (q.get("confirm") === "delete") setDel(true);
+  if (q.get("mode") === "solo") root.dataset.mode = "solo";
+  const roleNames = {"product":"Product lead","business":"Business referent","design":"Design and experience","engineering":"Engineering","quality":"Quality and acceptance"};
+  const holdersOf = () => {
+    for (const dd of setApp.querySelectorAll("[data-holds]")) {
+      const names = [...setApp.querySelectorAll(`.person .role-tag[data-role="${dd.dataset.holds}"]`)].map((t) =>
+        t.closest(".person").querySelector(".name").textContent.replace(" (you)", ""),
+      );
+      dd.innerHTML = names.length ? names.join(", ") : '<span class="gap">Not filled</span>';
+    }
+  };
+  const setEditor = (who, open) => {
+    const box = document.getElementById(`roles-${who}`);
+    const btn = setApp.querySelector(`[aria-controls="roles-${who}"]`);
+    box.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) box.querySelector("input").focus();
+    else btn.focus({ preventScroll: true });
+  };
+  for (const b of setApp.querySelectorAll(".roles-edit"))
+    b.addEventListener("click", () => setEditor(b.getAttribute("aria-controls").slice(6), true));
+  for (const b of setApp.querySelectorAll("[data-cancel]")) b.addEventListener("click", () => setEditor(b.dataset.cancel, false));
+  for (const b of setApp.querySelectorAll("[data-save]"))
+    b.addEventListener("click", () => {
+      const who = b.dataset.save;
+      const ids = [...document.querySelectorAll(`#roles-${who} input:checked`)].map((i) => i.value);
+      setApp.querySelector(`[data-person="${who}"] .role-tags`).innerHTML = ids
+        .map((r) => `<span class="role-tag" data-role="${r}">${roleNames[r]}</span>`)
+        .join("");
+      holdersOf();
+      setEditor(who, false);
+    });
+  holdersOf();
+  if (q.get("access") === "readonly") root.dataset.access = "readonly";
+  // The requester approves only when nobody else in the project can; the receipt then says so.
+  if (q.get("approver") === "alone") {
+    const sel = document.querySelector("#chat .approve-by select");
+    sel.innerHTML = "<option selected>Léa Martin (you)</option>";
+    document.querySelector("#chat .alone-note").hidden = false;
+  }
+  const formalSwitch = document.getElementById("formal-switch");
+  const setFormal = (on) => {
+    if (on) root.dataset.formal = "on";
+    else delete root.dataset.formal;
+    formalSwitch.setAttribute("aria-checked", String(on));
+    document.getElementById("formal-word").textContent = on ? "On" : "Off";
+  };
+  formalSwitch.addEventListener("click", () => setFormal(root.dataset.formal !== "on"));
+  setFormal(q.get("formal") === "on");
+  if (q.get("roles") === "edit") {
+    document.getElementById("roles-karim").hidden = false;
+    setApp.querySelector('[aria-controls="roles-karim"]').setAttribute("aria-expanded", "true");
+  }
+  const panelChoices = ["none", "left", "right", "both"];
+  setPanels([q.get("panels"), panelStore.get()].find((v) => panelChoices.includes(v)) ?? "none");
+  for (const b of space.querySelectorAll("[data-panel]"))
+    b.addEventListener("click", () => flip(b.dataset.panel, b.getAttribute("aria-pressed") !== "true"));
+  for (const b of space.querySelectorAll("[data-close]"))
+    b.addEventListener("click", () => flip(b.dataset.close, false));
+  setPstyle(["float", "margin"].includes(q.get("pstyle")) ? q.get("pstyle") : "hybrid");
+  for (const b of document.querySelectorAll(".mock-bar [data-pstyle]"))
+    b.addEventListener("click", () => setPstyle(b.dataset.pstyle));
+  const pick = [q.get("accent"), store.get()].find((a) => a && a in accents) ?? "violet";
+  setAccent(pick);
+  setTheme(q.get("theme") === "dark" || q.get("theme") === "light" ? q.get("theme") : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  for (const b of document.querySelectorAll(".mock-bar [data-set]")) b.addEventListener("click", () => setTheme(b.dataset.set));
+  for (const r of document.querySelectorAll('input[name="theme-setting"]'))
+    r.addEventListener("change", () =>
+      setTheme(r.value === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : r.value),
+    );
+  for (const r of document.querySelectorAll('input[name^="accent"]'))
+    r.addEventListener("change", () => { setAccent(r.value); store.set(r.value); });
+</script>
+</body>
+</html>

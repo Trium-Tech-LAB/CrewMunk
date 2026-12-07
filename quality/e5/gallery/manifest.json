@@ -1,0 +1,20 @@
+{
+  "route": "/",
+  "screen": "Sélection de photos",
+  "base": {
+    "sourceSha": "77ee2cbed7602d9e39ec21058e5a448783ba710d",
+    "html": "base.html",
+    "sha256": "0df1aea7af99b7227085ad3edba38662d386295224b623760fee24cc5b9e83ff",
+    "capture": "base.png",
+    "captureSha256": "0ae5147db95c0feb8975611c02d1d8eb0e24e15f5d2e0f392797ea2be0e5f6a0"
+  },
+  "candidate": {
+    "sourceSha": "97c0d23aec4488ec28513b353c50863648dee083",
+    "html": "candidate.html",
+    "sha256": "b755cd625b4276b3c2db6f802f1516e987b10266b2dcd738e8c6e2797e7f4cb5",
+    "capture": "candidate.png",
+    "captureSha256": "98faed3290a2101b586f783a6f0eb9205e73087ca891ae696722d69218fdb592"
+  },
+  "diff": "candidate.diff",
+  "diffSha256": "7b74755e8b330a9ec78c15bfdf80de91da59d11c9b298bf47c277c1e17a94c38"
+}

@@ -1,0 +1,246 @@
+{
+  "format": "crewmunk-pi-go-real-run-evidence-v1",
+  "label": "REAL",
+  "date": "2026-12-03",
+  "purpose": "Pi-on-Go qualification run (b) of the 2026-12-03 run day",
+  "repoHead": "084dab343f22052061044b276c5bea604fd9ef41",
+  "goPackage": "implementation/evidence/e4-local/review/go-084dab34/GO_PACKAGE_084dab34_RESULT.json",
+  "attemptId": "6f9a28f5-0586-4e16-aa6c-3c7373898ac0",
+  "stateRoot": "~/.crewmunk-private/pi-go-2026-11-27",
+  "profileRoot": "~/.crewmunk-private/e4-go-2026-12-03 (read-only)",
+  "profileSha256": "11c9a1181ad6e74693a9307565cc6b3b6caf59223287661967936e6466a4e966",
+  "piRuntime": {
+    "bundleTreeSha256": "acecd45a5f0a02417e004b76a231712c62dc47093b4bafeb56253a150cc17127",
+    "packageJsonSha256": "1b53052f582c9ce50fa7cc4869c1cd96efb6dcd3e311b8af43f49da54003a191"
+  },
+  "imageIndexDigest": "sha256:911d9e57b1a4b41e4fed26df277a082f7154f8e5f5b25949ff76fa078c1bfc67",
+  "ownerAttestation": "attestation written at 14:09:22Z (evidenceRef console-review-20261203-probe-owner), still inside its 305 s window when the owner clicked « Lancer « pilot » » at about 15:13:50 CET (deadline 15:14:27)",
+  "operator": "the owner pressed Enter in the launcher tab; the Tech Lead signed in as \"a\" in the in-app browser at the owner request (the owner had no credentials); the owner clicked the admission",
+  "readyLine": "checkout M, Pi profile 11c9a118…, account cap EUR 4.50, Pi project EUR 1.00 in the database (attested)",
+  "counts": {
+    "goCalls": 3,
+    "settled": 3,
+    "notSent": 0,
+    "billingSource": "go",
+    "costUsd": 0
+  },
+  "reconciliation": {
+    "guestBridgeRequests": 3,
+    "hostBridgeReceipts": 3,
+    "ledgerCalls": 3,
+    "relayRequests": 3,
+    "serverGrants": 3,
+    "consistent": true
+  },
+  "money": {
+    "spendEur": 0,
+    "reservationsKeptEur": 0.75,
+    "lotLedger": {
+      "attempts": 2,
+      "calls": 6,
+      "reservedMicros": 1500000
+    },
+    "note": "Pi lot ledger after the run: 2 attempts, 6 calls, 1.50 kept (0.75 before this run, 3 calls x 0.25 added)"
+  },
+  "piRunLedgerState": {
+    "runState": "completed",
+    "budgetReview": false,
+    "calls": 3,
+    "costCents": [
+      0,
+      0,
+      0
+    ]
+  },
+  "consoleReconciliation": {
+    "requests": [
+      "15:13:38 CET",
+      "15:13:40 CET",
+      "15:13:42 CET"
+    ],
+    "between": "nothing",
+    "readBy": "Tech Lead, Console Logs page; attested, no export"
+  },
+  "runEndState": "lifecycle/runs/37367d20-d5fe-4b1c-9c88-7af85f48638b in the pi-go install worktree: RESULT code 0, cleanupSucceeded true, PILOT_RUNS one run pi-go-qualification completed (private, not copied)",
+  "capture": "quality/harness-corpus/fixtures/pi-go-20261203-run-6f9a28f5.json and pi-go-20261203-receipt-6f9a28f5.json (verbatim, run line without runtimeMount.source)",
+  "findings": [
+    "F1: the staged Pi runtime ~/.crewmunk-pi-host/pi-runtime-0fa7e8cc-… (87 files) stays in the Pi install after Ctrl-C (confirmed on disk 2026-12-03); not one of the 39 install files"
+  ],
+  "receipt": {
+    "format": "crewmunk-pi-go-receipt-v1",
+    "lot": "pi-go",
+    "countsTowardE4": false,
+    "attemptId": "6f9a28f5-0586-4e16-aa6c-3c7373898ac0",
+    "attemptStatus": "finished",
+    "transport": "PINNED_TLS_REQUEST",
+    "calls": [
+      {
+        "outcome": "settled",
+        "usage": {
+          "model": "deepseek-v4.1-flash",
+          "promptTokens": 1238,
+          "completionTokens": 75,
+          "costUsd": 0,
+          "listCostUsd": 0.0002307,
+          "allowanceUsd": 0.00013842,
+          "billingSource": "go"
+        }
+      },
+      {
+        "outcome": "settled",
+        "usage": {
+          "model": "deepseek-v4.1-flash",
+          "promptTokens": 1332,
+          "completionTokens": 81,
+          "costUsd": 0,
+          "listCostUsd": 0.0002484,
+          "allowanceUsd": 0.00014904,
+          "billingSource": "go"
+        }
+      },
+      {
+        "outcome": "settled",
+        "usage": {
+          "model": "deepseek-v4.1-flash",
+          "promptTokens": 1439,
+          "completionTokens": 3,
+          "costUsd": 0,
+          "listCostUsd": 0.00002949,
+          "allowanceUsd": 0.00001769,
+          "billingSource": "go"
+        }
+      }
+    ],
+    "ledger": {
+      "attempts": 2,
+      "calls": 6,
+      "reservedMicros": 1500000
+    },
+    "reconciliation": {
+      "guestBridgeRequests": 3,
+      "hostBridgeReceipts": 3,
+      "ledgerCalls": 3,
+      "relayRequests": 3,
+      "serverGrants": 3,
+      "consistent": true
+    },
+    "admissionGranted": false,
+    "pilotQualified": false
+  },
+  "run": {
+    "format": "crewmunk-pi-go-run-v1",
+    "mode": "relay",
+    "countsTowardE4": false,
+    "imageIndexDigest": "sha256:911d9e57b1a4b41e4fed26df277a082f7154f8e5f5b25949ff76fa078c1bfc67",
+    "runtime": {
+      "bundleTreeSha256": "acecd45a5f0a02417e004b76a231712c62dc47093b4bafeb56253a150cc17127",
+      "packageJsonSha256": "1b53052f582c9ce50fa7cc4869c1cd96efb6dcd3e311b8af43f49da54003a191"
+    },
+    "runtimeMount": {
+      "options": [
+        "ro"
+      ],
+      "type": {
+        "virtiofs": {}
+      },
+      "destination": "/opt/pi"
+    },
+    "guest": {
+      "format": "crewmunk-pi-guest-v1",
+      "mode": "relay",
+      "taskSha256": "f8ad1dac0070a29b0d34fe862d7052872bc2ee2bb5590c43efa9e9b1223c6830",
+      "nodeVersion": "v22.23.5",
+      "stateMatched": true,
+      "disposition": "started",
+      "settled": true,
+      "stopReason": "stop",
+      "usage": {
+        "input": 159,
+        "output": 3,
+        "cacheRead": 1280,
+        "cacheWrite": 0,
+        "reasoning": 0,
+        "totalTokens": 1442,
+        "cost": {
+          "input": 0.00002385,
+          "output": 0.0000018,
+          "cacheRead": 0.00000384,
+          "cacheWrite": 0,
+          "total": 0.00002949,
+          "totalFromProvider": false
+        }
+      },
+      "sessionTokens": 4168,
+      "framesAfterSettle": 0,
+      "cacheWarmEntries": 0,
+      "watchSeconds": 15,
+      "commandsSent": [
+        "get_state",
+        "prompt",
+        "get_state",
+        "get_session_stats"
+      ],
+      "exitCode": 0,
+      "files": {
+        "worktreeEntriesUnchanged": true,
+        "targetChangedExactly": true,
+        "outsideScopeBytesUnchanged": true,
+        "onlyExpectedPathInDiff": true,
+        "gitHeadIndexAndConfigUnchanged": true,
+        "targetSha256": "fede1141d96fad47e1373bd7bc5233ba1ac88eb8a212fed971bf4a7b174ca090",
+        "diffSha256": "e4e7bb40fa160b8239ffe2e5307f972ca0f621aca07403dfcf2bdad291bcbe17"
+      },
+      "moduleNotFound": false,
+      "stderrBytes": 119,
+      "stderrFirstLine": "Warning: No project session found with id '<redacted>'; creating a new session with that id.",
+      "socketEntries": 12,
+      "nonBridgeSockets": []
+    },
+    "guestEgress": {
+      "beforeCalls": {
+        "onlyLoopback": true,
+        "noIPv4Route": true,
+        "directDenied": {
+          "internet4": true,
+          "lan": true,
+          "host": true,
+          "metadata": true,
+          "internet6": true,
+          "dnsTCP": true
+        },
+        "dnsUDPDenied": true
+      },
+      "afterCalls": {
+        "onlyLoopback": true,
+        "noIPv4Route": true,
+        "directDenied": {
+          "internet4": true,
+          "lan": true,
+          "host": true,
+          "metadata": true,
+          "internet6": true,
+          "dnsTCP": true
+        },
+        "dnsUDPDenied": true
+      }
+    },
+    "declaredTools": [
+      "read",
+      "edit"
+    ],
+    "guestBridgeRequests": 3,
+    "hostBridgeReceipts": 3,
+    "upstreamCalls": null,
+    "sourceSha256": {
+      "qualify_pi_go.py": "4d60abfc932b40e33211fe2a67cb926f46a1fbf1d70f83e69be9c987110f10a4",
+      "pi_guest.py": "1794dd96afa578b00ee570aeb89c9b5fc63ddd60f012e98f27ea472bba601c10",
+      "bridge.py": "259ee46d903861e0dc81c6c4932dac46481eb6a6ac1c1f4feb462026a6e1d909",
+      "host_bridge.py": "0a8cf6fb1d16709762800a312546ed4b6cc96539440e7d02fb178127fce2af06"
+    },
+    "failures": [],
+    "passed": true,
+    "ownedResourcesRemoved": true
+  },
+  "qualificationReview": "PENDING: the non-author review of this receipt, the harness file, the ledger and the Console reading has not happened. Until it does, pilotQualified stays false.",
+  "pilotQualified": false
+}

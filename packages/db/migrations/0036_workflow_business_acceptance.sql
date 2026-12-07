@@ -1,0 +1,3 @@
+ALTER TABLE "workflow_requests" ADD COLUMN "acceptance_context_version" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "workflow_runs" ADD COLUMN "business_dependency_hash" text;--> statement-breakpoint
+ALTER TABLE "workflow_runs" ADD CONSTRAINT "workflow_run_business_dependency_hash" CHECK ("workflow_runs"."business_dependency_hash" is null or "workflow_runs"."business_dependency_hash" ~ '^[0-9a-f]{64}$');

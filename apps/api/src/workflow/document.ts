@@ -1,0 +1,532 @@
+import { createHash } from "node:crypto";
+import {
+  E3Limits,
+  E3RequestParamsSchema,
+  E6ArchitectureRegistryPageSize,
+  E6ArchitectureRegistryQuerySchema,
+  E6ArchitectureRegistryResponseSchema,
+  E6DocumentCommandSchema,
+  E6DocumentEventDataSchema,
+  E6DocumentResponseSchema,
+  E6DocumentRevisionResponseSchema,
+  ProjectIdParamsSchema,
+  isE6DocumentChannel,
+} from "@crewmunk/contracts";
+import type { PoolClient } from "@crewmunk/db";
+import { WorkflowError, hashCanonical } from "@crewmunk/domain";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { z } from "zod";
+import { E1Error } from "../access.js";
+import { supportsScreenRoutes } from "../project-representation.js";
+import type { ApplicationServices } from "../services.js";
+import { authority, expected, generation, iso, requestRow, transaction } from "./data.js";
+
+type EventData = z.infer<typeof E6DocumentEventDataSchema>;
+type EventKind = EventData["kind"];
+type Entry = {
+  version: number;
+  actorId: string;
+  createdAt: string;
+  requestKey: string;
+  fingerprint: string;
+  data: EventData;
+};
+type RequestContext = {
+  id: string;
+  title: string;
+  author_id: string;
+  revision: number;
+  version: number;
+  channel: string;
+  cancelled_at: Date | null;
+};
+const reviewCapability = "project.review_document";
+const acceptCapability = "project.accept_document";
+
+function latest<K extends EventKind>(entries: Entry[], kind: K) {
+  return entries.findLast(
+    (entry): entry is Entry & { data: Extract<EventData, { kind: K }> } => entry.data.kind === kind,
+  );
+}
+function metadata(entry: Entry) {
+  const { version, actorId, createdAt } = entry;
+  return { version, actorId, createdAt };
+}
+function sha256(text: string) {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+function draftDto(entry: Entry & { data: Extract<EventData, { kind: "draft" }> }) {
+  const { kind: _kind, ...draft } = entry.data;
+  if (draft.sha256 !== sha256(draft.text)) throw new WorkflowError("CONTENT_UNAVAILABLE");
+  return { ...metadata(entry), ...draft };
+}
+
+async function readJournal(client: PoolClient, projectId: string, requestId: string) {
+  const result = await client.query(
+    `SELECT version,actor_id,created_at,request_key,fingerprint,data
+     FROM workflow_document_events WHERE request_id=$1 AND project_id=$2 ORDER BY version`,
+    [requestId, projectId],
+  );
+  return result.rows.map(
+    (row): Entry => ({
+      version: row.version,
+      actorId: row.actor_id,
+      createdAt: iso(row.created_at),
+      requestKey: row.request_key,
+      fingerprint: row.fingerprint,
+      data: E6DocumentEventDataSchema.parse(row.data),
+    }),
+  );
+}
+
+async function documentGrant(
+  client: PoolClient,
+  projectId: string,
+  actorId: string,
+  capability: typeof reviewCapability | typeof acceptCapability,
+) {
+  if (!(await authority(client, projectId, actorId, capability))) return null;
+  const { rows } = await client.query<{ grant_id: string }>(
+    "SELECT grant_id FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
+    [projectId, actorId, capability],
+  );
+  const [grant] = rows;
+  return grant
+    ? { grantId: grant.grant_id, generation: await generation(client, projectId, actorId) }
+    : null;
+}
+
+// D37: the members other than the requester who can take a step now, managers marked, in the
+// order of `authority`'s test (membership, organization, project.read and the step's right).
+async function otherHolders(
+  client: PoolClient,
+  projectId: string,
+  requesterId: string,
+  capability: typeof reviewCapability | typeof acceptCapability,
+) {
+  const { rows } = await client.query<{ id: string; manages: boolean }>(
+    `SELECT u.id,EXISTS(SELECT 1 FROM project_capabilities m WHERE m.project_id=$1
+        AND m.user_id=u.id AND m.capability='project.manage_access') AS manages
+     FROM "user" u JOIN project_memberships pm ON pm.user_id=u.id AND pm.project_id=$1
+     JOIN projects p ON p.id=pm.project_id
+     JOIN organization_memberships om ON om.organization_id=p.organization_id AND om.user_id=u.id
+     JOIN project_capabilities rd ON rd.project_id=$1 AND rd.user_id=u.id AND rd.capability='project.read'
+     JOIN project_capabilities held ON held.project_id=$1 AND held.user_id=u.id AND held.capability=$3
+     WHERE u.id<>$2 ORDER BY u.name,u.id`,
+    [projectId, requesterId, capability],
+  );
+  return rows;
+}
+
+async function readState(
+  client: PoolClient,
+  projectId: string,
+  request: RequestContext,
+  actorId: string,
+  // D37: only a client that shows "Approved without independent review" takes a lone step.
+  showsMark = true,
+) {
+  const entries = await readJournal(client, projectId, request.id);
+  const current = latest(entries, "draft");
+  const assignment = latest(entries, "mandate");
+  const reviewed = latest(entries, "review");
+  const accepted = latest(entries, "accept");
+  const draft = current ? draftDto(current) : null;
+  const mandate = assignment
+    ? {
+        ...metadata(assignment),
+        reviewerId: assignment.data.reviewerId,
+        acceptorId: assignment.data.acceptorId,
+      }
+    : null;
+  const isArchitecture = request.channel === "architecture";
+  const isDocument = isE6DocumentChannel(request.channel);
+  if (!isDocument && entries.length === 0) throw new E1Error("NOT_FOUND");
+  const active = isDocument && !request.cancelled_at;
+  const author = request.author_id;
+  const authorMayDraft = await authority(client, projectId, author, "project.submit_requests");
+
+  let basis: string | null = null;
+  if (
+    active &&
+    authorMayDraft &&
+    draft?.requestVersion === request.version &&
+    draft.requestRevision === request.revision &&
+    Boolean(draft.architecture) === isArchitecture &&
+    mandate
+  ) {
+    const [reviewer, acceptor] = await Promise.all([
+      documentGrant(client, projectId, mandate.reviewerId, reviewCapability),
+      documentGrant(client, projectId, mandate.acceptorId, acceptCapability),
+    ]);
+    if (reviewer && acceptor)
+      basis = hashCanonical({
+        projectId,
+        requestId: request.id,
+        requestVersion: request.version,
+        requestRevision: request.revision,
+        document: [draft.version, draft.sha256],
+        ...(draft.architecture && { architecture: draft.architecture }),
+        mandate,
+        authorGeneration: await generation(client, projectId, author),
+        reviewer,
+        acceptor,
+      });
+  }
+  const currentReview =
+    basis && reviewed?.data.basis === basis && reviewed.actorId === mandate?.reviewerId
+      ? reviewed
+      : null;
+  const approved = currentReview?.data.outcome === "approved";
+  const currentAcceptance =
+    approved && basis && accepted?.data.basis === basis && accepted.actorId === mandate?.acceptorId
+      ? accepted
+      : null;
+  // D37 fallback: the requester takes a step only while nobody else in the project can, read at
+  // each decision, never frozen at the mandate. Solo has one person, so it falls here too.
+  const others = {
+    review: await otherHolders(client, projectId, author, reviewCapability),
+    accept: await otherHolders(client, projectId, author, acceptCapability),
+  };
+  const alone = { review: others.review.length === 0, accept: others.accept.length === 0 };
+  const requesterMay = (step: "review" | "accept") =>
+    actorId !== author || (alone[step] && showsMark);
+  // The suggestion is a valid mandate: managers first, two different people whenever the project
+  // has them, else the one other person for both steps (review finding, pending the owner).
+  const managersFirst = (list: typeof others.review) => [
+    ...list.filter((x) => x.manages),
+    ...list.filter((x) => !x.manages),
+  ];
+  const pair = (() => {
+    for (const r of managersFirst(others.review))
+      for (const a of managersFirst(others.accept)) if (r.id !== a.id) return [r.id, a.id];
+    return [managersFirst(others.review)[0]?.id, managersFirst(others.accept)[0]?.id];
+  })();
+  const choice = async (step: "review" | "accept", capability: string) => {
+    const requesterOnly = alone[step] && (await authority(client, projectId, author, capability));
+    return {
+      candidateIds: requesterOnly ? [author] : others[step].map((x) => x.id),
+      suggestedId: pair[step === "review" ? 0 : 1] ?? (requesterOnly ? author : null),
+      requesterOnly,
+    };
+  };
+  const response = E6DocumentResponseSchema.parse({
+    requestId: request.id,
+    requestVersion: request.version,
+    version: entries.at(-1)?.version ?? 0,
+    basis,
+    status: currentAcceptance
+      ? "accepted"
+      : approved
+        ? "reviewed"
+        : currentReview
+          ? "changes_requested"
+          : draft
+            ? "draft"
+            : "empty",
+    draft,
+    mandate,
+    actions: {
+      draft: active && actorId === author && authorMayDraft,
+      mandate: active && (await authority(client, projectId, actorId, "project.manage_workflow")),
+      review:
+        !!basis && actorId === mandate?.reviewerId && !currentReview && requesterMay("review"),
+      accept:
+        !!basis &&
+        actorId === mandate?.acceptorId &&
+        approved &&
+        !currentAcceptance &&
+        requesterMay("accept"),
+    },
+    approvers: {
+      review: await choice("review", reviewCapability),
+      accept: await choice("accept", acceptCapability),
+    },
+    history: entries.map((entry) => {
+      const data = entry.data;
+      switch (data.kind) {
+        case "draft":
+          return {
+            ...metadata(entry),
+            kind: data.kind,
+            sha256: data.sha256,
+            requestVersion: data.requestVersion,
+            requestRevision: data.requestRevision,
+            ...(data.architecture && { architecture: data.architecture }),
+          };
+        case "mandate":
+          return { ...metadata(entry), ...data };
+        case "review":
+          return {
+            ...metadata(entry),
+            kind: data.kind,
+            sha256: data.sha256,
+            outcome: data.outcome,
+            note: data.note,
+            current: entry === currentReview,
+            ...(data.withoutIndependentReview && { withoutIndependentReview: true }),
+          };
+        case "accept":
+          return {
+            ...metadata(entry),
+            kind: data.kind,
+            sha256: data.sha256,
+            current: entry === currentAcceptance,
+            ...(data.withoutIndependentReview && { withoutIndependentReview: true }),
+          };
+      }
+    }),
+  });
+  return { response, entries, basis, active, alone, others };
+}
+// N/N-1 (contract 2.11): representation 2 knows neither the approver choice nor the D37 mark.
+function exposeDocument(
+  req: FastifyRequest,
+  response: z.infer<typeof E6DocumentResponseSchema>,
+): z.infer<typeof E6DocumentResponseSchema> {
+  if (supportsScreenRoutes(req)) return response;
+  const { approvers: _approvers, ...legacy } = response;
+  return {
+    ...legacy,
+    history: legacy.history.map((entry) => {
+      if (!("withoutIndependentReview" in entry)) return entry;
+      const { withoutIndependentReview: _alone, ...rest } = entry;
+      return rest;
+    }),
+  };
+}
+
+export function registerWorkflowDocument(app: FastifyInstance, services: ApplicationServices) {
+  const projectPath = "/api/e6/projects/:projectId";
+  app.get(
+    `${projectPath}/architecture-register`,
+    { onRequest: services.access.gate() },
+    async (req) => {
+      const { projectId } = ProjectIdParamsSchema.parse(req.params);
+      const { after } = E6ArchitectureRegistryQuerySchema.parse(req.query);
+      return transaction(services, req, projectId, undefined, async (client, actorId) => {
+        const { rows } = await client.query<RequestContext>(
+          `SELECT r.id,v.title,r.author_id,r.revision,r.version,r.channel,r.cancelled_at
+           FROM workflow_requests r
+           JOIN workflow_request_revisions v ON v.request_id=r.id AND v.revision=r.revision
+           WHERE r.project_id=$1 AND ($2::uuid IS NULL OR r.id>$2)
+             AND EXISTS (
+               SELECT 1 FROM workflow_document_events e
+               WHERE e.project_id=r.project_id AND e.request_id=r.id
+                 AND e.data->>'kind'='draft' AND e.data ? 'architecture'
+             )
+           ORDER BY r.id LIMIT $3`,
+          [projectId, after ?? null, E6ArchitectureRegistryPageSize + 1],
+        );
+        const items = [];
+        for (const request of rows.slice(0, E6ArchitectureRegistryPageSize)) {
+          const { active, entries, response } = await readState(
+            client,
+            projectId,
+            request,
+            actorId,
+          );
+          const entry = latest(
+            entries.filter(({ data }) => data.kind === "draft" && data.architecture),
+            "draft",
+          );
+          if (!entry) throw new WorkflowError("CONTENT_UNAVAILABLE");
+          const draft = draftDto(entry);
+          items.push({
+            requestId: request.id,
+            title: request.title,
+            ownerId: request.author_id,
+            status:
+              active &&
+              request.channel === "architecture" &&
+              response.draft?.version === draft.version
+                ? response.status
+                : "archived",
+            draftVersion: draft.version,
+            sha256: draft.sha256,
+            architecture: draft.architecture,
+          });
+        }
+        return E6ArchitectureRegistryResponseSchema.parse({
+          items,
+          nextAfter:
+            rows.length > E6ArchitectureRegistryPageSize ? (items.at(-1)?.requestId ?? null) : null,
+        });
+      });
+    },
+  );
+
+  const path = `${projectPath}/requests/:requestId/document`;
+  app.get(path, { onRequest: services.access.gate() }, async (req) => {
+    const { projectId, requestId } = E3RequestParamsSchema.parse(req.params);
+    return transaction(services, req, projectId, undefined, async (client, actorId) => {
+      const request = (await requestRow(client, projectId, requestId)) as RequestContext;
+      const shown = supportsScreenRoutes(req);
+      return exposeDocument(
+        req,
+        (await readState(client, projectId, request, actorId, shown)).response,
+      );
+    });
+  });
+  app.get(`${path}/revisions/:version`, { onRequest: services.access.gate() }, async (req) => {
+    const { version, ...params } = req.params as { version: string };
+    const { projectId, requestId } = E3RequestParamsSchema.parse(params);
+    return transaction(services, req, projectId, undefined, async (client) => {
+      await requestRow(client, projectId, requestId);
+      const entries = await readJournal(client, projectId, requestId);
+      const entry = latest(
+        entries.filter((event) => String(event.version) === version),
+        "draft",
+      );
+      if (!entry) throw new E1Error("NOT_FOUND");
+      return E6DocumentRevisionResponseSchema.parse({ draft: draftDto(entry) });
+    });
+  });
+
+  app.post(path, { onRequest: services.access.gate(true), bodyLimit: 100 * 1024 }, async (req) => {
+    const { projectId, requestId } = E3RequestParamsSchema.parse(req.params);
+    const body = E6DocumentCommandSchema.parse(req.body);
+    const capability = {
+      draft: "project.submit_requests",
+      mandate: "project.manage_workflow",
+      review: reviewCapability,
+      accept: acceptCapability,
+    } as const;
+    const shown = supportsScreenRoutes(req);
+    return transaction(services, req, projectId, capability[body.kind], async (client, actorId) => {
+      const request = (await requestRow(client, projectId, requestId)) as RequestContext;
+      const { response, entries, basis, active, alone, others } = await readState(
+        client,
+        projectId,
+        request,
+        actorId,
+        shown,
+      );
+      if (!active) throw new WorkflowError("REVISION_CONFLICT");
+      if (body.kind === "draft" && actorId !== request.author_id) throw new E1Error("FORBIDDEN");
+      // D37: the requester never reviews or accepts their own document while anyone else in the
+      // project could; then only, and the event records that no independent review took place.
+      // A client that cannot show that mark (representation < 3) never takes the step.
+      const selfStep =
+        (body.kind === "review" || body.kind === "accept") && actorId === request.author_id;
+      if (body.kind === "review" || body.kind === "accept") {
+        if (selfStep && !(alone[body.kind] && shown))
+          throw new WorkflowError("SELF_REVIEW_FORBIDDEN");
+        const nominated =
+          body.kind === "review" ? response.mandate?.reviewerId : response.mandate?.acceptorId;
+        if (actorId !== nominated) throw new WorkflowError("NOT_ASSIGNED");
+      }
+
+      const fingerprint = hashCanonical(body);
+      const prior = entries.find(
+        (entry) => entry.actorId === actorId && entry.requestKey === body.requestKey,
+      );
+      if (prior) {
+        if (prior.fingerprint !== fingerprint) throw new WorkflowError("REQUEST_CONFLICT");
+        return exposeDocument(req, response);
+      }
+      expected(request, body.expectedRequestVersion);
+      if (body.expectedVersion !== response.version) throw new WorkflowError("REVISION_CONFLICT");
+      if (response.version >= E3Limits.documentEvents)
+        throw new WorkflowError("LIMIT_EXCEEDED", "documentEvents");
+
+      let data: EventData;
+      switch (body.kind) {
+        case "draft": {
+          const architecture = body.architecture;
+          if (Boolean(architecture) !== (request.channel === "architecture"))
+            throw new E1Error("VALIDATION_ERROR");
+          if (architecture) {
+            const { task } = architecture;
+            const { rowCount } = await client.query(
+              `SELECT 1 FROM workflow_plans p
+               JOIN workflow_requests r ON r.id=p.request_id
+               WHERE r.project_id=$1 AND p.request_id=$2 AND p.revision=$3
+                 AND p.payload->'tasks' @> jsonb_build_array(jsonb_build_object('key',$4::text))`,
+              [projectId, task.requestId, task.planRevision, task.taskKey],
+            );
+            if (!rowCount) throw new E1Error("NOT_FOUND");
+          }
+          data = {
+            kind: body.kind,
+            text: body.text,
+            ...(architecture && { architecture }),
+            sha256: sha256(body.text),
+            requestVersion: request.version,
+            requestRevision: request.revision,
+          };
+          break;
+        }
+        case "mandate": {
+          const { reviewerId, acceptorId } = body;
+          // D37: the requester may hold a step nobody else can take, whoever names them; both
+          // steps may then fall to them. Review finding (pending the owner's word): a workflow
+          // manager may name themself, and one person other than the requester may take both
+          // steps only when nobody else besides the requester holds either right; whenever the
+          // project has two such people, the two steps go to different people.
+          const fallback = (id: string, step: "review" | "accept") =>
+            id === request.author_id && alone[step];
+          const holders = new Set([...others.review, ...others.accept].map((x) => x.id));
+          const bothSteps =
+            fallback(reviewerId, "review") || (holders.size === 1 && holders.has(reviewerId));
+          if (
+            !(fallback(reviewerId, "review") || reviewerId !== request.author_id) ||
+            !(fallback(acceptorId, "accept") || acceptorId !== request.author_id) ||
+            (reviewerId === acceptorId && !bothSteps)
+          )
+            throw new WorkflowError("SELF_REVIEW_FORBIDDEN");
+          if (
+            !(await authority(client, projectId, reviewerId, reviewCapability)) ||
+            !(await authority(client, projectId, acceptorId, acceptCapability))
+          )
+            throw new E1Error("FORBIDDEN");
+          data = { kind: body.kind, reviewerId, acceptorId };
+          break;
+        }
+        case "review":
+        case "accept":
+          if (body.sha256 !== response.draft?.sha256 || body.basis !== basis)
+            throw new WorkflowError("REVISION_CONFLICT");
+          if (!basis || !response.actions[body.kind]) throw new WorkflowError("DECISION_REQUIRED");
+          data =
+            body.kind === "review"
+              ? {
+                  kind: body.kind,
+                  sha256: body.sha256,
+                  outcome: body.outcome,
+                  note: body.note,
+                  basis,
+                  ...(selfStep && { withoutIndependentReview: true as const }),
+                }
+              : {
+                  kind: body.kind,
+                  sha256: body.sha256,
+                  basis,
+                  ...(selfStep && { withoutIndependentReview: true as const }),
+                };
+          break;
+      }
+      await client.query(
+        `INSERT INTO workflow_document_events(request_id,project_id,version,actor_id,request_key,fingerprint,data)
+         VALUES($1,$2,$3,$4,$5,$6,$7)`,
+        [
+          requestId,
+          projectId,
+          response.version + 1,
+          actorId,
+          body.requestKey,
+          fingerprint,
+          JSON.stringify(data),
+        ],
+      );
+      // Wake the E6 stream without invalidating the versioned document context.
+      await client.query("UPDATE workflow_requests SET updated_at=clock_timestamp() WHERE id=$1", [
+        requestId,
+      ]);
+      return exposeDocument(
+        req,
+        (await readState(client, projectId, request, actorId, shown)).response,
+      );
+    });
+  });
+}

@@ -1,0 +1,1 @@
+ALTER TABLE "workflow_runs" ADD COLUMN "admitted_generation" bigint DEFAULT 0 NOT NULL;

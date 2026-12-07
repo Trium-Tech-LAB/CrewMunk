@@ -1,0 +1,212 @@
+/* Restyle lot 2b-3: People & access (DIRECTION §10b) and the project phase (§11c), from tokens only. */
+
+/* Phase colours: their own hues (teal, ink blue), never the accent or a status colour; the icon and
+   the word carry the meaning. */
+[data-phase="mvp"] {
+  --ph: var(--phase-mvp);
+  --ph-soft: var(--phase-mvp-soft);
+}
+[data-phase="production"] {
+  --ph: var(--phase-prod);
+  --ph-soft: var(--phase-prod-soft);
+}
+.phase-tag {
+  flex: none;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 6px;
+  border-radius: var(--r-tag);
+  color: var(--ph);
+  background: var(--ph-soft);
+  font: 650 11px / 1.5 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.phase-tag .iris-icon {
+  width: 14px;
+  height: 14px;
+}
+.phase-set {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.phase-set legend {
+  padding: 0;
+}
+.phase-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 12px;
+  margin-block: .6rem;
+}
+.phase-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-tile);
+  background: var(--field);
+  cursor: pointer;
+}
+.phase-card:has(input:checked) {
+  border-color: var(--ph);
+  box-shadow: 0 0 0 1px var(--ph);
+}
+.phase-card:has(input:disabled) {
+  cursor: default;
+}
+.phase-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+.phase-name .iris-icon {
+  color: var(--ph);
+}
+.phase-name input {
+  margin: 0;
+  accent-color: var(--ph);
+}
+
+/* One row per person: name, role, access; under 640 px the role and the access go under the name. */
+.people .person {
+  display: grid;
+  grid-template-columns: 1.85rem minmax(0, 1fr) minmax(0, 10rem) auto;
+  align-items: center;
+  gap: .5rem .75rem;
+  padding-block: .8rem;
+  border-top: 1px solid var(--line);
+}
+.people .member-main {
+  min-width: 0;
+}
+.people .member-main .hint {
+  display: block;
+  font-size: .78rem;
+}
+.people .member-access {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: .4rem .6rem;
+}
+@media (max-width: 640px) {
+  .people .person {
+    grid-template-columns: 1.85rem minmax(0, 1fr);
+  }
+  .people .member-label,
+  .people .member-access {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  .people .member-label:empty {
+    display: none;
+  }
+  .people .initial {
+    align-self: start;
+  }
+}
+.role-tag {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  overflow-wrap: anywhere;
+  border-radius: var(--r-tag);
+  color: var(--text);
+  background: var(--field);
+  font-size: 12px;
+  font-weight: 500;
+}
+.role-input {
+  width: 100%;
+  min-height: 30px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-tag);
+  color: var(--text);
+  background: var(--field);
+  font: 500 12px / 1.6 var(--sans);
+}
+.role-input:placeholder-shown {
+  border-color: var(--control-line);
+  border-style: dashed;
+}
+.role-input:hover,
+.role-input:focus {
+  border-color: var(--control-line);
+}
+.access-word {
+  font-size: 13px;
+  font-weight: 600;
+}
+.people .member-access select {
+  width: auto;
+  min-height: 30px;
+  padding-block: 3px;
+  font-size: 13px;
+}
+.people .member-remove {
+  display: contents;
+}
+.member-confirm {
+  flex-basis: 100%;
+  display: grid;
+  gap: .5rem;
+  margin: 0;
+  padding: .65rem .85rem;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: var(--error-soft);
+  text-align: start;
+}
+.member-confirm p {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+.member-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.people .member-access .danger {
+  min-height: 30px;
+  padding: .25rem .5rem;
+  font-size: .76rem;
+}
+.levels {
+  display: grid;
+  gap: 4px;
+  margin: 1rem 0 .5rem;
+  font-size: 13px;
+  color: var(--muted);
+}
+.levels > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 .5rem;
+}
+.levels dt {
+  color: var(--text);
+  font-weight: 600;
+}
+.levels dd {
+  margin: 0;
+}
+.people-details {
+  margin-top: 1rem;
+}
+.expert .switch-row + .switch-row {
+  margin-top: 1.25rem;
+}
+.switch:disabled {
+  cursor: default;
+}

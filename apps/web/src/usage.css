@@ -1,0 +1,73 @@
+/* Usage (DIRECTION §10): big numbers side by side, then sentences, then the runs. */
+.usage-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin-block: 0.75rem;
+}
+.usage-stat {
+  display: grid;
+  gap: 4px;
+}
+/* A count of runs, not money: no highlighter stroke. */
+.usage-unknown {
+  color: var(--text);
+  font-size: 28px;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.usage h4 {
+  margin-block: 1rem 0.25rem;
+  font-size: 14px;
+  font-weight: 650;
+}
+.usage-table {
+  overflow-x: auto;
+}
+.usage-runs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.usage-runs th {
+  padding: 6px 8px 6px 0;
+  color: var(--muted);
+  font-weight: 500;
+  text-align: start;
+  border-bottom: 1px solid var(--line);
+}
+.usage-runs td {
+  padding: 8px 8px 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.usage-runs tr:last-child td {
+  border-bottom: 0;
+}
+.usage-runs :is(th, td):last-child {
+  padding-inline-end: 0;
+  text-align: end;
+  white-space: nowrap;
+}
+.usage-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.usage-people li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.usage-people .hint {
+  margin: 0;
+  color: var(--muted);
+}
+.usage-people b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
