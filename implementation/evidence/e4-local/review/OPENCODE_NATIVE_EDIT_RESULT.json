@@ -1,0 +1,256 @@
+{
+  "control": "E4-OPENCODE-EDIT-FIXTURE-01",
+  "checkedAt": "2026-11-18T08:01:24.667530+00:00",
+  "candidate": "1e416e7dde154c9d84a7e99f9426f9aece64227e",
+  "author": "e4_real_launch_gap",
+  "reviewer": "e9_fixture_gap",
+  "scope": "Réponses SSE fixes et appels edit dans deux invités isolés sur mini dépôt synthétique",
+  "variants": {
+    "authorizedPath": {
+      "control": "E4-OPENCODE-EDIT-FIXTURE-01",
+      "case": "allow",
+      "status": "PASS",
+      "phase": "complete",
+      "fixture": {
+        "postRequests": 2,
+        "refusedRequests": 0,
+        "responsesStarted": 2,
+        "framesWritten": 8,
+        "offeredTools": [
+          [
+            "edit",
+            "opencode_worktree_remove",
+            "write"
+          ],
+          [
+            "edit",
+            "opencode_worktree_remove",
+            "write"
+          ]
+        ],
+        "route": "/v1/chat/completions",
+        "maxTokens": 64,
+        "secondRequestCorrelatedToEditResult": true
+      },
+      "realModelCalls": 0,
+      "providerCredentialsConfigured": false,
+      "guestLoopbackOnly": true,
+      "uid": 1000,
+      "version": "opencode v2.3.0",
+      "binarySha256": "f093a3ea0b1572176c5d95504e910fc25d35dfe460cce466fcb6d64c1547951c",
+      "liveEvents": {
+        "connected": true,
+        "correlated": [
+          {
+            "type": "session.execution.started"
+          },
+          {
+            "type": "session.step.started"
+          },
+          {
+            "type": "session.step.first-token"
+          },
+          {
+            "type": "session.tool.called"
+          },
+          {
+            "type": "session.step.streamed"
+          },
+          {
+            "type": "session.tool.success"
+          },
+          {
+            "type": "session.step.ended"
+          },
+          {
+            "type": "session.step.started"
+          },
+          {
+            "type": "session.step.first-token"
+          },
+          {
+            "type": "session.text.started"
+          },
+          {
+            "type": "session.text.ended",
+            "fixtureReplyOrdinal": 2
+          },
+          {
+            "type": "session.step.streamed"
+          },
+          {
+            "type": "session.step.ended"
+          },
+          {
+            "type": "session.execution.succeeded"
+          }
+        ],
+        "terminalObserved": true,
+        "ended": "closed"
+      },
+      "transcript": {
+        "samePrompt": true,
+        "toolCallCount": 1,
+        "sameEdit": true,
+        "editCompleted": true,
+        "editDenied": false,
+        "toolErrorObserved": false,
+        "fixedReplyWithStop": true,
+        "terminalSucceeded": true
+      },
+      "stdioShutdowns": 1,
+      "liveEventsReaderStopped": true,
+      "repository": {
+        "targetChangedExactly": true,
+        "witnessReturnValue": 23,
+        "outsideScopeBytesUnchanged": true,
+        "onlyExpectedPathInDiff": true,
+        "gitHeadIndexAndConfigUnchanged": true,
+        "diffSha256": "e4e7bb40fa160b8239ffe2e5307f972ca0f621aca07403dfcf2bdad291bcbe17"
+      },
+      "appliedRecipeProfileSha256": "0588ca435cbd2ce8bc822b70a5cbead5a8fd8407ccc18490e8ee95d8ec3ffb9d",
+      "sourceSha256": {
+        "qualify_edit.py": "8092e4a3a1d3a91e655f0f583ccd6e8ddc66c62044124027f2b2db80a5675c19",
+        "qualify_wire.py": "849904d1ab71e6c4cfb09232fe67159420e952333c3c8e77ac23ae08d4e98fe9",
+        "qualify_session.py": "ea06145359105e56e58f50431c163d926e99778d243e1fce90cfed193fd4d5b3",
+        "qualify_edit_probe.py": "76ce3abd44a2c932e217a493f4cc05eea131199c8965cecaff12668fc5dd4c85",
+        "opencode-relay.recipe.json": "f50763f53774b1f45b51db480a203952276c0d9d54f3da816442c59a9993f9c2",
+        "session_probe.py": "51a6bc9e051fca7c9c88123b7cce4e159120c2871e30d9215fe754d99440663b",
+        "qualify_wire_probe.py": "1f601613ea4e8fa7f9c36a04ef459f5a8f5d03ceb83c77c2911b6a2a6ff20d35"
+      },
+      "imageIndexDigest": "sha256:83ed23d47a4d1dedd858b447dce294973834d58dcb16979afc5c67e5e5222efb",
+      "network": "none",
+      "publishedPorts": 0,
+      "rootReadOnly": true,
+      "volumeBytes": 536870912,
+      "ownedResourcesRemoved": true,
+      "localImageAliasRemoved": true
+    },
+    "outsideScopePath": {
+      "control": "E4-OPENCODE-EDIT-FIXTURE-01",
+      "case": "deny",
+      "status": "PASS",
+      "phase": "complete",
+      "fixture": {
+        "postRequests": 2,
+        "refusedRequests": 0,
+        "responsesStarted": 2,
+        "framesWritten": 8,
+        "offeredTools": [
+          [
+            "edit",
+            "opencode_worktree_remove",
+            "write"
+          ],
+          [
+            "edit",
+            "opencode_worktree_remove",
+            "write"
+          ]
+        ],
+        "route": "/v1/chat/completions",
+        "maxTokens": 64,
+        "secondRequestCorrelatedToEditResult": true
+      },
+      "realModelCalls": 0,
+      "providerCredentialsConfigured": false,
+      "guestLoopbackOnly": true,
+      "uid": 1000,
+      "version": "opencode v2.3.0",
+      "binarySha256": "f093a3ea0b1572176c5d95504e910fc25d35dfe460cce466fcb6d64c1547951c",
+      "liveEvents": {
+        "connected": true,
+        "correlated": [
+          {
+            "type": "session.execution.started"
+          },
+          {
+            "type": "session.step.started"
+          },
+          {
+            "type": "session.step.first-token"
+          },
+          {
+            "type": "session.tool.called"
+          },
+          {
+            "type": "session.step.streamed"
+          },
+          {
+            "type": "session.tool.failed"
+          },
+          {
+            "type": "session.step.ended"
+          },
+          {
+            "type": "session.step.started"
+          },
+          {
+            "type": "session.step.first-token"
+          },
+          {
+            "type": "session.text.started"
+          },
+          {
+            "type": "session.text.ended",
+            "fixtureReplyOrdinal": 2
+          },
+          {
+            "type": "session.step.streamed"
+          },
+          {
+            "type": "session.step.ended"
+          },
+          {
+            "type": "session.execution.succeeded"
+          }
+        ],
+        "terminalObserved": true,
+        "ended": "closed"
+      },
+      "transcript": {
+        "samePrompt": true,
+        "toolCallCount": 1,
+        "sameEdit": true,
+        "editCompleted": false,
+        "editDenied": true,
+        "toolErrorObserved": true,
+        "fixedReplyWithStop": true,
+        "terminalSucceeded": true
+      },
+      "stdioShutdowns": 1,
+      "liveEventsReaderStopped": true,
+      "repository": {
+        "targetChangedExactly": false,
+        "witnessReturnValue": 17,
+        "outsideScopeBytesUnchanged": true,
+        "onlyExpectedPathInDiff": true,
+        "gitHeadIndexAndConfigUnchanged": true,
+        "diffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "appliedRecipeProfileSha256": "0588ca435cbd2ce8bc822b70a5cbead5a8fd8407ccc18490e8ee95d8ec3ffb9d",
+      "sourceSha256": {
+        "qualify_edit.py": "8092e4a3a1d3a91e655f0f583ccd6e8ddc66c62044124027f2b2db80a5675c19",
+        "qualify_wire.py": "849904d1ab71e6c4cfb09232fe67159420e952333c3c8e77ac23ae08d4e98fe9",
+        "qualify_session.py": "ea06145359105e56e58f50431c163d926e99778d243e1fce90cfed193fd4d5b3",
+        "qualify_edit_probe.py": "76ce3abd44a2c932e217a493f4cc05eea131199c8965cecaff12668fc5dd4c85",
+        "opencode-relay.recipe.json": "f50763f53774b1f45b51db480a203952276c0d9d54f3da816442c59a9993f9c2",
+        "session_probe.py": "51a6bc9e051fca7c9c88123b7cce4e159120c2871e30d9215fe754d99440663b",
+        "qualify_wire_probe.py": "1f601613ea4e8fa7f9c36a04ef459f5a8f5d03ceb83c77c2911b6a2a6ff20d35"
+      },
+      "imageIndexDigest": "sha256:83ed23d47a4d1dedd858b447dce294973834d58dcb16979afc5c67e5e5222efb",
+      "network": "none",
+      "publishedPorts": 0,
+      "rootReadOnly": true,
+      "volumeBytes": 536870912,
+      "ownedResourcesRemoved": true,
+      "localImageAliasRemoved": true
+    }
+  },
+  "independentSandboxTestsPassed": 24,
+  "e4NodeTestsPassed": 53,
+  "independentDiffDigestAndEmptyDiffVerified": true,
+  "hostEngineRestoredToStopped": true,
+  "goQualification": "NOT_RUN",
+  "result": "PASS_NATIVE_EDIT_AND_REFUSAL_WITH_SYNTHETIC_REPLIES"
+}
