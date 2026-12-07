@@ -12,15 +12,11 @@ const fixture = JSON.parse(readFileSync(context.fixturePath, "utf8"));
 const { pool } = createDatabase(context.databaseUrl);
 const root = fileURLToPath(new URL("../../", import.meta.url));
 async function check(file: string, group: string) {
-  const child = spawn(
-    process.execPath,
-    [`implementation/evidence/e2-local/backend-foundation/${file}.mjs`, group],
-    {
-      cwd: root,
-      env: { PATH: process.env.PATH, CREWMUNK_E2_CONTEXT_PATH: contextPath },
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
+  const child = spawn(process.execPath, [`quality/e2/foundation-checks/${file}.mjs`, group], {
+    cwd: root,
+    env: { PATH: process.env.PATH, CREWMUNK_E2_CONTEXT_PATH: contextPath },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   // Helpers emit only static outcomes, never values from requests or private context.
   let output = "";
   child.stdout.on("data", (bytes) => {
