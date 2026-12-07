@@ -63,7 +63,7 @@
     "@biomejs/biome": "^1.9.4",
     "@crewmunk/contracts": "workspace:*",
     "@playwright/test": "1.65.1",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.11",
     "auth": "1.7.25",
     "drizzle-kit": "0.31.11",
     "typescript": "^5.9.0",
