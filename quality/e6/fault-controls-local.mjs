@@ -1,4 +1,4 @@
-// COLLAB24 fault controls: seed one guard bypass at a time into an APFS clone of the built
+// COLLAB24 fault controls: seed one guard bypass at a time into a clone of the built
 // checkout and require the recipe that owns the guard to fail for the expected reason.
 // It builds the clean revision under review itself; the checkout is never mutated.
 import assert from "node:assert/strict";
@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { staleGuards } from "./fault-guards.mjs";
 import { judge, run } from "./fault-run.mjs";
 import { concurrencyFromEnv, planSchedule, runPool } from "./fault-schedule.mjs";
+import { cloneArgs, selectControls } from "./fault-select.mjs";
 import { failureTail } from "./fault-tail.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -4109,11 +4110,14 @@ if (process.argv[2] === "--check-guards") {
   console.log(`${controls.length} fault controls: every guard text occurs once`);
   process.exit(0);
 }
-const only = process.argv[2];
-const selected = controls.filter((x) => !only || x.id === only);
-// An unknown or empty control set must not report success.
-if (!selected.length || process.argv.length > 3) {
-  console.error(`Unknown fault control: ${only ?? "(none)"}`);
+// All controls, one by id, or `--shard k/n` (CI-3); off macOS the Apple container ones are left
+// out and listed in the receipt as skipped.
+let selected;
+let skipped;
+try {
+  ({ selected, skipped } = selectControls(controls, process.argv.slice(2)));
+} catch (error) {
+  console.error(error.message);
   process.exit(1);
 }
 // R12-06: bind the receipt to a clean tree and to a build made here from the recorded revision.
@@ -4157,8 +4161,8 @@ exitOnStaleGuards(selected);
 async function runControl(control) {
   const clone = mkdtempSync(join(tmpdir(), `crewmunk-fault-${control.id}-`));
   try {
-    // ponytail: whole-checkout APFS clone (cp -c); copy-on-write keeps it cheap on macOS only.
-    const copied = await run("cp", ["-cR", `${root}/.`, clone], { stdio: "inherit" });
+    // ponytail: whole-checkout clone, copy-on-write on macOS (APFS) and on reflink file systems.
+    const copied = await run("cp", cloneArgs(root, clone), { stdio: "inherit" });
     assert.equal(copied.status, 0, "clone failed");
     const target = join(clone, control.file);
     let source = readFileSync(target, "utf8");
@@ -4222,7 +4226,16 @@ assert.equal(git("rev-parse", "HEAD"), revision, "HEAD moved during the bench");
 assert.equal(distDigest(), distSha256, "the built checkout changed during the bench");
 console.log(
   JSON.stringify(
-    { scope: "LOCAL/SYNTHETIC", case: "COLLAB24", revision, distSha256, results },
+    {
+      scope: "LOCAL/SYNTHETIC",
+      case: "COLLAB24",
+      revision,
+      distSha256,
+      platform: process.platform,
+      ...(process.argv[2] === "--shard" && { shard: process.argv[3] }),
+      ...(skipped.length && { skipped }),
+      results,
+    },
     null,
     2,
   ),
