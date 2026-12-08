@@ -12,7 +12,7 @@ import {
 } from "@crewmunk/contracts";
 import { ApiError } from "./api";
 import { errorMessage, t } from "./i18n";
-export type DraftValues = Pick<DraftDto, "objective" | "result" | "criteria" | "impacts">;
+type DraftValues = Pick<DraftDto, "objective" | "result" | "criteria" | "impacts">;
 export type DraftState = {
   revision: number;
   values: DraftValues;

@@ -151,7 +151,7 @@ export function revealInRow(row: HTMLElement | null, item: HTMLElement | null | 
  * The column's twin of `revealInRow`: scrolls the list of projects up or down so that the open one
  * is in view (never the page itself); a list that fits, and the row of tabs, are left alone.
  */
-export function revealInColumn(list: HTMLElement | null, item: HTMLElement | null | undefined) {
+function revealInColumn(list: HTMLElement | null, item: HTMLElement | null | undefined) {
   if (!list || !item || list.scrollHeight <= list.clientHeight) return;
   const from = list.getBoundingClientRect();
   const to = item.getBoundingClientRect();

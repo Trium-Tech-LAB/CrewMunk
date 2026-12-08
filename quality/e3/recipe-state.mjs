@@ -57,7 +57,7 @@ export function writePrivateJson(file, value) {
     closeSync(fd);
   }
 }
-export function readE3Ownership(stateRoot) {
+function readE3Ownership(stateRoot) {
   const directory = lstatSync(stateRoot);
   if (
     !directory.isDirectory() ||

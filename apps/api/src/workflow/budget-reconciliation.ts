@@ -143,7 +143,7 @@ export async function failClosed<T>(work: Promise<T>) {
   }
 }
 
-export async function budgetResolutionOwner(c: PoolClient, projectId: string, run: Run) {
+async function budgetResolutionOwner(c: PoolClient, projectId: string, run: Run) {
   const {
     rows: [owner],
   } = await c.query<{ user_id: string }>(
@@ -213,7 +213,7 @@ async function goCostSettled(c: PoolClient, ids: Ids, body: E3BudgetReconciliati
 
 // Lock order: project (transaction) -> run -> request -> original caps, as worker.tx and
 // settlePlanBudget. The record never writes spend and never lowers the counted amount.
-export async function reconcileRunBudget(
+async function reconcileRunBudget(
   c: PoolClient,
   ids: Ids,
   actor: { userId: string; sessionId: string },

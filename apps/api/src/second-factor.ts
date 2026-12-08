@@ -4,7 +4,7 @@ import type { Pool, PoolClient } from "@crewmunk/db";
 // D10 review M2: a password alone never enrols a factor. The operator hands each member a
 // single-use code with the account (and after reset-2fa); only a hash is stored.
 // D22: valid for 7 days.
-export const ENROLMENT_CODE_HOURS = 7 * 24;
+const ENROLMENT_CODE_HOURS = 7 * 24;
 export const hashEnrolmentCode = (code: string) => createHash("sha256").update(code).digest("hex");
 
 export async function issueEnrolmentCode(db: Pool | PoolClient, userId: string) {

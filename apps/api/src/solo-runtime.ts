@@ -78,7 +78,7 @@ export async function lockDataDirectory(dataDir: string, waitMs = 20_000) {
 }
 
 /** The major version of the bundled PostgreSQL, from `postgres --version`. */
-export async function bundledMajor(bin: string) {
+async function bundledMajor(bin: string) {
   const { stdout } = await run(join(bin, "postgres"), ["--version"]);
   const major = /\(PostgreSQL\) (\d+)/.exec(stdout)?.[1];
   if (!major) throw new Error("Unknown PostgreSQL version.");

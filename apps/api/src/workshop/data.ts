@@ -68,7 +68,7 @@ export const draftDto = (row: {
     impacts: row.impacts,
     updatedAt: row.updated_at.toISOString(),
   });
-export const attachmentDto = (row: {
+const attachmentDto = (row: {
   id: string;
   name: string;
   media_type: string;

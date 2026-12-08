@@ -211,12 +211,7 @@ export async function planThroughUi(
   expect(response.status()).toBe(200);
   return E3RequestResponseSchema.parse(await response.json()).request;
 }
-export async function ruleThroughUi(
-  page: Page,
-  projectId: string,
-  requestId: string,
-  reviewerId: string,
-) {
+async function ruleThroughUi(page: Page, projectId: string, requestId: string, reviewerId: string) {
   // S6: the mandate and its rule are part of the Review area.
   await toArea(page, "review");
   const article = view(page);

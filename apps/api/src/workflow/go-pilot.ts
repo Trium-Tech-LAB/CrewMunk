@@ -48,7 +48,7 @@ const servedProfile = {
   maxRunCents: z.int().min(GO_PILOT_CALL_CENTS).max(450),
 };
 // T1: the profiles this server serves, the first one first (the one a task with no harness runs).
-export const servedProfiles = <C extends { secondProfile?: object | undefined }>(c: C) =>
+const servedProfiles = <C extends { secondProfile?: object | undefined }>(c: C) =>
   [c, ...(c.secondProfile ? [c.secondProfile] : [])] as (C | NonNullable<C["secondProfile"]>)[];
 const GoPilotConfigSchema = z
   .strictObject({

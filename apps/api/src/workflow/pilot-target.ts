@@ -55,7 +55,7 @@ export const pageDigest = (value: string | Uint8Array) =>
 export const pilotPolicy =
   "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 export const ServedVersionSchema = PilotVersionSchema.extend({ operationId: z.uuid() });
-export type ServedVersion = z.infer<typeof ServedVersionSchema>;
+type ServedVersion = z.infer<typeof ServedVersionSchema>;
 export const TargetCommandSchema = PilotProposalSchema.extend({
   html: z.string().min(1).max(maxPage).optional(),
 });

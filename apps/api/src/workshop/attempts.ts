@@ -40,7 +40,7 @@ export interface AttemptRow {
   admitted_at: Date;
   finished_at: Date | null;
 }
-export async function attemptDto(client: PoolClient, row: AttemptRow): Promise<AttemptDto> {
+async function attemptDto(client: PoolClient, row: AttemptRow): Promise<AttemptDto> {
   const message = row.assistant_message_id
     ? (
         await client.query(

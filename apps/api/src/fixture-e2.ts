@@ -22,7 +22,7 @@ const identitySchema = z.strictObject({
   email: z.email(),
   password: z.string().min(32),
 });
-export const fixtureE2Schema = z.strictObject({
+const fixtureE2Schema = z.strictObject({
   fixtureVersion: z.literal(2),
   instanceId: z.uuid(),
   organizationId: z.uuid(),
@@ -33,7 +33,7 @@ export const fixtureE2Schema = z.strictObject({
     b: z.array(SourceReferenceSchema).length(1),
   }),
 });
-export type E2Fixture = z.infer<typeof fixtureE2Schema>;
+type E2Fixture = z.infer<typeof fixtureE2Schema>;
 const ownerSchema = z.strictObject({ format: z.literal("e2-artifacts-v1"), instanceId: z.uuid() });
 export function validateE2RuntimeConfig(config: E2RuntimeConfig): E2RuntimeConfig {
   validateRuntimeConfig(config);

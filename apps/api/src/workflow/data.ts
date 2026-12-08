@@ -202,7 +202,7 @@ export async function authority(c: PoolClient, p: string, u: string, cap: string
 // D16 (owner: "Refuser à l'auteur"): a rule set by the author of the plan revision being decided
 // never governs that revision, whenever it was set; the plan then has no rule. D17: in a solo
 // decision (stamped at plan insert on a solo instance) the single owner's rule does govern it.
-export function governingRule<T extends Record<string, unknown>>(
+function governingRule<T extends Record<string, unknown>>(
   plan: Record<string, unknown> | undefined,
   rule: T | undefined,
 ) {
