@@ -22,7 +22,6 @@ import {
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { ApiError, api, requestJson } from "./api";
-import { AppearanceSettings } from "./appearance";
 import { ChatScreen } from "./chat";
 import { ComingSoon } from "./coming-soon";
 import { type MessageKey, compare, getLocale, setLocale, subscribeLocale, t } from "./i18n";
@@ -57,21 +56,14 @@ import {
 } from "./preferences";
 import { type ArchitectureView, ProjectArchitecture } from "./project-architecture";
 import { ProjectBranchMap } from "./project-branch-map";
-import { GitOriginPanel } from "./project-git";
 import { ProjectGitBuilds } from "./project-git-builds";
 import { IdeaBriefPanel, ProjectCreationForm } from "./project-idea";
 import { InvitationForm, type NewProjectChoice, NewProjectPage } from "./project-new";
-import { ProjectTestSettingsPanel } from "./project-test-settings";
 import { SecondFactorChallenge, SecondFactorEnrolment, SecondFactorReset } from "./second-factor";
-import { SettingsAccess } from "./settings-access";
-import { budgetPane } from "./settings-budget";
-import { ExpertSettings } from "./settings-expert";
-import { HarnessSettings } from "./settings-harness";
-import { LanguageSettings, languageName } from "./settings-language";
-import { type SettingsGroup, SettingsLayer, paneOfView, projectTexts } from "./settings-layer";
-import { MemorySettings } from "./settings-memory";
-import { PeopleAccess, SoloPeople } from "./settings-people";
-import { PhaseSettings, PhaseTag } from "./settings-phase";
+import { InviteSection, settingsGroups } from "./settings-groups";
+import { languageName } from "./settings-language";
+import { SettingsLayer, paneOfView } from "./settings-layer";
+import { PhaseTag } from "./settings-phase";
 import { RailFoot } from "./solo-shell";
 import { UsageView } from "./usage";
 import { type WorkshopSubmissionSource, createWorkflowClient } from "./workflow-api";
@@ -973,253 +965,68 @@ function App() {
     }
   }, []);
 
-  /** The Settings layer (DIRECTION section 10): what each person sets for themselves, then the project's. */
-  function settingsGroups(): SettingsGroup[] {
+  /** The Settings layer's groups (settings-groups.tsx), read from this state; the actions stay here. */
+  function settingsGroupsNow() {
     if (!session) return [];
-    const you = t("settings.lede.you");
-    // The look and the language are the person's own, so they need no project (D46 L8).
-    const own: SettingsGroup["panes"] = [
-      {
-        id: "look",
-        icon: "appearance",
-        label: t("appearance.title"),
-        lede: you,
-        content: <AppearanceSettings userId={session.user.id} theme={theme} onTheme={pickTheme} />,
-      },
-      {
-        id: "language",
-        icon: "language",
-        label: t("settings.pane.language"),
-        lede: you,
-        content: (
-          <LanguageSettings locale={locale} onChange={(code) => chooseLocale(code, userId)} />
+    return settingsGroups({
+      session,
+      project,
+      solo,
+      theme,
+      onTheme: pickTheme,
+      locale,
+      onLocale: (code) => chooseLocale(code, userId),
+      busy,
+      canManage,
+      phase,
+      onPhase: (phase) =>
+        saveSetting(
+          "phase.saving",
+          (id, signal) => api.setPhase(id, phase, signal),
+          (result) => ({ phase: result.phase }),
+          t("phase.saved", { phase: t(`phase.${phase}`) }),
         ),
+      formalRoles,
+      onFormalRoles: (enabled) =>
+        saveSetting(
+          "expert.formalSaving",
+          (id, signal) => api.setFormalApprovalRoles(id, enabled, signal),
+          (result) => ({ formalApprovalRoles: result.formalApprovalRoles }),
+        ),
+      members,
+      removals,
+      onRemove: removeAccess,
+      onMembersChanged: reloadMembers,
+      onFailure: failure,
+      invite: (
+        <>
+          {canManage && !solo && (
+            <InviteSection
+              formRef={inviteForm}
+              canContribute={
+                !!ideaBrief && !!project?.capabilities.includes("project.submit_requests")
+              }
+              busy={busy}
+              invitation={invitation}
+              onSubmit={createInvitation}
+              onCopy={() => void copyInvitation()}
+              onClear={() => setInvitation(null)}
+              onCancel={removeAccess}
+            />
+          )}
+        </>
+      ),
+      origin: { gitOrigin, gitOriginUnavailable },
+      testsOpen: settingsOpen,
+      onToggleTests: () => {
+        if (project)
+          replaceLocator({
+            project: project.id,
+            area: "settings",
+            view: settingsOpen ? [] : ["tests"],
+          });
       },
-    ];
-    if (!project) return [{ id: "you", label: t("settings.group.you"), panes: own }];
-    const everyone = projectTexts(solo, project.name);
-    const invite = (
-      <>
-        {canManage && !solo && (
-          <section className="work-section" aria-labelledby="invite-title">
-            <h3 id="invite-title">{t("invite.title")}</h3>
-            <p className="hint">{t("invite.hint")}</p>
-            <form ref={inviteForm} className="invite-form" onSubmit={createInvitation}>
-              <label className="field">
-                {t("invite.target")}
-                <input
-                  name="targetEmail"
-                  type="email"
-                  required
-                  maxLength={254}
-                  autoComplete="off"
-                  disabled={busy}
-                />
-              </label>
-              {ideaBrief && project.capabilities.includes("project.submit_requests") && (
-                <label className="workshop-choice">
-                  <input type="checkbox" name="canContribute" disabled={busy} />
-                  {t("invite.contribute")}
-                </label>
-              )}
-              <button type="submit" className="button primary" disabled={busy}>
-                {vps ? t("invite.submitTeam") : t("invite.submitLocal")}
-              </button>
-            </form>
-            {invitation && (
-              <div className="local-invitation" aria-labelledby="local-invitation-title">
-                <h3 id="local-invitation-title">
-                  {vps ? t("invite.deliverTeam") : t("invite.deliverLocal")}
-                </h3>
-                <p>
-                  {t("invite.forName", {
-                    name: invitation.invitation.targetUser.name,
-                  })}
-                </p>
-                <label className="field">
-                  {vps ? t("invite.tokenTeam") : t("invite.tokenLocal")}
-                  <input
-                    type="password"
-                    value={invitation.localDelivery.token}
-                    readOnly
-                    autoComplete="off"
-                    onFocus={(event) => event.currentTarget.select()}
-                  />
-                </label>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="button primary"
-                    onClick={() => void copyInvitation()}
-                  >
-                    {t("invite.copy")}
-                  </button>
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={() => setInvitation(null)}
-                  >
-                    {t("invite.clear")}
-                  </button>
-                  <button
-                    type="button"
-                    className="button danger"
-                    onClick={() => removeAccess(invitation.invitation.targetUser.id)}
-                  >
-                    {t("invite.cancel")}
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
-        )}
-      </>
-    );
-    return [
-      {
-        id: "you",
-        label: t("settings.group.you"),
-        panes: [
-          ...own,
-          // D32: the person's own notes, kept per project, so the lede names the project.
-          {
-            id: "memory",
-            icon: "memory",
-            label: t("memory.title"),
-            lede: t("memory.lede", { project: project.name }),
-            content: <MemorySettings projectId={project.id} onFailure={failure} />,
-          },
-          {
-            id: "expert",
-            icon: "expert",
-            label: t("expert.title"),
-            lede: you,
-            content: (
-              <ExpertSettings
-                userId={session.user.id}
-                formal={
-                  formalRoles === undefined
-                    ? undefined
-                    : {
-                        on: formalRoles,
-                        canManage,
-                        busy,
-                        onChange: (enabled) =>
-                          saveSetting(
-                            "expert.formalSaving",
-                            (id, signal) => api.setFormalApprovalRoles(id, enabled, signal),
-                            (result) => ({ formalApprovalRoles: result.formalApprovalRoles }),
-                          ),
-                      }
-                }
-              />
-            ),
-          },
-        ],
-      },
-      {
-        id: "project",
-        label: t("settings.group.project"),
-        panes: [
-          // D33: shown and stored; an older server sends no phase, so there is no section.
-          ...(phase
-            ? [
-                {
-                  id: "phase",
-                  icon: "phase" as const,
-                  label: t("phase.title"),
-                  lede: t("phase.lede", { project: project.name }),
-                  content: (
-                    <PhaseSettings
-                      phase={phase}
-                      canManage={canManage}
-                      busy={busy}
-                      onChange={(phase) =>
-                        saveSetting(
-                          "phase.saving",
-                          (id, signal) => api.setPhase(id, phase, signal),
-                          (result) => ({ phase: result.phase }),
-                          t("phase.saved", { phase: t(`phase.${phase}`) }),
-                        )
-                      }
-                    />
-                  ),
-                },
-              ]
-            : []),
-          {
-            id: "harness",
-            icon: "harness",
-            label: t("harness.title"),
-            lede: everyone.lede,
-            content: <HarnessSettings projectId={project.id} onFailure={failure} />,
-          },
-          budgetPane(project.id, failure, solo),
-          // D11: one local owner holds every right, so there is nobody to invite or to list: one sentence.
-          ...(solo
-            ? [
-                {
-                  id: "access",
-                  icon: "team" as const,
-                  label: t("settings.pane.access"),
-                  lede: everyone.lede,
-                  content: <SoloPeople />,
-                },
-              ]
-            : [
-                {
-                  id: "access",
-                  icon: "team" as const,
-                  label: t("settings.pane.access"),
-                  lede: t("people.lede", { project: project.name }),
-                  content: (
-                    <PeopleAccess
-                      key={`people:${session.user.id}:${project.id}:${removals}`}
-                      projectId={project.id}
-                      selfId={session.user.id}
-                      formal={formalRoles === true}
-                      busy={busy}
-                      members={members}
-                      actorCapabilities={project.capabilities}
-                      invite={invite}
-                      ownRights={<SettingsAccess solo={solo} project={project} />}
-                      onRemove={removeAccess}
-                      onMembersChanged={reloadMembers}
-                      onFailure={failure}
-                    />
-                  ),
-                },
-              ]),
-          {
-            id: "code",
-            icon: "branches",
-            label: everyone.code,
-            lede: everyone.lede,
-            content: (
-              <>
-                {gitOrigin && !gitOriginUnavailable && <GitOriginPanel origin={gitOrigin} />}
-                <ProjectTestSettingsPanel
-                  solo={solo}
-                  open={settingsOpen}
-                  // The panel's state is in the address, kept in this history entry so Back still leaves Settings.
-                  onToggle={() =>
-                    replaceLocator({
-                      project: project.id,
-                      area: "settings",
-                      view: settingsOpen ? [] : ["tests"],
-                    })
-                  }
-                  key={`test-settings:${session.user.id}:${project.id}`}
-                  projectId={project.id}
-                  disabled={busy}
-                  onFailure={failure}
-                />
-              </>
-            ),
-          },
-        ],
-      },
-    ];
+    });
   }
 
   /** Back and Esc: the screen that opened Settings, or Chat for an address typed in directly. */
@@ -1297,7 +1104,7 @@ function App() {
       {settingsLayer && (
         <SettingsLayer
           key={project?.id}
-          groups={settingsGroups()}
+          groups={settingsGroupsNow()}
           onBack={leaveSettings}
           titleRef={heading}
           scrollTo={paneOfView(views)}

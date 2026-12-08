@@ -244,8 +244,11 @@ test("MEMORY-09 the screen reads in French", () => {
 });
 
 test("MEMORY-10 Settings lists Memory for you, after Language, reading the project's memory", () => {
-  const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
-  const you = main.slice(main.indexOf('id: "you"'), main.indexOf('id: "project"'));
+  const groups = readFileSync(new URL("../src/settings-groups.tsx", import.meta.url), "utf8");
+  const you = groups.slice(
+    groups.indexOf("export function settingsGroups"),
+    groups.indexOf('id: "project"'),
+  );
   expect(you.indexOf('id: "memory"')).toBeGreaterThan(you.indexOf('id: "language"'));
   expect(you).toMatch(/<MemorySettings[^>]*projectId=\{project\.id\}/);
 });

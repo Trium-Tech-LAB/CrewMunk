@@ -230,9 +230,9 @@ test("BUDGET-09 a change sends cents, shows the server's answer, and a refusal r
 });
 
 test("BUDGET-11 Settings lists Budget in the project group: editable for the manager, read-only otherwise", () => {
-  const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
-  const projectGroup = main.slice(main.indexOf('id: "project"'));
-  expect(projectGroup.indexOf("budgetPane(project.id, failure, solo)")).toBeGreaterThan(
+  const groups = readFileSync(new URL("../src/settings-groups.tsx", import.meta.url), "utf8");
+  const projectGroup = groups.slice(groups.indexOf('id: "project"'));
+  expect(projectGroup.indexOf("budgetPane(project.id, onFailure, solo)")).toBeGreaterThan(
     projectGroup.indexOf('id: "harness"'),
   );
   lang("en");
