@@ -8,7 +8,7 @@ const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 assert.equal(`${process.platform}/${process.arch}`, "linux/arm64");
 assert.equal(process.getuid(), 65534);
 assert.equal(process.getgid(), 65534);
-assert.equal(process.versions.node, "24.22.1");
+assert.equal(process.versions.node, "26.14.0");
 assert.equal(ts.version, "5.9.3");
 assert.deepEqual(readdirSync("/sys/class/net"), ["lo"]);
 const rootMount = readFileSync("/proc/self/mounts", "utf8")

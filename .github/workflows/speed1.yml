@@ -37,11 +37,13 @@ jobs:
           node-version-file: .nvmrc
       # quality/e2/lifecycle-control.mjs refuses a group- or world-writable parent, which /tmp is.
       # zsh: the Iris runbook test runs the runbook's commands as written, under /bin/zsh.
+      # Node 25 and later no longer ship Corepack: install the pnpm that package.json's
+      # packageManager names, with the npm that comes with the pinned Node.
       - name: Private TMPDIR, pnpm, zsh
         run: |
           mkdir -m 700 "$RUNNER_TEMP/tmp"
           echo "TMPDIR=$RUNNER_TEMP/tmp" >> "$GITHUB_ENV"
-          corepack enable
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
           pnpm --version
           sudo apt-get install -y --no-install-recommends zsh
       - name: Install
@@ -55,7 +57,7 @@ jobs:
           e8-update-node e8-backup-r2-node
           e4-sandbox-py pigo-py e4-pigo-node
           harness-corpus-py harness-corpus-node
-          bootstrap e7-node e6-fault-tail-node desktop-test
+          bootstrap e7-node e6-fault-tail-node e6-fault-guards public-clone-node desktop-test
       - name: Step durations
         if: always()
         run: cat .cache/speed1/summary.txt 2>/dev/null || true
@@ -75,7 +77,7 @@ jobs:
         run: |
           mkdir -m 700 "$RUNNER_TEMP/tmp"
           echo "TMPDIR=$RUNNER_TEMP/tmp" >> "$GITHUB_ENV"
-          corepack enable
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y --no-install-recommends postgresql-18
           /usr/lib/postgresql/18/bin/postgres --version

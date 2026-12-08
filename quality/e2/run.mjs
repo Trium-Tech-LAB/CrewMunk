@@ -1560,8 +1560,8 @@ export function browserRecipePhases() {
 export async function runRecipe(inputMode) {
   const mode = validateMode(inputMode);
   const version = process.versions.node.split(".").map(Number);
-  if (version[0] !== 24 || version[1] < 22 || (version[1] === 22 && version[2] < 1))
-    throw new Error("Node24.22.1 minimum, majeur24 requis.");
+  if (version[0] !== 26 || version[1] < 14)
+    throw new Error("Node26.14.0 minimum, majeur26 requis.");
   const runId = randomUUID();
   const evidenceDir = path.join(ROOT, "implementation/evidence/e2-local/lifecycle/runs", runId);
   mkdirSync(evidenceDir, { recursive: true, mode: 0o700 });
@@ -1601,10 +1601,7 @@ export async function runRecipe(inputMode) {
   if (mode === "api") {
     for (const recipe of apiRecipePhases())
       for (const phase of recipe.phases) prerequisites.push(phase.config);
-    prerequisites.push(
-      "quality/e2/legacy-bootstrap.mjs",
-      "implementation/evidence/e2-local/backend-domain/fs01/run.mjs",
-    );
+    prerequisites.push("quality/e2/legacy-bootstrap.mjs", "quality/e2/fs01/run.mjs");
   }
   if (mode === "browser") {
     for (const recipe of browserRecipePhases()) prerequisites.push(recipe.config, recipe.spec);
@@ -1629,10 +1626,7 @@ export async function runRecipe(inputMode) {
     try {
       const fs = await commands.command(
         "native-fs01",
-        [
-          process.execPath,
-          path.join(ROOT, "implementation/evidence/e2-local/backend-domain/fs01/run.mjs"),
-        ],
+        [process.execPath, path.join(ROOT, "quality/e2/fs01/run.mjs")],
         environmentFor("base", {}),
         { timeoutMs: 30000 },
       );

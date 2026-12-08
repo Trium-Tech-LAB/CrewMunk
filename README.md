@@ -21,7 +21,7 @@ English is the primary language for the open-source release. The interface and p
 
 ## Run it locally
 
-You need Node.js 24.22.1 (see `.nvmrc`), pnpm 10.33.0 and Git.
+You need Node.js 26.14.0 (see `.nvmrc`), pnpm 10.33.0 and Git.
 
 ```sh
 pnpm install

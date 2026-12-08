@@ -21,7 +21,7 @@ L’anglais est la langue de référence pour la version open source. L’interf
 
 ## Lancer le projet en local
 
-Il faut Node.js 24.22.1 (voir `.nvmrc`), pnpm 10.33.0 et Git.
+Il faut Node.js 26.14.0 (voir `.nvmrc`), pnpm 10.33.0 et Git.
 
 ```sh
 pnpm install

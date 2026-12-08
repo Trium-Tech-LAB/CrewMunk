@@ -10,7 +10,7 @@
 
 Open [the original gallery](quality/e5/gallery/base.html) and choose *Sommet*, then *Côte*. Ask a teammate to repeat those steps in [the corrected gallery](quality/e6/gallery/candidate.html). Use Tab to reach **Réinitialiser la sélection** and press Enter. Both boxes should clear. The screens are in French. The files run locally in a browser with synthetic data and hand-built versions. No account or paid service is required.
 
-To start your own copy of the original gallery on macOS or Linux, use Node 24.22.1 and Git in a directory you own. Run these commands from the root of this preview. Choose a new destination.
+To start your own copy of the original gallery on macOS or Linux, use Node 26.14.0 and Git in a directory you own. Run these commands from the root of this preview. Choose a new destination.
 
 ```sh
 node quality/e9/create-exercise-repository.mjs ./photo-exercise

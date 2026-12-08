@@ -6,12 +6,12 @@ programs below unmodified (only unused files are left out). Their licence
 texts are shipped in the package under solo/licenses/node.txt and
 solo/postgres/server_license.txt.
 
-Node.js 24.22.1
-  Source:  https://nodejs.org/dist/v24.22.1/
+Node.js 26.14.0
+  Source:  https://nodejs.org/dist/v26.14.0/
   Licence: MIT, with the notices of its bundled components (OpenSSL under
            Apache-2.0, ICU under the Unicode licence, libuv, V8, llhttp,
            undici, npm and others) in its LICENSE file.
-           https://github.com/nodejs/node/blob/v24.22.1/LICENSE
+           https://github.com/nodejs/node/blob/v26.14.0/LICENSE
 
 PostgreSQL 18.7 (EDB binary distribution)
   Source:  https://www.enterprisedb.com/download-postgresql-binaries

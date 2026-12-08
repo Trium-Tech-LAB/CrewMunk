@@ -2,7 +2,7 @@
 
 This check covers part of E8.6 and E8.7 on synthetic data, following the [maintenance requirements](../../10_DEPLOYMENT_UPDATES.md) and the [E8 backlog](../../13_IMPLEMENTATION_BACKLOG.md#e8--installation-maintenance-et-reprise). It has its own test identifier.
 
-From the batch worktree, under Node 24.22.1 and pnpm 10.33.0, with the Apple Container engine and the PostgreSQL 18 image already cached:
+From the batch worktree, under Node 26.14.0 and pnpm 10.33.0, with the Apple Container engine and the PostgreSQL 18 image already cached:
 
 ```sh
 pnpm build
@@ -62,7 +62,7 @@ server. The scheduler and the executors stay stopped.
 ## E8-LAB-11 — Restore in a new process
 
 From the test worktree, reserve the same Apple Container window
-as for E8-LAB-01 and run both commands with Node 24.22.1.
+as for E8-LAB-01 and run both commands with Node 26.14.0.
 
 ```sh
 pnpm build
@@ -367,8 +367,8 @@ a pre-migration backup belongs to a separate test.
 This check uses the real Web build of `9e2a131` and a current server
 on the E6 test instance. Keep the Apple Container window reserved. From a
 disposable worktree, with Chrome and the dependencies already cached, extract
-the old commit into a fresh directory. Under Node 24.22.1 and pnpm 10.33.0,
-build both versions.
+the old commit into a fresh directory. With pnpm 10.33.0, build the old commit
+under Node 24.22.1 (its own `engines`) and the current one under Node 26.14.0.
 
 ```sh
 mkdir -p .cache
@@ -404,7 +404,7 @@ of a worker remain to be qualified.
 
 ## E8-WORKER-01 — check the protocol before handing over a job
 
-Run `pnpm test:e3:api` under Node 24.22.1 in the local
+Run `pnpm test:e3:api` under Node 26.14.0 in the local
 PostgreSQL 18 window. The test admits a task through the API and defers its job.
 Once eligible, the same job stays queued until the compatible
 peer starts. The server refuses five protocol configurations
@@ -417,7 +417,7 @@ binaries and the protocol with a deployed runner remain to be exercised.
 
 ## E8-LAB-13 — install and restart the signed build on the Mac
 
-In a dedicated worktree, with Node 24.22.1, pnpm 10.33.0, the dependencies
+In a dedicated worktree, with Node 26.14.0, pnpm 10.33.0, the dependencies
 cached and PostgreSQL 18 available for Apple Container, run
 `node quality/e8/host-release-local.mjs`. Reserve the engine window.
 The `--install-only` variant checks the install and the refusals without
@@ -671,7 +671,8 @@ of the copy remain to be qualified.
 
 On the macOS bench, reserve Apple Container and keep the
 Node 24.22.1, pnpm 10.33.0 and PostgreSQL 18 caches. Use a
-checkout containing the three commits pinned by the script.
+checkout containing the three commits pinned by the script. They predate the
+switch to Node 26 (D69), so this bench stays on Node 24.22.1.
 
 ```sh
 node quality/e8/host-release-local.mjs --signed-transition
@@ -793,7 +794,7 @@ resumption in staging remain to be qualified.
 ## E8-WEB-OCI-LOCAL — import and serve the signed Web build
 
 Reserve Apple Container and start from a worktree on the SHA to exercise.
-The bench requires Node 24.22.1, the pnpm cache and the first two
+The bench requires Node 26.14.0, the pnpm cache and the first two
 Linux arm64 layers of the E4 build already cached. These layers contain
 Alpine and Python. The bench builds the Web from a Git archive,
 assembles the OCI layout, verifies the V2 manifest and rereads each member
@@ -822,7 +823,9 @@ trust anchors, Compose and the staging test remain to be qualified.
 ## E8-API-OCI-LOCAL — prepare the signed API and check Node in the image
 
 Start from a clean worktree at the SHA to exercise, on an arm64 Mac with Node
-24.22.1, pnpm and the pinned Linux layers already cached. The bench compiles
+26.14.0, pnpm and the pinned Linux layers already cached (the Node 26.14.0 layer
+comes with `container image pull
+docker.io/library/node@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c`). The bench compiles
 the API and its packages from a Git archive, installs offline without
 scripts, then prepares the production pnpm deployment. It compares the
 compiled files with their copy in the layer, verifies the V2 signature and
@@ -858,7 +861,7 @@ trust anchors and staging remain open.
 
 ## E8-API-PG-OCI-LOCAL — run the signed API layer with PostgreSQL
 
-Reserve a stopped Apple Container on an arm64 Mac, with Node 24.22.1,
+Reserve a stopped Apple Container on an arm64 Mac, with Node 26.14.0,
 pnpm and the layers already present in the cache. The bench prepares the
 API build of the current commit, verifies its V2 release and reuses its application
 layer unchanged in a second signed OCI image. This image
@@ -1550,7 +1553,7 @@ DOCKER_CONFIG=$PWD/.cache/p5-linux-lab/docker colima stop -p crewmunk-p5
 
 The script provisions the VM (the Node image's own `node`, this Mac's pnpm
 10.33.0, root's pnpm store fed from the lockfile with `pnpm fetch`, the
-PostgreSQL, Node 24.22.1 slim and Caddy 2.11 alpine images), then runs the
+PostgreSQL, Node 26.14.0 bookworm-slim and Caddy 2.11 alpine images), then runs the
 lab there as root; it refuses any host but `colima-crewmunk-p5`. It signs,
 with Ed25519 keys made in memory, A (this checkout's build with `infra/vps`,
 its two unpinned images replaced by the lab's) and B and B2 (a higher

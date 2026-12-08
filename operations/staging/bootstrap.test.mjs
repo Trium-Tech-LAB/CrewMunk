@@ -62,7 +62,7 @@ function aptCache(candidate) {
   return `#!/bin/sh\nprintf 'nodejs:\\n  Installed: (none)\\n  Candidate: ${candidate}\\n'\n`;
 }
 
-function bareRoot(t, { node = "24.22.1+dfsg-1ubuntu1" } = {}) {
+function bareRoot(t, { node = "26.14.0+dfsg-1ubuntu1" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "crewmunk-bootstrap-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   put(root, "etc/os-release", 'NAME="Ubuntu"\nID=ubuntu\nVERSION_ID="26.04"\n', 0o644);
@@ -98,7 +98,7 @@ function provisionedRoot(
   chmodSync(join(root, "var/lib/crewmunk"), 0o700);
   chmodSync(join(root, "opt/crewmunk"), 0o700);
   put(root, "usr/bin/docker", docker, 0o755);
-  put(root, "usr/bin/node", "#!/bin/sh\necho v24.22.1\n", 0o755);
+  put(root, "usr/bin/node", "#!/bin/sh\necho v26.14.0\n", 0o755);
   put(root, "usr/bin/caddy", "#!/bin/sh\nexit 0\n", 0o755);
   put(root, "usr/sbin/ufw", "#!/bin/sh\nexit 0\n", 0o755);
   put(root, "etc/docker/daemon.json", '{ "ip": "127.0.0.1" }\n', 0o644);
@@ -358,11 +358,17 @@ test(
   },
 );
 
-test("without Node, an apt candidate outside 24 is refused before any change", (t) => {
-  for (const candidate of ["22.14.0+dfsg-1ubuntu1", "1:25.1.0-1", "(none)"]) {
+test("without Node, an apt candidate outside 26 is refused before any change", (t) => {
+  for (const candidate of [
+    "22.22.1+dfsg+~cs22.19.15-1ubuntu1",
+    "24.22.1+dfsg-1ubuntu1",
+    "26.13.1+dfsg-1",
+    "1:27.1.0-1",
+    "(none)",
+  ]) {
     const run = dryRun(t, bareRoot(t, { node: candidate }));
     assert.equal(run.code, 1, `${candidate} accepted`);
-    assert.match(run.err, /apt offers nodejs .*Node >=24\.22\.1 <25 is required/);
+    assert.match(run.err, /apt offers nodejs .*Node >=26\.14\.0 <27 is required/);
     assert.doesNotMatch(run.out, /^plan /m, run.out);
   }
 });

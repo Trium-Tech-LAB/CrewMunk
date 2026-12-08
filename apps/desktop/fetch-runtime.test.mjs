@@ -39,8 +39,8 @@ const write = (path, text) => {
 test("the Node checksums are trusted only under the pinned release key's signature", () => {
   const fixture = (name) => join(here, "fixtures", name);
   const signed = {
-    checksums: fixture("node-v24.22.1-SHASUMS256.txt"),
-    signature: fixture("node-v24.22.1-SHASUMS256.txt.sig"),
+    checksums: fixture("node-v26.14.0-SHASUMS256.txt"),
+    signature: fixture("node-v26.14.0-SHASUMS256.txt.sig"),
     key: join(here, lock.nodeSignature.key),
     fingerprint: lock.nodeSignature.fingerprint,
   };
@@ -245,7 +245,7 @@ test("the committed lock pins the three D42 Visual C++ DLLs, and a lock without 
 test("a lock entry outside nodejs.org and EDB, or without a SHA-256, is refused", () => {
   const entry = lock.targets["aarch64-apple-darwin"].node;
   for (const bad of [
-    { ...entry, url: "http://nodejs.org/dist/v24.22.1/node.tar.gz" },
+    { ...entry, url: "http://nodejs.org/dist/v26.14.0/node.tar.gz" },
     { ...entry, url: "https://nodejs.org.example/dist/node.tar.gz" },
     { ...entry, url: "https://user@nodejs.org/dist/node.tar.gz" },
     { ...entry, sha256: entry.sha256.slice(1) },

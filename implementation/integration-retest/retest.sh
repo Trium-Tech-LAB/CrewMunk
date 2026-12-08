@@ -5,7 +5,7 @@
 # leaves behind into the log folder so the next step starts from a clean tree. The list is read on
 # fd 3 so a step or `container ls` reading stdin cannot swallow the next line.
 # Usage: implementation/integration-retest/retest.sh <spec-list>
-export PATH=$HOME/.nvm/versions/node/v24.22.1/bin:$PATH
+export PATH=$HOME/.nvm/versions/node/v26.14.0/bin:$PATH
 LOG=.cache/agent-logs
 mkdir -p $LOG
 while IFS= read -r spec <&3; do

@@ -308,22 +308,20 @@ else
   pg=
 fi
 
-# node_ok VERSION: Node >=24.22.1 <25 (package.json), from "v24.22.1" or apt's "1:24.22.1+dfsg-1".
+# node_ok VERSION: Node >=26.14.0 <27 (package.json), from "v26.14.0" or apt's "1:26.14.0+dfsg-1".
 node_ok() {
-  local version=${1#v} major minor patch
-  IFS=. read -r major minor patch <<<"${version#*:}"
-  [[ $major == 24 && $minor =~ ^[0-9]+$ ]] || return 1
-  patch=${patch%%[!0-9]*}
-  [[ $minor -gt 22 || ($minor == 22 && ${patch:-0} -ge 1) ]]
+  local version=${1#v} major minor _
+  IFS=. read -r major minor _ <<<"${version#*:}"
+  [[ $major == 26 && $minor =~ ^[0-9]+$ && $minor -ge 14 ]]
 }
-need_node='Node >=24.22.1 <25 is required (package.json)'
+need_node='Node >=26.14.0 <27 is required (package.json)'
 if [[ -x $R/usr/bin/node ]]; then
   version=$("$R/usr/bin/node" --version)
   node_ok "$version" || die "Node $version is installed, $need_node; this bootstrap does not replace it"
 else
   # shortcut: reads the current apt lists; the check after the install catches a newer candidate.
   version=$("$R/usr/bin/apt-cache" policy nodejs 2>/dev/null | sed -n 's/^ *Candidate: //p') || version=
-  node_ok "$version" || die "apt offers nodejs ${version:-(none)}, $need_node; install Node 24 by hand first"
+  node_ok "$version" || die "apt offers nodejs ${version:-(none)}, $need_node; install Node 26 by hand first"
 fi
 
 [[ $dry == 1 || $open == 0 ]] || die "$open owner or operator item(s) are open; run --dry-run to list them"

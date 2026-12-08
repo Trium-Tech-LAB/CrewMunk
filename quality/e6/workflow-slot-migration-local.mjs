@@ -1,6 +1,5 @@
 // Run after the workspace build in the exclusive native PostgreSQL recipe window.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -17,6 +16,7 @@ import {
   workflowBoss,
 } from "../../packages/domain/dist/index.js";
 import { ROOT, createPostgresResource } from "../e2/run.mjs";
+import { priorMigrations } from "./prior-migrations.mjs";
 
 const baseline = "05cc3a3f8ed9f00ef75d7358ca8e43cdce91ace4";
 const currentJournal = JSON.parse(
@@ -155,12 +155,7 @@ async function exercise() {
   await using clean = new AsyncDisposableStack();
   const lab = await realpath(await mkdtemp(join(tmpdir(), "crewmunk-workflow-slot-upgrade-")));
   clean.defer(() => rm(lab, { recursive: true, force: true }));
-  const archive = execFileSync("git", ["archive", baseline, "packages/db/migrations"], {
-    cwd: ROOT,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  execFileSync("tar", ["-x", "-C", lab], { input: archive });
-  const priorMigrations = join(lab, "packages/db/migrations");
+  const prior = await priorMigrations(baseline, join(lab, "prior"));
   const stateRoot = join(lab, "postgres");
   await mkdir(stateRoot, { mode: 0o700 });
   const resource = await createPostgresResource({ stateRoot, evidenceDir: join(lab, "logs") });
@@ -169,8 +164,8 @@ async function exercise() {
   const { db, pool } = database;
   clean.defer(() => pool.end());
 
-  await migrateDatabase(db, priorMigrations);
-  await assertDatabaseMigrationsCurrent(pool, priorMigrations);
+  await migrateDatabase(db, prior);
+  await assertDatabaseMigrationsCurrent(pool, prior);
   const journal = async () =>
     (
       await pool.query(
@@ -203,7 +198,7 @@ async function exercise() {
   const upgrade = () => migrateKnownLocalDatabase(database, signal);
   async function expectPriorSchema() {
     assert.deepEqual(await journal(), priorJournal);
-    await assertDatabaseMigrationsCurrent(pool, priorMigrations);
+    await assertDatabaseMigrationsCurrent(pool, prior);
     const {
       rows: [{ absent }],
     } = await pool.query("SELECT to_regclass('public.workflow_execution_slots') IS NULL AS absent");
@@ -246,7 +241,7 @@ async function exercise() {
   assert.equal(await upgrade(), 0);
   assert.deepEqual((await journal()).slice(0, priorJournal.length), priorJournal);
   assert.equal((await journal()).length, currentJournal.length);
-  await assert.rejects(assertDatabaseMigrationsCurrent(pool, priorMigrations));
+  await assert.rejects(assertDatabaseMigrationsCurrent(pool, prior));
   // A run claimed before 0042 is not marked as a pin-protocol claim and keeps its hold (CRV-06).
   // 0043 records no executor call or cost for it: only a later stop witness writes them.
   const upgraded = {

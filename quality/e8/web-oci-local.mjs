@@ -354,7 +354,7 @@ try {
   requireCheck(
     process.platform === "darwin" &&
       process.arch === "arm64" &&
-      process.versions.node === "24.22.1",
+      process.versions.node === "26.14.0",
     "plateforme-du-banc-differente",
   );
   const commit = text("git", ["rev-parse", "HEAD"]);

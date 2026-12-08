@@ -41,14 +41,26 @@ const debian = {
   size: 30142298,
   diffId: "sha256:4819483eb3e46dfb249c0b42f3138e2ec3bdcb7b412e4bca96bb9967a86f6c7f",
 };
-// Extract only the Linux Node binary from the LAB-17 layer.
-const nodeCache = {
-  digest: "sha256:0a690412758cdbfe6c01201e8bb7b52446af46948aa16f62a47bcef441c2d1a7",
-  size: 74792782,
+// Node 26.14.0 for Linux arm64 (D69): the Node layer of docker.io/library/node:26.14.0-bookworm-slim
+// (index sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c, the same image as
+// infra/vps/compose.yaml). Its usr/local/bin/node is, byte for byte, bin/node of nodejs.org's signed
+// node-v26.14.0-linux-arm64 archive. Since Node 25 the Linux binaries also need libatomic.so.1,
+// which the Debian base layer lacks: it comes from the same layer, pinned by its own digest.
+export const linuxNode = {
+  layer: {
+    digest: "sha256:fc01327d1a66bb990108431d24ff43dfd7aab847b36ab9a9935a1fbdc4d7ab19",
+    size: 56405005,
+  },
+  member: "usr/local/bin/node",
+  libatomic: {
+    member: "usr/lib/aarch64-linux-gnu/libatomic.so.1.2.0",
+    path: "/usr/lib/aarch64-linux-gnu/libatomic.so.1",
+    sha256: "c90c21008853899dfa102eeaa43b703c2bf41553dd56b13aac6da2803d5884b7",
+  },
 };
 export const apiRuntime = {
   executable: "/usr/bin/node",
-  nodeSha256: "c8c5721679d8d1a09e9987e345d5f9a64899bb85f7a384783ba8a93e6e62348a",
+  nodeSha256: "af8a513b7d886f8d673095537b603f7c0ab5084090daeaf5c554e95a0f6c211e",
   entrypoint: "/srv/crewmunk/api/dist/main-e3.js",
   user: "65534:65534",
   contextPath: "/state/crewmunk/context.json",
@@ -179,8 +191,10 @@ function sealLayer(root, forbiddenBuildPaths, deployedRoot) {
         );
         const bytes = readFileSync(path);
         const isNode = entry === apiRuntime.executable.slice(1);
+        const isLibatomic = entry === linuxNode.libatomic.path.slice(1);
         requireCheck(
           isNode ||
+            isLibatomic ||
             (!machoOrElf.test(bytes.subarray(0, 4).toString("hex")) &&
               !forbiddenBuildPaths.some((forbidden) => bytes.includes(forbidden))),
           "binaire-ou-chemin-hote-dans-le-paquet-api",
@@ -221,6 +235,43 @@ function sealLayer(root, forbiddenBuildPaths, deployedRoot) {
   return { layer, links, files: entries.length };
 }
 
+// Writes the pinned Linux arm64 Node at apiRuntime.executable under `root`, with the libatomic.so.1
+// it needs, after checking both against their digests. Directories 0755, files 0755 and 0644.
+export function stageLinuxNode(root) {
+  const layer = readCachedBlob(linuxNode.layer);
+  const node = output(tar, ["-xOf", "-", linuxNode.member], { input: layer, maxBuffer: byteLimit });
+  requireCheck(
+    sha256(node) === apiRuntime.nodeSha256 &&
+      node.subarray(0, 6).toString("hex") === "7f454c460201" &&
+      node.readUInt16LE(18) === 183,
+    "node-linux-arm64-divergent",
+  );
+  const libatomic = output(tar, ["-xOf", "-", linuxNode.libatomic.member], {
+    input: layer,
+    maxBuffer: 1024 * 1024,
+  });
+  requireCheck(
+    sha256(libatomic) === linuxNode.libatomic.sha256 &&
+      libatomic.subarray(0, 6).toString("hex") === "7f454c460201" &&
+      libatomic.readUInt16LE(18) === 183,
+    "libatomic-linux-arm64-divergente",
+  );
+  for (const [path, bytes, mode] of [
+    [apiRuntime.executable, node, 0o755],
+    [linuxNode.libatomic.path, libatomic, 0o644],
+  ]) {
+    const target = join(root, path);
+    const parts = dirname(path).slice(1).split("/");
+    for (let depth = 1; depth <= parts.length; depth++) {
+      const directory = join(root, ...parts.slice(0, depth));
+      mkdirSync(directory, { recursive: true, mode: 0o755 });
+      chmodSync(directory, 0o755);
+    }
+    write(target, bytes);
+    chmodSync(target, mode);
+  }
+}
+
 export function prepareApiRelease(lab, commit, alias, runtimeConfig = apiRuntime) {
   requireCheck(
     runtimeConfig === apiRuntime ||
@@ -233,19 +284,7 @@ export function prepareApiRelease(lab, commit, alias, runtimeConfig = apiRuntime
   const runtime = join(lab, "layer");
   const deployed = copyDeployment(source, lab, runtime, deployedRoot);
   mkdirSync(join(runtime, "state"), { mode: 0o755 });
-  const node = output(tar, ["-xOf", "-", "usr/bin/node"], {
-    input: readCachedBlob(nodeCache),
-    maxBuffer: byteLimit,
-  });
-  requireCheck(
-    sha256(node) === apiRuntime.nodeSha256 &&
-      node.subarray(0, 6).toString("hex") === "7f454c460201" &&
-      node.readUInt16LE(18) === 183,
-    "node-linux-arm64-divergent",
-  );
-  const executable = join(runtime, apiRuntime.executable);
-  mkdirSync(dirname(executable), { recursive: true, mode: 0o755 });
-  write(executable, node);
+  stageLinuxNode(runtime);
   const { layer, links, files } = sealLayer(runtime, [source, ROOT], deployedRoot);
   const { store, finish } = createLayout(lab, "api");
   const base = cachedImageLayer(store, debian);
@@ -310,7 +349,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     requireCheck(
       process.platform === "darwin" &&
         process.arch === "arm64" &&
-        process.versions.node === "24.22.1",
+        process.versions.node === "26.14.0",
       "plateforme-du-banc-differente",
     );
     const commit = text("git", ["rev-parse", "HEAD"]);
