@@ -14,6 +14,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -588,14 +589,23 @@ test(
   { skip: !pgBin && "CREWMUNK_PG_BIN_DIR not set" },
   async (t) => {
     const dir = lab(t);
+    const data = join(dir, "data");
     const tool = (name, args, input) => {
       const run = spawnSync(join(pgBin, name), args, { encoding: "utf8", input });
-      assert.equal(run.status, 0, `${name}: ${run.stderr}`);
+      // pg_ctl's own reason is in the server log, not on stderr.
+      const log = existsSync(`${data}.log`) ? readFileSync(`${data}.log`, "utf8").slice(-2000) : "";
+      assert.equal(run.status, 0, `${name}: ${run.stderr}${log}`);
     };
-    const data = join(dir, "data");
     tool("initdb", ["-D", data, "-U", "crewmunk", "--auth=trust"]);
     tool("postgres", ["--single", "-D", data, "postgres"], "CREATE DATABASE crewmunk;\n");
-    const port = 20000 + Math.floor(Math.random() * 20000);
+    // A port the system just handed out, not a random guess that another process may hold.
+    const port = await new Promise((done, fail) => {
+      const probe = createServer().once("error", fail);
+      probe.listen(0, "127.0.0.1", () => {
+        const { port: free } = probe.address();
+        probe.close(() => done(free));
+      });
+    });
     tool("pg_ctl", [
       "-D",
       data,
