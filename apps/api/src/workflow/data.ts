@@ -23,6 +23,7 @@ import {
 } from "@crewmunk/domain";
 import type { FastifyRequest } from "fastify";
 import { E1Error, uuidShape } from "../access.js";
+import { writeOutboxEvent } from "../outbox.js";
 import type { ApplicationServices } from "../services.js";
 import type { FileArtifactStore } from "../workshop/artifacts.js";
 import { IntegrityOutcome, ownedConversation } from "../workshop/data.js";
@@ -121,19 +122,16 @@ export async function user(c: PoolClient, id: string) {
   if (!r.rowCount) throw new E1Error("NOT_FOUND");
   return r.rows[0];
 }
-export async function outbox(
+/** A workflow event, keyed `<type>:<id>` (writeOutboxEvent, outbox.ts). */
+export const outbox = (
   c: PoolClient,
   p: string,
   u: string,
   type: string,
   id: string,
   payload: object = { id },
-) {
-  await c.query(
-    "INSERT INTO outbox_events(id,event_key,project_id,actor_user_id,type,payload) VALUES($1,$2,$3,$4,$5,$6)",
-    [randomUUID(), `${type}:${id}`, p, u, type, JSON.stringify(payload)],
-  );
-}
+) =>
+  writeOutboxEvent(c, { projectId: p, actorUserId: u, type, eventKey: `${type}:${id}`, payload });
 export async function version(c: PoolClient, id: string) {
   await c.query(
     "UPDATE workflow_requests SET version=version+1,updated_at=clock_timestamp() WHERE id=$1",
