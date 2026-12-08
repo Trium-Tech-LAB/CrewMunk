@@ -123,3 +123,26 @@ test("HANG-04 an opted-in control still needs a failing run and a bounded output
   const overflow = { status: null, stdout: hung, stderr: "", error: { code: "ENOBUFS" } };
   assert.equal(judge(overflow, [], /already aborted/, hang).detected, false);
 });
+
+// On GitHub runners vitest colours its output (FORCE_COLOR) and adds an `::error` workflow
+// command per failed test, which repeats the timeout outside the FAIL block (CI-3).
+test("HANG-05 colours and GitHub annotations neither hide nor void an opted-in hang", () => {
+  const paint = (text) =>
+    text
+      .replace(" FAIL ", "\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m")
+      .replace("×", "\u001b[31m×\u001b[39m");
+  const annotation =
+    "::error file=/tmp/x/test/go-pilot-executor.test.ts,title=test/go-pilot-executor.test.ts > a run refused as already aborted leaves the driver free,line=619,column=3::Error: Test timed out in 5000ms.%0A";
+  assert.equal(judged(`${paint(hung)}\n${annotation}`, /already aborted/, hang).detected, true);
+  // The annotation of another test's timeout is still a stray timeout.
+  const other = annotation.replace(
+    "a run refused as already aborted leaves the driver free",
+    "a different test",
+  );
+  assert.equal(judged(`${paint(hung)}\n${other}`, /already aborted/, hang).detected, true);
+  const otherBlock = block("a different test", "Error: Test timed out in 5000ms.");
+  assert.equal(
+    judged(`${paint(hung)}\n${paint(otherBlock)}`, /already aborted/, hang).detected,
+    false,
+  );
+});
