@@ -9,14 +9,11 @@
 // `bind`; the actor email names the audited actor, an existing member of every organisation that
 // has members on the restored copy, decided like any other member and refused once removed.
 import { createHash } from "node:crypto";
-import { type PoolClient, createDatabase } from "@crewmunk/db";
+import type { PoolClient } from "@crewmunk/db";
 import { removeProjectMember } from "./e1.js";
-import { Refusal, actorOf } from "./host-operator.js";
+import { Refusal, actorOf, hostTransaction, runHostCommand, withClient } from "./host-operator.js";
 import { enterRestoreQuarantine } from "./restore-continuity.js";
 import { observeEffectIntent } from "./workflow/effect-ledger.js";
-
-// The COMMIT itself failed: the transaction may or may not have committed.
-class CommitUnknown extends Error {}
 
 const usage = `usage: restore-reconcile.js status
   | member <email> keep|remove <actor email>
@@ -447,23 +444,6 @@ async function resume(c: PoolClient, actorEmail: string) {
   return { status: "resumed", backupId, admissions: "drained" };
 }
 
-async function transaction<T>(c: PoolClient, work: () => Promise<T>) {
-  await c.query("BEGIN");
-  try {
-    await c.query("SET LOCAL lock_timeout = '3s'");
-    const result = await work();
-    try {
-      await c.query("COMMIT");
-    } catch (cause) {
-      throw new CommitUnknown("commit failed", { cause });
-    }
-    return result;
-  } catch (error) {
-    await c.query("ROLLBACK").catch(() => {});
-    throw error;
-  }
-}
-
 // Flags first, then positionals: `--evidence <ref>`, `--cap <id>`, `--cost <cents>`.
 function parse(args: string[]) {
   const flags: Record<string, string> = {};
@@ -492,84 +472,60 @@ const evidence = (value: string | undefined) => {
   return value;
 };
 
-// Busy rows, a deadlock or a lock held past the timeout: wait for it, then rerun.
-const busy = (error: unknown) =>
-  ["55P03", "40P01"].includes(((error ?? {}) as { code?: string }).code ?? "");
-// The error's class, PostgreSQL code and message, never the connection URL, which no error carries.
-const cause = (error: unknown) => {
-  const { code, message } = (error ?? {}) as { code?: string; message?: string };
-  return `${(error as object | null)?.constructor?.name ?? "Error"}${code ? ` ${code}` : ""}: ${message ?? String(error)}`;
-};
-
-let pool: ReturnType<typeof createDatabase>["pool"] | undefined;
-try {
-  const [command, ...args] = process.argv.slice(2);
-  const { flags, rest } = parse(args);
-  let work: (c: PoolClient) => Promise<object>;
-  let read = false;
-  if (command === "status" && !args.length) {
-    read = true;
-    work = status;
-  } else if (command === "member" && rest.length === 3 && !Object.keys(flags).length) {
-    const [email = "", decision = "", actor = ""] = rest;
-    if (!["keep", "remove"].includes(decision) || !email || !actor) throw new Refusal(usage);
-    work = (c) => member(c, email, decision, actor);
-  } else if (command === "effects" && !args.length) {
-    read = true;
-    work = effects;
-  } else if (command === "effects" && rest[0] === "observe" && rest.length === 4) {
-    const [, runId = "", intentId = "", actor = ""] = rest;
-    const ref = evidence(flags.evidence);
-    const cost = flags.cost === undefined ? undefined : cents(flags.cost);
-    if (!uuid.test(runId) || !uuid.test(intentId) || flags.cap || flags["inert-not-sent"])
-      throw new Refusal(usage);
-    work = (c) => observe(c, runId, intentId, ref, actor, cost);
-  } else if (command === "effects" && rest[0] === "not-sent" && rest.length === 4) {
-    const [, runId = "", intentId = "", actor = ""] = rest;
-    const ref = evidence(flags.evidence);
-    if (
-      !uuid.test(runId) ||
-      !uuid.test(intentId) ||
-      flags.cap ||
-      flags.cost ||
-      flags["inert-not-sent"]
-    )
-      throw new Refusal(usage);
-    work = (c) => notSent(c, runId, intentId, ref, actor);
-  } else if (command === "spend" && rest.length === 2 && flags.cost === undefined) {
-    const [amount, actor = ""] = rest;
-    const value = cents(amount);
-    const ref = evidence(flags.evidence);
-    if (flags.cap !== undefined && !uuid.test(flags.cap)) throw new Refusal(usage);
-    work = (c) => spend(c, value, ref, actor, flags.cap, flags["inert-not-sent"] === "yes");
-  } else if (command === "resume" && rest.length === 1 && !Object.keys(flags).length) {
-    const [actor = ""] = rest;
-    work = (c) => resume(c, actor);
-  } else throw new Refusal(usage);
-  const url = process.env.CREWMUNK_DATABASE_URL;
-  if (!url) throw new Refusal("CREWMUNK_DATABASE_URL is not set.");
-  pool = createDatabase(url, true).pool;
-  // A copy restored since the last API start is entered first, as the API would.
-  await enterRestoreQuarantine(pool);
-  const c = await pool.connect();
-  try {
-    console.log(JSON.stringify(read ? await work(c) : await transaction(c, () => work(c))));
-  } finally {
-    c.release();
-  }
-} catch (error) {
-  console.error(
-    `restore-reconcile: ${
-      error instanceof Refusal
-        ? error.message
-        : error instanceof CommitUnknown
-          ? `the commit failed (${cause(error.cause)}); the state is unknown. Run status before anything else.`
-          : busy(error)
-            ? "CAPACITY_BUSY: another change holds these rows; nothing changed. Wait for it, then rerun."
-            : `refused (${cause(error)}); nothing changed.`
-    }`,
-  );
-  process.exitCode = 1;
-} finally {
-  await pool?.end();
-}
+await runHostCommand(
+  "restore-reconcile",
+  {
+    commitUnknown: "Run status before anything else.",
+    busy: "CAPACITY_BUSY: another change holds these rows; nothing changed. Wait for it, then rerun.",
+  },
+  () => {
+    const [command, ...args] = process.argv.slice(2);
+    const { flags, rest } = parse(args);
+    let work: (c: PoolClient) => Promise<object>;
+    let read = false;
+    if (command === "status" && !args.length) {
+      read = true;
+      work = status;
+    } else if (command === "member" && rest.length === 3 && !Object.keys(flags).length) {
+      const [email = "", decision = "", actor = ""] = rest;
+      if (!["keep", "remove"].includes(decision) || !email || !actor) throw new Refusal(usage);
+      work = (c) => member(c, email, decision, actor);
+    } else if (command === "effects" && !args.length) {
+      read = true;
+      work = effects;
+    } else if (command === "effects" && rest[0] === "observe" && rest.length === 4) {
+      const [, runId = "", intentId = "", actor = ""] = rest;
+      const ref = evidence(flags.evidence);
+      const cost = flags.cost === undefined ? undefined : cents(flags.cost);
+      if (!uuid.test(runId) || !uuid.test(intentId) || flags.cap || flags["inert-not-sent"])
+        throw new Refusal(usage);
+      work = (c) => observe(c, runId, intentId, ref, actor, cost);
+    } else if (command === "effects" && rest[0] === "not-sent" && rest.length === 4) {
+      const [, runId = "", intentId = "", actor = ""] = rest;
+      const ref = evidence(flags.evidence);
+      if (
+        !uuid.test(runId) ||
+        !uuid.test(intentId) ||
+        flags.cap ||
+        flags.cost ||
+        flags["inert-not-sent"]
+      )
+        throw new Refusal(usage);
+      work = (c) => notSent(c, runId, intentId, ref, actor);
+    } else if (command === "spend" && rest.length === 2 && flags.cost === undefined) {
+      const [amount, actor = ""] = rest;
+      const value = cents(amount);
+      const ref = evidence(flags.evidence);
+      if (flags.cap !== undefined && !uuid.test(flags.cap)) throw new Refusal(usage);
+      work = (c) => spend(c, value, ref, actor, flags.cap, flags["inert-not-sent"] === "yes");
+    } else if (command === "resume" && rest.length === 1 && !Object.keys(flags).length) {
+      const [actor = ""] = rest;
+      work = (c) => resume(c, actor);
+    } else throw new Refusal(usage);
+    return async (pool) => {
+      // A copy restored since the last API start is entered first, as the API would.
+      await enterRestoreQuarantine(pool);
+      return withClient(pool, (c) => (read ? work(c) : hostTransaction(c, () => work(c))));
+    };
+  },
+);
