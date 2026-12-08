@@ -1,0 +1,54 @@
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import * as authSchema from "./auth-schema.js";
+import * as applicationSchema from "./schema.js";
+import * as workshopSchema from "./workshop-schema.js";
+
+export * from "./auth-schema.js";
+export * from "./schema.js";
+export * from "./workshop-schema.js";
+export { migrateDatabase } from "./migrate.js";
+
+export function createDatabase(connectionString: string) {
+  let url: URL;
+  let username: string;
+  let password: string;
+  try {
+    url = new URL(connectionString);
+    username = decodeURIComponent(url.username);
+    password = decodeURIComponent(url.password);
+  } catch {
+    throw new Error("Configuration PostgreSQL locale invalide.");
+  }
+  if (
+    !["postgres:", "postgresql:"].includes(url.protocol) ||
+    url.hostname !== "127.0.0.1" ||
+    url.pathname !== "/crewmunk_test" ||
+    !url.port ||
+    Number(url.port) < 1 ||
+    !username ||
+    !password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error("Configuration PostgreSQL locale invalide.");
+  }
+  // URL parameters and inherited SSL settings must never redirect this local harness connection.
+  const pool = new Pool({
+    host: url.hostname,
+    port: Number(url.port),
+    user: username,
+    password,
+    database: "crewmunk_test",
+    ssl: false,
+    max: 5,
+    connectionTimeoutMillis: 3000,
+    statement_timeout: 5000,
+  });
+  const db = drizzle(pool, { schema: { ...authSchema, ...applicationSchema, ...workshopSchema } });
+  return { pool, db };
+}
+
+export type Database = ReturnType<typeof createDatabase>["db"];
+
+export type { Pool, PoolClient } from "pg";

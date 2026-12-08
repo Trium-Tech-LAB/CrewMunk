@@ -1,6 +1,5 @@
 // Run after the workspace build, in the exclusive native PostgreSQL recipe window.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,27 +10,18 @@ import {
   migrateDatabase,
   migrateKnownLocalDatabase,
 } from "../../packages/db/dist/index.js";
-import { ROOT, createPostgresResource } from "../e2/run.mjs";
+import { createPostgresResource } from "../e2/run.mjs";
+import { priorMigrations } from "./prior-migrations.mjs";
 
 const baseline = "9d9f5efb0b907ad423e9af85e50c7bd0ad273814";
 const irisProofRevision = "bc8cbc1c68dfe0efd6fbca361322baca44a7a651";
-
-async function archiveMigrations(revision, target) {
-  await mkdir(target, { mode: 0o700 });
-  const archive = execFileSync("git", ["archive", revision, "packages/db/migrations"], {
-    cwd: ROOT,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  execFileSync("tar", ["-x", "-C", target], { input: archive });
-  return join(target, "packages/db/migrations");
-}
 
 async function verifyUpgrade() {
   await using clean = new AsyncDisposableStack();
   const lab = await realpath(await mkdtemp(join(tmpdir(), "crewmunk-iris-upgrade-")));
   clean.defer(() => rm(lab, { recursive: true, force: true }));
-  const priorMigrations = await archiveMigrations(baseline, join(lab, "prior"));
-  const irisMigrations = await archiveMigrations(irisProofRevision, join(lab, "iris"));
+  const prior = await priorMigrations(baseline, join(lab, "prior"));
+  const irisMigrations = await priorMigrations(irisProofRevision, join(lab, "iris"));
   const stateRoot = join(lab, "postgres");
   await mkdir(stateRoot, { mode: 0o700 });
   const resource = await createPostgresResource({ stateRoot, evidenceDir: join(lab, "logs") });
@@ -40,8 +30,8 @@ async function verifyUpgrade() {
   const { db, pool } = database;
   clean.defer(() => pool.end());
 
-  await migrateDatabase(db, priorMigrations);
-  await assertDatabaseMigrationsCurrent(pool, priorMigrations);
+  await migrateDatabase(db, prior);
+  await assertDatabaseMigrationsCurrent(pool, prior);
   const migrationsBefore = (
     await pool.query("SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations")
   ).rows[0].count;

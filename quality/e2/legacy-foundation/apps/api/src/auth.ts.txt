@@ -1,0 +1,84 @@
+import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import {
+  type Database,
+  account,
+  accountRelations,
+  session,
+  sessionRelations,
+  user,
+  userRelations,
+  verification,
+} from "@crewmunk/db";
+import { betterAuth } from "better-auth";
+
+export interface E1RuntimeConfig {
+  databaseUrl: string;
+  authSecret: string;
+  apiOrigin: string;
+  webOrigin: string;
+}
+
+export function validateRuntimeConfig(config: E1RuntimeConfig): E1RuntimeConfig {
+  try {
+    if (
+      typeof config.databaseUrl !== "string" ||
+      !config.databaseUrl ||
+      typeof config.authSecret !== "string" ||
+      Buffer.byteLength(config.authSecret) < 32
+    )
+      throw new Error();
+    for (const value of [config.apiOrigin, config.webOrigin]) {
+      const url = new URL(value);
+      if (
+        url.protocol !== "http:" ||
+        url.hostname !== "127.0.0.1" ||
+        !url.port ||
+        url.origin !== value
+      )
+        throw new Error();
+    }
+  } catch {
+    throw new Error("Configuration E1 locale invalide.");
+  }
+  return config;
+}
+
+export function createRuntimeAuth(db: Database, config: E1RuntimeConfig) {
+  validateRuntimeConfig(config);
+  return betterAuth({
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema: {
+        user,
+        session,
+        account,
+        verification,
+        userRelations,
+        sessionRelations,
+        accountRelations,
+      },
+    }),
+    baseURL: config.apiOrigin,
+    secret: config.authSecret,
+    trustedOrigins: [config.webOrigin],
+    logger: { disabled: true },
+    emailAndPassword: { enabled: true, disableSignUp: true },
+    session: { expiresIn: 3600, disableSessionRefresh: true, cookieCache: { enabled: false } },
+    advanced: {
+      cookiePrefix: "crewmunk-e1",
+      useSecureCookies: false,
+      defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
+    },
+  });
+}
+
+export function runtimeConfigFromEnvironment(
+  env: NodeJS.ProcessEnv = process.env,
+): E1RuntimeConfig {
+  return validateRuntimeConfig({
+    databaseUrl: env.CREWMUNK_DATABASE_URL ?? "",
+    authSecret: env.CREWMUNK_AUTH_SECRET ?? "",
+    apiOrigin: env.CREWMUNK_API_ORIGIN ?? "",
+    webOrigin: env.CREWMUNK_WEB_ORIGIN ?? "",
+  });
+}

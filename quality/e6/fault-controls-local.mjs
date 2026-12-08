@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { staleGuards } from "./fault-guards.mjs";
 import { judge, run } from "./fault-run.mjs";
 import { concurrencyFromEnv, planSchedule, runPool } from "./fault-schedule.mjs";
 import { failureTail } from "./fault-tail.mjs";
@@ -4089,6 +4090,25 @@ if (process.argv[2] === "--list") {
   );
   process.exit(0);
 }
+const readGuarded = (file) => readFileSync(join(root, file), "utf8");
+function exitOnStaleGuards(chosen) {
+  const stale = staleGuards(chosen, readGuarded);
+  for (const { id, file, find, count, error } of stale)
+    console.error(
+      `${id}: guard text occurs ${count} times in ${file}${error ? ` (${error})` : ""}: ${find}`,
+    );
+  if (stale.length) process.exit(1);
+}
+// After a build, without a clone: every guard text of every control occurs once (Speed 1).
+if (process.argv[2] === "--check-guards") {
+  if (process.argv.length > 3) {
+    console.error("Usage: node quality/e6/fault-controls-local.mjs --check-guards");
+    process.exit(1);
+  }
+  exitOnStaleGuards(controls);
+  console.log(`${controls.length} fault controls: every guard text occurs once`);
+  process.exit(0);
+}
 const only = process.argv[2];
 const selected = controls.filter((x) => !only || x.id === only);
 // An unknown or empty control set must not report success.
@@ -4133,12 +4153,7 @@ function distDigest() {
 }
 const distSha256 = distDigest();
 // Check every selected guard before the first clone, so a stale one fails in seconds, not mid-run.
-for (const control of selected) {
-  const source = readFileSync(join(root, control.file), "utf8");
-  for (const [find] of control.edits ?? [[control.find]]) {
-    assert.equal(source.split(find).length, 2, `${control.id}: guard text must occur once`);
-  }
-}
+exitOnStaleGuards(selected);
 async function runControl(control) {
   const clone = mkdtempSync(join(tmpdir(), `crewmunk-fault-${control.id}-`));
   try {

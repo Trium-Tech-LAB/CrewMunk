@@ -55,7 +55,7 @@ jobs:
           e8-update-node e8-backup-r2-node
           e4-sandbox-py pigo-py e4-pigo-node
           harness-corpus-py harness-corpus-node
-          bootstrap e7-node e6-fault-tail-node desktop-test
+          bootstrap e7-node e6-fault-tail-node e6-fault-guards public-clone-node desktop-test
       - name: Step durations
         if: always()
         run: cat .cache/speed1/summary.txt 2>/dev/null || true

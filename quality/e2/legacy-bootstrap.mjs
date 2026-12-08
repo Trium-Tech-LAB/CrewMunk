@@ -1,12 +1,23 @@
 // Public test setup only. Never imported by the product API or used to bypass its guard.
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+// The accepted foundation's sources, as commit ee46ca71bce26736273085b23394b08ccf92d7d5 held them
+// in the private development history, kept here so a public clone runs the recipe without it.
 export const LEGACY_BOOTSTRAP_COMMIT = "ee46ca71bce26736273085b23394b08ccf92d7d5";
+const LEGACY_FOUNDATION = join(ROOT, "quality/e2/legacy-foundation");
 export const LEGACY_BOOTSTRAP_SOURCE_SHA256 = {
   auth: "e7019d4f0f69f993f507a86cd68024ed3ecbe90d9664ec93e5bfa3b8e608aa7d",
   fixture: "834d133a5cc140b1f8e89a988fe1e867dd3e79087d3d3fc60aa67dd78341e652",
@@ -21,10 +32,7 @@ export const LEGACY_BOOTSTRAP_DB_SHA256 = {
   migrate: "02febb27c8d5e9252f1cfee7bd1df59446af6f2cbfc5053a6f6bc33be6bfc5f6",
 };
 async function transpilePinned(directory, file, expected, output, useLegacyDb = false) {
-  const source = execFileSync("git", ["show", `${LEGACY_BOOTSTRAP_COMMIT}:${file}`], {
-    cwd: ROOT,
-    encoding: "utf8",
-  });
+  const source = await readFile(join(LEGACY_FOUNDATION, `${file}.txt`), "utf8");
   if (createHash("sha256").update(source).digest("hex") !== expected)
     throw new Error("Source de bootstrap différente de la fondation acceptée.");
   let javascript = ts.transpileModule(source, {
