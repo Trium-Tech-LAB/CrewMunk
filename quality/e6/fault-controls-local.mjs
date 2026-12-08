@@ -4158,7 +4158,18 @@ function distDigest() {
 const distSha256 = distDigest();
 // Check every selected guard before the first clone, so a stale one fails in seconds, not mid-run.
 exitOnStaleGuards(selected);
+// One progress line per control on stderr (stdout carries only the receipt): a shard that hits
+// its job timeout still names the controls it finished and the one it was running.
 async function runControl(control) {
+  const started = Date.now();
+  console.error(`[fault] ${control.id} started`);
+  const result = await runOneControl(control);
+  console.error(
+    `[fault] ${control.id} ${result.detected ? "detected" : "MISSED"} exit=${result.exitCode} ${Math.round((Date.now() - started) / 1000)}s`,
+  );
+  return result;
+}
+async function runOneControl(control) {
   const clone = mkdtempSync(join(tmpdir(), `crewmunk-fault-${control.id}-`));
   try {
     // ponytail: whole-checkout clone, copy-on-write on macOS (APFS) and on reflink file systems.
