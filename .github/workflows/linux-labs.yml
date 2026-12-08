@@ -1,0 +1,111 @@
+# Survey of the Mac-only retest steps on Linux (M3 lot CI-2): each step runs alone, in parallel,
+# with the E2 PostgreSQL resource on a native PostgreSQL 18 (CREWMUNK_CONTAINER_RUNTIME=native)
+# instead of Apple `container`. Steps that pass here move to Speed 1; the others stay on the Mac
+# (Speed 2) with the reason recorded. Not a required check: a red cell reports a step that still
+# needs the Mac, not a regression.
+#
+# Safety: as Speed 1 (GitHub-hosted runners, no secrets, read-only token not kept by the checkout,
+# third-party actions pinned to a full commit SHA).
+name: Linux labs survey
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-labs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  step:
+    name: ${{ matrix.step }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        step:
+          - e2-api
+          - e3-api
+          - e3-browser
+          - e6-active-revocation-local
+          - e6-authority-outage-local
+          - e6-authority-race-local
+          - e6-budget-reconciliation-local
+          - e6-dispatch-pin-local
+          - e6-effect-authority-local
+          - e6-effect-fence-local
+          - e6-go-pilot-authority-local
+          - e6-handover-owner-local
+          - e6-heldout-review-local
+          - e6-hostile-output-local
+          - e6-iris-acceptance-migration-local
+          - e6-people-access-migration-local
+          - e6-execution-profiles-migration-local
+          - e6-iris-autonomy-local
+          - e6-member-continuity-local
+          - e6-named-handover-local
+          - e6-parallel-worker-local
+          - e6-pilot-effect-authority-local
+          - e6-private-context-local
+          - e6-role-quorum-local
+          - e6-screen-routes-local
+          - e6-shared-budget-http-local
+          - e6-shared-budget-local
+          - e6-stream-authority-local
+          - e6-stream-load-local
+          - e6-worker-fence-local
+          - e6-two-api-process-local
+          - e6-worker-progress-local
+          - e6-workflow-logout-local
+          - e6-workflow-slot-migration-local
+          - e6-profile-saturation-local
+          - forge03
+          - forge04
+          - forge05
+          - forge07
+          - e3-git-build
+          - e10-pilot
+          - iris-maps
+          - e8-restore-local
+          - e8-https-proxy-origin-local
+          - vps-deploy-local
+          - pi-go-stack-local
+          - e4-go-pilot-launcher-local
+    env:
+      CREWMUNK_CONTAINER_RUNTIME: native
+      CREWMUNK_PG_BIN_DIR: /usr/lib/postgresql/18/bin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Private TMPDIR, pnpm, zsh, PostgreSQL 18 (PGDG)
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/tmp"
+          echo "TMPDIR=$RUNNER_TEMP/tmp" >> "$GITHUB_ENV"
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-18 zsh
+          mkdir -p .cache/desktop-runtime/stage/solo/postgres
+          ln -s /usr/lib/postgresql/18/bin .cache/desktop-runtime/stage/solo/postgres/bin
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          implementation/integration-retest/speed1.sh build
+      - name: Chromium for Playwright
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          mkdir -p .cache
+          ln -s "$HOME/.cache/ms-playwright" .cache/ms-playwright
+      - name: Step
+        run: implementation/integration-retest/speed1.sh "${{ matrix.step }}"
+      - name: Log tail
+        if: failure()
+        run: tail -n 80 ".cache/speed1/${{ matrix.step }}.log" || true

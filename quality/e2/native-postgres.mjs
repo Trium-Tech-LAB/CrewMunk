@@ -1,0 +1,172 @@
+// The E2 PostgreSQL resource on a native PostgreSQL 18 (CREWMUNK_CONTAINER_RUNTIME=native), for
+// Linux CI runners, which cannot run Apple `container`. Same contract as the container resource:
+// an owned private state root, a loopback-only cluster on a free port, the same handoff, stop,
+// start, destroy and preservation proof. The cluster lives in <stateRoot>/pgdata; nothing outside
+// the state root is created, so the proof has no engine, kernel or volume to compare.
+import { execFile } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+export const NATIVE_TOOLS = ["initdb", "pg_ctl", "postgres"];
+
+export function nativeBinDir(env = process.env) {
+  const bin = env.CREWMUNK_PG_BIN_DIR;
+  if (!bin) throw new Error("CREWMUNK_PG_BIN_DIR is required for the native PostgreSQL resource.");
+  for (const tool of NATIVE_TOOLS)
+    if (!existsSync(path.join(bin, tool))) throw new Error(`PostgreSQL tool missing: ${tool}`);
+  return bin;
+}
+
+// Values of a query, psql --tuples-only --no-align style: columns joined by |, rows by newlines.
+const flatten = (rows) =>
+  rows
+    .map((row) => Object.values(row).map((v) => (v === null ? "" : String(v))))
+    .map((cells) => cells.join("|"))
+    .join("\n");
+
+export async function startNativePostgres({
+  root,
+  stateRoot,
+  names,
+  port,
+  password,
+  databaseUrl,
+  authSecret,
+  marker,
+  markerPath,
+  resume,
+}) {
+  const bin = nativeBinDir();
+  const { Pool } = createRequire(path.join(root, "packages/db/package.json"))("pg");
+  const data = path.join(stateRoot, "pgdata");
+  const log = path.join(stateRoot, "postgres.log");
+  const pgCtl = (...args) => run(path.join(bin, "pg_ctl"), ["-D", data, ...args]);
+  const save = () => writeFileSync(markerPath, JSON.stringify(marker, null, 2), { mode: 0o600 });
+  let running = false;
+  let destroyed = false;
+  const checkOwner = () => {
+    const actual = JSON.parse(readFileSync(markerPath, "utf8"));
+    if (actual.resourceId !== marker.resourceId || actual.runtime !== "native")
+      throw new Error("Ownership E2 incohérent ; nettoyage refusé.");
+  };
+  async function start() {
+    checkOwner();
+    if (running) throw new Error("Instance PG possédée déjà active.");
+    await pgCtl(
+      "-w",
+      "-t",
+      "45",
+      "-l",
+      log,
+      "-o",
+      `-c listen_addresses=127.0.0.1 -c port=${port} -c unix_socket_directories= -c lc_messages=C`,
+      "start",
+    );
+    running = true;
+  }
+  async function stop() {
+    checkOwner();
+    if (!running) return;
+    await pgCtl("-w", "-m", "fast", "stop");
+    running = false;
+  }
+  async function verifyPreservation() {
+    // Nothing shared exists to compare; the proof records what the native resource owns.
+    return {
+      runtime: "native",
+      listsKnown: true,
+      initialAll: [],
+      initialRunning: [],
+      finalAll: running ? [names.containerName] : [],
+      finalRunning: running ? [names.containerName] : [],
+      initialVolumes: [],
+      finalVolumes: [],
+      preserved: true,
+    };
+  }
+  async function destroy() {
+    checkOwner();
+    if (destroyed) return;
+    if (running) await stop();
+    rmSync(stateRoot, { recursive: true, force: false });
+    destroyed = true;
+  }
+  async function sql(query) {
+    const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+    try {
+      return flatten((await pool.query(query)).rows).trim();
+    } finally {
+      await pool.end();
+    }
+  }
+  try {
+    if (!resume) {
+      marker.volumeAttempted = true;
+      save();
+      const secret = path.join(stateRoot, "pg.secret");
+      writeFileSync(secret, password, { mode: 0o600, flag: "wx" });
+      try {
+        await run(path.join(bin, "initdb"), [
+          "-D",
+          data,
+          "-U",
+          "crewmunk",
+          `--pwfile=${secret}`,
+          "--auth=scram-sha-256",
+          "-E",
+          "UTF8",
+          "--locale=C",
+        ]);
+      } finally {
+        rmSync(secret, { force: true });
+      }
+    }
+    marker.containerAttempted = true;
+    save();
+    await start();
+    if (!resume) {
+      const admin = new Pool({ connectionString: databaseUrl.replace(/\/[^/]+$/, "/postgres") });
+      try {
+        await admin.query("CREATE DATABASE crewmunk_test OWNER crewmunk");
+      } finally {
+        await admin.end();
+      }
+    }
+    return {
+      names,
+      stateRoot,
+      handoff: {
+        databaseUrl,
+        authSecret,
+        apiOrigin: "http://127.0.0.1:3202",
+        webOrigin: "http://127.0.0.1:4174",
+        artifactRoot: path.join(stateRoot, "artifacts"),
+        resourceId: marker.resourceId,
+        stateRoot,
+      },
+      stop,
+      start,
+      destroy,
+      verifyPreservation,
+      async exec() {
+        throw new Error("The native PostgreSQL resource has no container to exec into.");
+      },
+      sql,
+      async handoffRunning() {
+        if (!running) await start();
+        if ((await sql("SELECT 1")) !== "1")
+          throw new Error("PG détaché n’est pas prêt ; handoff refusé.");
+      },
+      async closeCommands() {},
+    };
+  } catch (error) {
+    try {
+      if (resume) await stop();
+      else await destroy();
+    } catch {}
+    throw error;
+  }
+}

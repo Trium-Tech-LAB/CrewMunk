@@ -224,6 +224,7 @@ import {
 import { createServer } from "node:net";
 
 const CONTAINER = "/usr/local/bin/container";
+import { startNativePostgres } from "./native-postgres.mjs";
 const PG_IMAGE =
   "docker.io/library/postgres@sha256:41fc5342eefba6cc2ccda736aaf034bbbb7c3df0fdb81516eba1ba33f360162c";
 export async function availablePort(port = 0) {
@@ -244,9 +245,12 @@ export async function createPostgresResource({
   resume = false,
   resumeState,
 }) {
-  // shortcut: this resource drives /usr/local/bin/container only; port it before accepting docker.
-  if ((process.env.CREWMUNK_CONTAINER_RUNTIME ?? "container") !== "container")
-    throw new Error("The E2 PostgreSQL resource runs on Apple Container only.");
+  // Apple Container on the build Mac; a native PostgreSQL 18 on Linux CI (native-postgres.mjs).
+  const runtime = process.env.CREWMUNK_CONTAINER_RUNTIME ?? "container";
+  if (runtime !== "container" && runtime !== "native")
+    throw new Error(
+      "The E2 PostgreSQL resource runs on Apple Container or native PostgreSQL only.",
+    );
   if (resumeState !== undefined && !resume) throw new Error("État de reprise sans reprise refusé.");
   const prior = resume ? (resumeState ?? readRecipeState(requestedRoot)) : null;
   const info = lstatSync(requestedRoot);
@@ -291,6 +295,7 @@ export async function createPostgresResource({
     engineStarted: false,
     volumeAttempted: false,
     containerAttempted: false,
+    ...(runtime === "native" && { runtime }),
   };
   if (!resume)
     writeFileSync(markerPath, JSON.stringify(marker, null, 2), { flag: "wx", mode: 0o600 });
@@ -300,6 +305,22 @@ export async function createPostgresResource({
       JSON.stringify({ databaseUrl, authSecret }),
       { flag: "wx", mode: 0o600 },
     );
+  if (runtime === "native") {
+    if (resume && prior?.resource.runtime !== "native")
+      throw new Error("Ressource native de reprise non possédée ou active.");
+    return startNativePostgres({
+      root: ROOT,
+      stateRoot,
+      names,
+      port,
+      password,
+      databaseUrl,
+      authSecret,
+      marker: resume ? prior.resource : marker,
+      markerPath,
+      resume,
+    });
+  }
   const save = () => {
     if (!resume) writeFileSync(markerPath, JSON.stringify(marker, null, 2), { mode: 0o600 });
   };
