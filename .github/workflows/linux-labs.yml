@@ -6,7 +6,9 @@
 #
 # Not listed, they stay on the Mac: the E8 OCI labs (e8-*, vps-deploy-local) drive engine lifecycle,
 # images and JSON inventories that are Apple-shaped (quality/e8/README.md, "Container runtime
-# selector"); the fault bench (APFS clones); the DMG build and smoke; e1-* (own Apple runner).
+# selector"); the fault bench (APFS clones); the DMG build and smoke; e1-* (own Apple runner);
+# e3-git-build and e10-pilot, whose Git build executor runs in Apple `container`
+# (apps/api/src/workflow/git-build-executor.ts).
 #
 # Safety: as Speed 1 (GitHub-hosted runners, no secrets, read-only token not kept by the checkout,
 # third-party actions pinned to a full commit SHA).
@@ -72,8 +74,6 @@ jobs:
           - forge04
           - forge05
           - forge07
-          - e3-git-build
-          - e10-pilot
           - iris-maps
           - pi-go-stack-local
           - e4-go-pilot-launcher-local
@@ -96,6 +96,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends postgresql-18 zsh
           mkdir -p .cache/desktop-runtime/stage/solo/postgres
           ln -s /usr/lib/postgresql/18/bin .cache/desktop-runtime/stage/solo/postgres/bin
+          # On PATH too: labs and the E4/Pi launchers hand their children an allowlisted
+          # environment that keeps PATH but not CREWMUNK_PG_BIN_DIR (quality/e2/native-postgres.mjs).
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - name: Install and build
         run: |
           pnpm install --frozen-lockfile
@@ -111,6 +114,8 @@ jobs:
         if: failure()
         run: |
           tail -n 80 ".cache/speed1/${{ matrix.step }}.log" || true
-          # The labs' own failure records and the native resource's trace (no credentials).
-          find implementation/evidence -newer package.json \( -name FAILURE.json -o -name native-postgres.log \) \
-            -exec sh -c 'echo "== $1"; tail -n 40 "$1"' _ {} \; 2>/dev/null || true
+          # The labs' own failure and cleanup records, the native resource's trace and the browser
+          # tests' output: the command runner writes its logs redacted (no credentials).
+          find implementation/evidence -newer package.json \( -name FAILURE.json -o -name RESULT.json \
+            -o -name CLEANUP_REQUIRED.json -o -name native-postgres.log -o -path '*/processes/*tests*.log' \) \
+            -exec sh -c 'echo "== $1"; tail -n 60 "$1"' _ {} \; 2>/dev/null || true

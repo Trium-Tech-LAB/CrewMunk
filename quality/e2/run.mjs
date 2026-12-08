@@ -239,6 +239,9 @@ export async function availablePort(port = 0) {
   );
   return value;
 }
+/** Apple Container exists on macOS only: elsewhere the resource is a native PostgreSQL. */
+export const defaultRuntime = (platform = process.platform) =>
+  platform === "darwin" ? "container" : "native";
 export async function createPostgresResource({
   stateRoot: requestedRoot,
   evidenceDir,
@@ -246,7 +249,9 @@ export async function createPostgresResource({
   resumeState,
 }) {
   // Apple Container on the build Mac; a native PostgreSQL 18 on Linux CI (native-postgres.mjs).
-  const runtime = process.env.CREWMUNK_CONTAINER_RUNTIME ?? "container";
+  // The default follows the platform: labs and launchers hand their children an allowlisted
+  // environment (PATH, HOME, ...) that does not carry CREWMUNK_CONTAINER_RUNTIME.
+  const runtime = process.env.CREWMUNK_CONTAINER_RUNTIME ?? defaultRuntime();
   if (runtime !== "container" && runtime !== "native")
     throw new Error(
       "The E2 PostgreSQL resource runs on Apple Container or native PostgreSQL only.",

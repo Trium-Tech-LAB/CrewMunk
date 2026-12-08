@@ -19,12 +19,27 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 export const NATIVE_TOOLS = ["initdb", "pg_ctl", "postgres"];
 
+const hasTools = (dir) => NATIVE_TOOLS.every((tool) => existsSync(path.join(dir, tool)));
+
+/**
+ * CREWMUNK_PG_BIN_DIR, or else the first PATH directory that holds all the tools: PATH reaches
+ * the children that labs and launchers start with an allowlisted environment, the variable not.
+ */
 export function nativeBinDir(env = process.env) {
   const bin = env.CREWMUNK_PG_BIN_DIR;
-  if (!bin) throw new Error("CREWMUNK_PG_BIN_DIR is required for the native PostgreSQL resource.");
-  for (const tool of NATIVE_TOOLS)
-    if (!existsSync(path.join(bin, tool))) throw new Error(`PostgreSQL tool missing: ${tool}`);
-  return bin;
+  if (bin) {
+    for (const tool of NATIVE_TOOLS)
+      if (!existsSync(path.join(bin, tool))) throw new Error(`PostgreSQL tool missing: ${tool}`);
+    return bin;
+  }
+  const found = (env.PATH ?? "")
+    .split(path.delimiter)
+    .find((dir) => path.isAbsolute(dir) && hasTools(dir));
+  if (!found)
+    throw new Error(
+      "Native PostgreSQL resource: set CREWMUNK_PG_BIN_DIR or put PostgreSQL 18's bin on PATH.",
+    );
+  return found;
 }
 
 // Values of a query, psql --tuples-only --no-align style: columns joined by |, rows by newlines.
