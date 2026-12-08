@@ -8,15 +8,12 @@
 import { randomUUID } from "node:crypto";
 import {
   AddChatMessageBodySchema,
-  ChatConversationDtoSchema,
   ChatConversationParamsSchema,
   ChatConversationQuerySchema,
   ChatConversationResponseSchema,
   ChatConversationsResponseSchema,
-  ChatDraftDtoSchema,
   ChatDraftParamsSchema,
   ChatDraftsResponseSchema,
-  type ChatIrisMode,
   type ChatIrisOutcome,
   type ChatIrisRefusal,
   ChatMemoryNoteDtoSchema,
@@ -25,10 +22,8 @@ import {
   ChatMemoryResponseSchema,
   ChatMemorySettingsSchema,
   ChatMemorySwitchSchema,
-  ChatMessageDtoSchema,
   ChatSearchQuerySchema,
   ChatSearchResponseSchema,
-  ChatSummaryDtoSchema,
   CreateChatConversationBodySchema,
   CreateChatDraftBodySchema,
   EditChatMemoryNoteBodySchema,
@@ -40,13 +35,30 @@ import type { Pool, PoolClient } from "@crewmunk/db";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { type AccessControl, E1Error } from "./access.js";
 import {
+  type IrisCall,
+  type LearningCall,
+  type Row,
+  conversationDto,
+  draftDto,
+  ensureMain,
+  irisDecision,
+  irisMode,
+  irisOutcome,
+  latestSummary,
+  messageDto,
+  ownedConversation,
+  projectFacts,
+  reserveCall,
+  summaryDto,
+  summaryOf,
+  sweepLostCalls,
+} from "./chat-records.js";
+import {
   IRIS_CONTEXT_TURNS,
   IRIS_LEARN_EVERY,
   IRIS_LEARN_PER_DAY,
   IRIS_LEARN_TURNS,
   IRIS_MAX_NOTES,
-  IRIS_MODEL,
-  IRIS_SETTLE_MARGIN_SECONDS,
   IRIS_SUMMARY_TURNS,
   type IrisConfig,
   type IrisPlanRequest,
@@ -62,8 +74,7 @@ import {
   storableNote,
   storableSummary,
 } from "./iris.js";
-import { GO_PILOT_ACCOUNT_CAP_MICROS, GO_PILOT_CALL_CENTS } from "./workflow/go-pilot.js";
-import { chatBudgetAdmission, lockAttributedBudget } from "./workflow/plan-budget.js";
+import { lockAttributedBudget } from "./workflow/plan-budget.js";
 import { hashText, storageText } from "./workshop/data.js";
 import { WorkshopError } from "./workshop/errors.js";
 
@@ -73,53 +84,6 @@ const MAX_CONVERSATIONS = 50;
 const MAX_DRAFTS = 200;
 const MAX_MESSAGES = 10_000;
 
-type Row = Record<string, unknown> & { created_at: Date; updated_at: Date };
-const conversationDto = (r: Row) =>
-  ChatConversationDtoSchema.parse({
-    id: r.id,
-    projectId: r.project_id,
-    title: r.title,
-    isDefault: r.is_default,
-    createdAt: r.created_at.toISOString(),
-    updatedAt: r.updated_at.toISOString(),
-  });
-const messageDto = (r: Row) =>
-  ChatMessageDtoSchema.parse({
-    id: r.id,
-    conversationId: r.conversation_id,
-    sequence: r.sequence,
-    role: r.role,
-    text: r.text,
-    createdAt: r.created_at.toISOString(),
-  });
-const summaryDto = (r: Row | undefined) =>
-  r
-    ? ChatSummaryDtoSchema.parse({
-        id: r.id,
-        conversationId: r.conversation_id,
-        fromSequence: r.from_sequence,
-        toSequence: r.to_sequence,
-        text: r.text,
-        createdAt: r.created_at.toISOString(),
-      })
-    : null;
-// The newest summary by range: the one a reply's context uses.
-async function latestSummary(client: PoolClient, conversationId: string) {
-  return (
-    await client.query(
-      "SELECT * FROM chat_summaries WHERE conversation_id=$1 ORDER BY to_sequence DESC,created_at DESC,id LIMIT 1",
-      [conversationId],
-    )
-  ).rows[0] as Row | undefined;
-}
-const summaryOf = (r: Row | undefined) =>
-  r
-    ? {
-        fromSequence: r.from_sequence as number,
-        toSequence: r.to_sequence as number,
-        text: r.text as string,
-      }
-    : null;
 // D32 personal memory: a note with the typed message it was learned from.
 const NOTES = `SELECT n.*,m.conversation_id AS source_conversation_id,m.sequence AS source_sequence,
     m.text AS source_text,m.created_at AS source_created_at
@@ -183,173 +147,6 @@ async function moveBarrier(
     [projectId, ownerId, learning],
   );
   return rows[0].learning as boolean;
-}
-
-const draftDto = (r: Row) =>
-  ChatDraftDtoSchema.parse({
-    id: r.id,
-    conversationId: r.conversation_id,
-    title: r.title,
-    state: r.state,
-    requestId: r.request_id,
-    createdAt: r.created_at.toISOString(),
-    updatedAt: r.updated_at.toISOString(),
-  });
-
-async function ensureMain(client: PoolClient, projectId: string, ownerId: string, lock = false) {
-  await client.query(
-    `INSERT INTO chat_conversations(id,project_id,owner_id,title,is_default,created_at,updated_at)
-     VALUES($1,$2,$3,'Main',true,clock_timestamp(),clock_timestamp())
-     ON CONFLICT (project_id,owner_id) WHERE is_default DO NOTHING`,
-    [randomUUID(), projectId, ownerId],
-  );
-  return (
-    await client.query(
-      `SELECT * FROM chat_conversations WHERE project_id=$1 AND owner_id=$2 AND is_default${lock ? " FOR UPDATE" : ""}`,
-      [projectId, ownerId],
-    )
-  ).rows[0] as Row;
-}
-
-async function ownedConversation(
-  client: PoolClient,
-  projectId: string,
-  ownerId: string,
-  id: string,
-  lock = false,
-) {
-  const row = (
-    await client.query(
-      `SELECT * FROM chat_conversations WHERE id=$1 AND project_id=$2 AND owner_id=$3${lock ? " FOR UPDATE" : ""}`,
-      [id, projectId, ownerId],
-    )
-  ).rows[0];
-  if (!row) throw new E1Error("NOT_FOUND");
-  return row as Row;
-}
-
-const refusalOf = {
-  COST_UNKNOWN: "NO_CAP",
-  SHARED_BUDGET_EXHAUSTED: "CAP_REACHED",
-  SHARED_BUDGET_FROZEN: "BUDGET_FROZEN",
-  SHARED_ACCOUNT_BUSY: "ACCOUNT_BUSY",
-  SHARED_ACCOUNT_UNKNOWN: "UNKNOWN_COST",
-} as const;
-
-// Spending needs the metered right (D15, D37 "Spending"); then the shared caps decide, without
-// their locks for the screen and under them for a send (chatBudgetAdmission).
-async function irisDecision(
-  client: PoolClient,
-  iris: IrisConfig,
-  project: ProjectDto,
-  lock: boolean,
-): Promise<{ refusal: ChatIrisRefusal } | { bindingId: string }> {
-  if (!project.capabilities.includes("project.admit_metered_run"))
-    return { refusal: "NO_SPENDING_RIGHT" };
-  // Every reply holds one Go call's EUR 0.25, the E4 relay's hold under the same limits.
-  const account = { capId: iris.accountCapId, maxMicros: GO_PILOT_ACCOUNT_CAP_MICROS };
-  const admission = await chatBudgetAdmission(
-    client,
-    project.id,
-    GO_PILOT_CALL_CENTS,
-    account,
-    lock,
-  );
-  return "refusal" in admission ? { refusal: refusalOf[admission.refusal] } : admission;
-}
-
-async function irisMode(
-  client: PoolClient,
-  iris: IrisConfig | null,
-  project: ProjectDto,
-): Promise<ChatIrisMode> {
-  if (!iris?.projectIds.includes(project.id)) return { mode: "simulated" };
-  const decision = await irisDecision(client, iris, project, false);
-  return {
-    mode: "model",
-    model: IRIS_MODEL,
-    refusal: "refusal" in decision ? decision.refusal : null,
-  };
-}
-
-/** What became of a message's Iris call, or null when it has none. */
-async function irisOutcome(client: PoolClient, messageId: string): Promise<ChatIrisOutcome | null> {
-  const row = (
-    await client.query(
-      `SELECT call.state AS call_state, reply.* FROM chat_iris_calls call
-       LEFT JOIN chat_messages reply ON reply.iris_call_id=call.id WHERE call.user_message_id=$1`,
-      [messageId],
-    )
-  ).rows[0];
-  if (!row) return null;
-  if (row.call_state === "reserved") return { status: "pending" };
-  if (row.id) return { status: "replied", reply: messageDto(row) };
-  return { status: "failed", cost: row.call_state };
-}
-
-type IrisCall = {
-  id: string;
-  projectId: string;
-  conversationId: string;
-  bindingId: string;
-  body: unknown;
-} & (
-  | { purpose: "reply"; messageId: string }
-  // M2 lot 3: a summary call answers no message; it stores the range it covers.
-  | { purpose: "summary"; range: { fromSequence: number; toSequence: number } }
-  // M2 lot 4: a learning call answers no message; each reference maps a line to its message.
-  | { purpose: "memory"; ownerId: string; refs: Record<string, string> }
-  // COLLAB23: a plan call answers no message; its draft goes back to the plan command.
-  | { purpose: "plan" }
-);
-type LearningCall = Extract<IrisCall, { purpose: "memory" }>;
-
-// A call still reserved past its deadline crashed between send and settlement: unknown.
-const sweepLostCalls = (client: PoolClient) =>
-  client.query(
-    `UPDATE chat_iris_calls SET state='unknown',settled_at=clock_timestamp() WHERE id IN (
-       SELECT id FROM chat_iris_calls WHERE state='reserved' AND deadline_at<clock_timestamp()
-       FOR UPDATE SKIP LOCKED)`,
-  );
-
-// The stored phase: the project DTO here carries it only in its settings representation.
-async function projectFacts(client: PoolClient, project: ProjectDto) {
-  const { phase } = (await client.query("SELECT phase FROM projects WHERE id=$1", [project.id]))
-    .rows[0];
-  return { name: project.name, organization: project.organization.name, phase: phase ?? null };
-}
-
-// The hold is committed with the call row before any byte leaves, so a crash after sending keeps
-// it counted.
-async function reserveCall(
-  client: PoolClient,
-  iris: IrisConfig,
-  bindingId: string,
-  conversationId: string,
-  purpose: IrisCall["purpose"],
-  messageId: string | null = null,
-  // COLLAB23: the shared request a plan call drafts for.
-  requestId: string | null = null,
-) {
-  const id = randomUUID();
-  await client.query(
-    `INSERT INTO chat_iris_calls(id,conversation_id,purpose,user_message_id,budget_binding_id,model,
-       reserved_cents,state,deadline_at,created_at,request_id)
-     VALUES($1,$2,$3,$4,$5,$6,$7,'reserved',clock_timestamp()+make_interval(secs=>$8),clock_timestamp(),
-       $9)`,
-    [
-      id,
-      conversationId,
-      purpose,
-      messageId,
-      bindingId,
-      IRIS_MODEL,
-      GO_PILOT_CALL_CENTS,
-      Math.ceil(iris.timeoutMs / 1000) + IRIS_SETTLE_MARGIN_SECONDS,
-      requestId,
-    ],
-  );
-  return id;
 }
 
 // Under the conversation lock, inside the message's transaction.
