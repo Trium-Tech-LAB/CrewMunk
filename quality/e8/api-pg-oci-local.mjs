@@ -295,7 +295,7 @@ function guestProbe(prepared, alias, report, action, { allowRunning = false } = 
         .trim(),
     };
     requireCheck(
-      report.versions.node === "v24.22.1" &&
+      report.versions.node === "v26.14.0" &&
         /^postgres \(PostgreSQL\) 18\.0\b/.test(report.versions.postgres),
       "versions-composites-divergentes",
     );
@@ -677,7 +677,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     requireCheck(
       process.platform === "darwin" &&
         process.arch === "arm64" &&
-        process.versions.node === "24.22.1",
+        process.versions.node === "26.14.0",
       "plateforme-du-banc-differente",
     );
     const commit = text("git", ["rev-parse", "HEAD"]);

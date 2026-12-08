@@ -52,8 +52,8 @@ services:
     logging: *logging
 
   api:
-    # Node >=24.22.1 <25 (package.json engines), pinned by digest.
-    image: docker.io/library/node@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c # 24.22.1-slim
+    # Node >=26.14.0 <27 (package.json engines), pinned by digest.
+    image: docker.io/library/node@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c # 26.14.0-bookworm-slim
     network_mode: service:pod
     depends_on:
       postgres:

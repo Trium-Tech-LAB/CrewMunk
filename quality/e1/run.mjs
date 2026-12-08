@@ -141,8 +141,8 @@ export function cleanupSucceeded(state) {
 export async function runRecipe(inputMode) {
   const mode = validateMode(inputMode);
   const limit = childTimeoutMs();
-  if (Number(process.versions.node.split(".")[0]) !== 24)
-    throw new Error("Node24 requis ; utilisez la version de .nvmrc.");
+  if (Number(process.versions.node.split(".")[0]) !== 26)
+    throw new Error("Node26 requis ; utilisez la version de .nvmrc.");
   for (const file of [
     CONTAINER,
     path.join(ROOT, "apps/api/dist/main.js"),

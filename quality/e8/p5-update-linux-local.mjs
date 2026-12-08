@@ -44,8 +44,9 @@ const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const self = fileURLToPath(import.meta.url);
 const profile = "crewmunk-p5";
 const vmTools = "/usr/local/lib/crewmunk-lab";
+const nodeVersion = "26.14.0";
 const images = {
-  node: "node:24.22.1-bookworm-slim",
+  node: `node:${nodeVersion}-bookworm-slim`,
   caddy: "caddy:2.11-alpine",
   postgres:
     "docker.io/library/postgres@sha256:41fc5342eefba6cc2ccda736aaf034bbbb7c3df0fdb81516eba1ba33f360162c",
@@ -78,7 +79,7 @@ function launch() {
 for image in ${Object.values(images).join(" ")}; do
   docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
 done
-[ -x ${vmTools}/node ] || docker run --rm -v ${vmTools}:/out ${images.node} cp /usr/local/bin/node /out/node
+[ "$(${vmTools}/node --version 2>/dev/null)" = v${nodeVersion} ] || docker run --rm -v ${vmTools}:/out ${images.node} cp /usr/local/bin/node /out/node
 rm -rf ${vmTools}/pnpm && cp -R '${join(lab, "pnpm")}' ${vmTools}/pnpm
 printf '#!/bin/sh\\nexec ${vmTools}/node ${vmTools}/pnpm/bin/pnpm.cjs "$@"\\n' > ${vmTools}/bin/pnpm
 chmod 755 ${vmTools}/bin/pnpm && ln -sf ../node ${vmTools}/bin/node

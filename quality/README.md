@@ -1,6 +1,6 @@
 # Foundation verification
 
-Run under Node **24.22.1** (`nvm use`) and pnpm **10.33.0**. A single lockfile covers the workspace.
+Run under Node **26.14.0** (`nvm use`) and pnpm **10.33.0**. A single lockfile covers the workspace.
 
 ```sh
 pnpm install --frozen-lockfile

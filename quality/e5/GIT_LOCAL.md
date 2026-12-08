@@ -6,7 +6,7 @@ This replacement check covers part of criteria F26 to F28 of the [E5 backlog](..
 node --test quality/e5/git-local.test.mjs
 ```
 
-With Node 24 and Git, each run creates its own temporary bare repository and imports only the objects of the E5 gallery tracked in the repository. The four tests check the commit SHAs, the candidate's tree, the fingerprints of the two HTML files and of the diff, the reuse of an attempt's two refs, the two distinct decisions and the atomic rejection of a stale base. The first output prints the fingerprints of the local evidence. The temporary repository is deleted at the end of the runs.
+With Node 26 and Git, each run creates its own temporary bare repository and imports only the objects of the E5 gallery tracked in the repository. The four tests check the commit SHAs, the candidate's tree, the fingerprints of the two HTML files and of the diff, the reuse of an attempt's two refs, the two distinct decisions and the atomic rejection of a stale base. The first output prints the fingerprints of the local evidence. The temporary repository is deleted at the end of the runs.
 
 The candidate comes from the manual gallery. The identities, the pull request marker and the protection policy are simulated. Git really verifies the objects and the expected state of its ref before writing. What remains to be exercised: the effective rules, the checks with their identity, human approvals and the merge of an E4 candidate in an authorised acceptance repository.
 

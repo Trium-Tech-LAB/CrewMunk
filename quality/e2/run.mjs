@@ -1560,8 +1560,8 @@ export function browserRecipePhases() {
 export async function runRecipe(inputMode) {
   const mode = validateMode(inputMode);
   const version = process.versions.node.split(".").map(Number);
-  if (version[0] !== 24 || version[1] < 22 || (version[1] === 22 && version[2] < 1))
-    throw new Error("Node24.22.1 minimum, majeur24 requis.");
+  if (version[0] !== 26 || version[1] < 14)
+    throw new Error("Node26.14.0 minimum, majeur26 requis.");
   const runId = randomUUID();
   const evidenceDir = path.join(ROOT, "implementation/evidence/e2-local/lifecycle/runs", runId);
   mkdirSync(evidenceDir, { recursive: true, mode: 0o700 });

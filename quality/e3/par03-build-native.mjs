@@ -14,7 +14,7 @@ import {
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { apiRuntime } from "../e8/api-oci-local.mjs";
+import { apiRuntime, stageLinuxNode } from "../e8/api-oci-local.mjs";
 import { finishLinuxProbe } from "../e8/backup-handoff-linux.mjs";
 import {
   apple,
@@ -24,7 +24,6 @@ import {
   layerMedia,
   output,
   pack,
-  readCachedBlob,
   sha256,
   tar,
   text,
@@ -37,10 +36,6 @@ const baseLayer = {
   size: 30142298,
   diffId: "sha256:4819483eb3e46dfb249c0b42f3138e2ec3bdcb7b412e4bca96bb9967a86f6c7f",
 };
-const nodeLayer = {
-  digest: "sha256:0a690412758cdbfe6c01201e8bb7b52446af46948aa16f62a47bcef441c2d1a7",
-  size: 74792782,
-};
 const label = "crewmunk.par03.web-compilation";
 const native = (args) => text(apple, args, { timeout: 30_000, maxBuffer: 512 * 1024 });
 const json = (args) => JSON.parse(native(args));
@@ -52,13 +47,9 @@ function prepareCompiler(lab, alias, imported, head) {
   const typescript = dirname(fileURLToPath(import.meta.resolve("typescript")));
   const { executable, nodeSha256 } = apiRuntime;
   mkdirSync(libraries, { recursive: true });
-  mkdirSync(dirname(join(stage, executable)), { recursive: true });
-  const node = output(tar, ["-xOf", "-", "usr/bin/node"], {
-    input: readCachedBlob(nodeLayer),
-    maxBuffer: 128 * 1024 * 1024,
-  });
-  assert.equal(sha256(node), nodeSha256);
-  writeFileSync(join(stage, executable), node, { mode: 0o755, flag: "wx" });
+  // The pinned Node and its libatomic.so.1, each checked against its digest.
+  stageLinuxNode(stage);
+  assert.equal(sha256(readFileSync(join(stage, executable))), nodeSha256);
   const toolchain = readdirSync(typescript)
     .filter((name) => name === "typescript.js" || /^lib\.[a-z0-9.]+\.d\.ts$/.test(name))
     .sort();
@@ -72,7 +63,7 @@ function prepareCompiler(lab, alias, imported, head) {
     assert.ok(Buffer.isBuffer(source) && source.length > 0 && source.length <= 4096);
     writeFileSync(join(compilerRoot, `${name}.ts`), source, { flag: "wx" });
   }
-  for (const directory of ["usr", "usr/bin", "opt", "opt/par03", "opt/par03/lib"])
+  for (const directory of ["opt", "opt/par03", "opt/par03/lib"])
     chmodSync(join(stage, directory), 0o755);
   for (const name of toolchain) chmodSync(join(libraries, name), 0o644);
   for (const name of ["build.mjs", "imported.ts", "head.ts"])
@@ -98,7 +89,8 @@ function prepareCompiler(lab, alias, imported, head) {
       "usr",
       "opt",
     ],
-    { maxBuffer: 160 * 1024 * 1024 },
+    // Node 26 alone is about 146 MiB.
+    { maxBuffer: 256 * 1024 * 1024 },
   );
   const { store, finish } = createLayout(lab, "par03");
   const image = finish(

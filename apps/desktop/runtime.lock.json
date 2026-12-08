@@ -1,14 +1,14 @@
 {
-  "node": "24.22.1",
+  "node": "26.14.0",
   "postgres": "18.7",
   "nodeSignature": {
     "checksums": {
-      "url": "https://nodejs.org/dist/v24.22.1/SHASUMS256.txt",
-      "sha256": "fdfbffc969c0f604beff0124d409b33a43b53f5c681d6220f80023e0d6df9dc4"
+      "url": "https://nodejs.org/dist/v26.14.0/SHASUMS256.txt",
+      "sha256": "f882e48803b3998d4719332e62cb744d16bed12ccafe58670c7a44942900ae47"
     },
     "signature": {
-      "url": "https://nodejs.org/dist/v24.22.1/SHASUMS256.txt.sig",
-      "sha256": "4e8fc0160f74781e90e3faf3f8218a72f4cee84d3ac80b9b6d448cec5b8bb7ad"
+      "url": "https://nodejs.org/dist/v26.14.0/SHASUMS256.txt.sig",
+      "sha256": "7982a439434629365b7fc586a604ed49125b18fccb25852a8bb9ae4bc9d7f1c6"
     },
     "key": "node-release-key.asc",
     "keySource": "https://github.com/nodejs/release-keys/blob/main/keys/5BE8A3F6C8A5C01D106C0AD820B1A390B168D356.asc",
@@ -17,9 +17,9 @@
   "targets": {
     "aarch64-apple-darwin": {
       "node": {
-        "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-darwin-arm64.tar.gz",
-        "sha256": "89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7",
-        "root": "node-v24.22.1-darwin-arm64"
+        "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz",
+        "sha256": "1c65aaa7d4f1a86e3448f09c536ea45f6e23e2ef472390eee080e9a8deb9a1fe",
+        "root": "node-v26.14.0-darwin-arm64"
       },
       "postgres": {
         "url": "https://get.enterprisedb.com/postgresql/postgresql-18.7-1-osx-binaries.zip",
@@ -30,9 +30,9 @@
     },
     "x86_64-pc-windows-msvc": {
       "node": {
-        "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-win-x64.zip",
-        "sha256": "d2046d28c2c3dcd211ac5145c0bf30e2047ef9dfb306693c8c6e2eccd8b95fa5",
-        "root": "node-v24.22.1-win-x64"
+        "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip",
+        "sha256": "3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c",
+        "root": "node-v26.14.0-win-x64"
       },
       "postgres": {
         "url": "https://get.enterprisedb.com/postgresql/postgresql-18.7-2-windows-x64-binaries.zip",
