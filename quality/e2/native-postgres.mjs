@@ -97,6 +97,20 @@ export async function startNativePostgres({
   async function stop() {
     checkOwner();
     if (!running) return;
+    // A fast stop ends every open session with "terminating connection due to administrator
+    // command"; an idle pooled client whose pool has no 'error' listener then crashes its process
+    // (Apple Container's stop does not reach the host's sockets that way). Name the sessions still
+    // open, on stderr too, so such a crash can be traced to the pool that was not ended.
+    const open = await sql(
+      `SELECT count(*) || coalesce(': ' || string_agg(state || ' after ' ||
+         left(regexp_replace(query, '\\s+', ' ', 'g'), 60), ' | '), '')
+       FROM pg_stat_activity WHERE backend_type='client backend' AND pid<>pg_backend_pid()`,
+    ).catch((error) => `unknown (${error.message})`);
+    if (open !== "0") {
+      const line = `[native-postgres] stopping with open sessions ${open}`;
+      trace(line);
+      console.error(line);
+    }
     await pgCtl("-w", "-m", "fast", "stop");
     running = false;
   }
