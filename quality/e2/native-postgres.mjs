@@ -4,7 +4,14 @@
 // start, destroy and preservation proof. The cluster lives in <stateRoot>/pgdata; nothing outside
 // the state root is created, so the proof has no engine, kernel or volume to compare.
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -29,6 +36,7 @@ const flatten = (rows) =>
 
 export async function startNativePostgres({
   root,
+  evidenceDir,
   stateRoot,
   names,
   port,
@@ -47,6 +55,10 @@ export async function startNativePostgres({
   const save = () => writeFileSync(markerPath, JSON.stringify(marker, null, 2), { mode: 0o600 });
   let running = false;
   let destroyed = false;
+  // Steps and failures of this resource, without credentials (they never reach argv or messages).
+  mkdirSync(evidenceDir, { recursive: true, mode: 0o700 });
+  const trace = (line) =>
+    appendFileSync(path.join(evidenceDir, "native-postgres.log"), `${line}\n`, { mode: 0o600 });
   const checkOwner = () => {
     const actual = JSON.parse(readFileSync(markerPath, "utf8"));
     if (actual.resourceId !== marker.resourceId || actual.runtime !== "native")
@@ -127,6 +139,7 @@ export async function startNativePostgres({
     marker.containerAttempted = true;
     save();
     await start();
+    trace(`started on 127.0.0.1:${port}${resume ? " (resumed)" : ""}`);
     if (!resume) {
       const admin = new Pool({ connectionString: databaseUrl.replace(/\/[^/]+$/, "/postgres") });
       try {
@@ -163,6 +176,8 @@ export async function startNativePostgres({
       async closeCommands() {},
     };
   } catch (error) {
+    const tail = existsSync(log) ? readFileSync(log, "utf8").split("\n").slice(-20).join("\n") : "";
+    trace(`failed: ${error.message}\n${error.stderr ?? ""}\n--- postgres.log tail ---\n${tail}`);
     try {
       if (resume) await stop();
       else await destroy();

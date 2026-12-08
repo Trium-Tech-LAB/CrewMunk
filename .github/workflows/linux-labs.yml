@@ -4,6 +4,10 @@
 # (Speed 2) with the reason recorded. Not a required check: a red cell reports a step that still
 # needs the Mac, not a regression.
 #
+# Not listed, they stay on the Mac: the E8 OCI labs (e8-*, vps-deploy-local) drive engine lifecycle,
+# images and JSON inventories that are Apple-shaped (quality/e8/README.md, "Container runtime
+# selector"); the fault bench (APFS clones); the DMG build and smoke; e1-* (own Apple runner).
+#
 # Safety: as Speed 1 (GitHub-hosted runners, no secrets, read-only token not kept by the checkout,
 # third-party actions pinned to a full commit SHA).
 name: Linux labs survey
@@ -71,9 +75,6 @@ jobs:
           - e3-git-build
           - e10-pilot
           - iris-maps
-          - e8-restore-local
-          - e8-https-proxy-origin-local
-          - vps-deploy-local
           - pi-go-stack-local
           - e4-go-pilot-launcher-local
     env:
@@ -108,4 +109,8 @@ jobs:
         run: implementation/integration-retest/speed1.sh "${{ matrix.step }}"
       - name: Log tail
         if: failure()
-        run: tail -n 80 ".cache/speed1/${{ matrix.step }}.log" || true
+        run: |
+          tail -n 80 ".cache/speed1/${{ matrix.step }}.log" || true
+          # The labs' own failure records and the native resource's trace (no credentials).
+          find implementation/evidence -newer package.json \( -name FAILURE.json -o -name native-postgres.log \) \
+            -exec sh -c 'echo "== $1"; tail -n 40 "$1"' _ {} \; 2>/dev/null || true

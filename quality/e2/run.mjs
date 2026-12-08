@@ -310,6 +310,7 @@ export async function createPostgresResource({
       throw new Error("Ressource native de reprise non possédée ou active.");
     return startNativePostgres({
       root: ROOT,
+      evidenceDir,
       stateRoot,
       names,
       port,
