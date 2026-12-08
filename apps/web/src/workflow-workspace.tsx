@@ -42,16 +42,13 @@ import {
   createWorkflowClient,
 } from "./workflow-api";
 import { WorkflowArchitectureRegister } from "./workflow-architecture";
+import { RequestCompose, ScreenReference } from "./workflow-compose";
 import type { WorkflowMutation } from "./workflow-decision-panel";
 import { WorkflowDocument } from "./workflow-document";
-import { type E5Config, WorkflowE5Panel, WorkflowE5Reference } from "./workflow-e5";
+import { type E5Config, WorkflowE5Panel } from "./workflow-e5";
 import { WorkflowHandover } from "./workflow-handover";
 import { planActionLabels } from "./workflow-labels";
-import {
-  WorkflowRolePanel,
-  WorkflowScreenTarget,
-  WorkflowSubmissionPreview,
-} from "./workflow-presentation";
+import { WorkflowRolePanel } from "./workflow-presentation";
 import { type RequestView, WorkflowRequestIndex } from "./workflow-request-index";
 import { WorkflowRequestView } from "./workflow-request-view";
 import { useWorkflowStream } from "./workflow-stream";
@@ -1339,117 +1336,30 @@ export function WorkflowWorkspace({
           {area === "requests" &&
             showNew &&
             config.capabilities.current.includes("project.submit_requests") && (
-              <section
-                className="workflow-section workflow-compose"
-                aria-label={t("workspace.newLabel")}
-              >
-                <h3>{source ? t("workspace.fromWorkshop") : t("workspace.direct")}</h3>
-                <form className="stack" onSubmit={(event) => void prepare(event)}>
-                  <fieldset disabled={busy}>
-                    {source ? (
-                      <>
-                        <p>{t("workspace.packetOnly")}</p>
-                        <button
-                          className="button secondary"
-                          type="button"
-                          onClick={() => {
-                            setSource(null);
-                            setPreview(null);
-                          }}
-                        >
-                          {t("workspace.backToDirect")}
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <label className="field">
-                          {t("workspace.titleField")}
-                          <input
-                            ref={title}
-                            required
-                            value={values.title}
-                            maxLength={200}
-                            onChange={(event) => change("title", event.target.value)}
-                          />
-                        </label>
-                        <label className="field">
-                          {t("request.objective")}
-                          <textarea
-                            required
-                            value={values.objective}
-                            maxLength={4096}
-                            onChange={(event) => change("objective", event.target.value)}
-                          />
-                        </label>
-                        <label className="field">
-                          {t("request.result")}
-                          <textarea
-                            required
-                            value={values.result}
-                            maxLength={4096}
-                            onChange={(event) => change("result", event.target.value)}
-                          />
-                        </label>
-                        <label className="field">
-                          {t("request.criteriaField")}
-                          <textarea
-                            required
-                            value={values.criteria.join("\n")}
-                            maxLength={22000}
-                            onChange={(event) => change("criteria", event.target.value)}
-                          />
-                        </label>
-                        <label className="field">
-                          {t("request.impacts")}
-                          <textarea
-                            value={values.impacts}
-                            maxLength={4096}
-                            onChange={(event) => change("impacts", event.target.value)}
-                          />
-                        </label>
-                      </>
-                    )}
-                    {!source && screenTarget && (
-                      <>
-                        <WorkflowScreenTarget target={screenTarget} />
-                        <button
-                          className="button secondary"
-                          type="button"
-                          onClick={() => {
-                            setScreenTarget(undefined);
-                            setPreview(null);
-                            title.current?.focus();
-                          }}
-                        >
-                          {t("workspace.unlinkScreen")}
-                        </button>
-                      </>
-                    )}
-                    {!source && screen && !screenTarget && (
-                      <button
-                        className="button secondary"
-                        type="button"
-                        onClick={() => startDirect(screen)}
-                      >
-                        {t("workspace.linkScreen")}
-                      </button>
-                    )}
-                    <button className="button primary" type="submit">
-                      {t("workspace.preparePreview")}
-                    </button>
-                  </fieldset>
-                </form>
-                {preview && (
-                  <WorkflowSubmissionPreview
-                    preview={preview}
-                    focusFrom={submissionPreview?.focusFrom}
-                    busy={busy}
-                    onConfirm={confirm}
-                    onTransmit={transmit}
-                    solo={solo}
-                  />
-                )}
-              </section>
+              <RequestCompose
+                fromWorkshop={source !== null}
+                values={values}
+                titleRef={title}
+                screen={screen}
+                screenTarget={screenTarget}
+                preview={submissionPreview}
+                busy={busy}
+                solo={solo}
+                onBackToDirect={() => {
+                  setSource(null);
+                  setPreview(null);
+                }}
+                onChange={change}
+                onLinkScreen={startDirect}
+                onUnlinkScreen={() => {
+                  setScreenTarget(undefined);
+                  setPreview(null);
+                  title.current?.focus();
+                }}
+                onPrepare={(event) => void prepare(event)}
+                onConfirm={confirm}
+                onTransmit={transmit}
+              />
             )}
           <div className="workflow-overview">
             <div className="workflow-overview-list">
@@ -1483,37 +1393,19 @@ export function WorkflowWorkspace({
                 />
               )}
               {area === "requests" && screen && (
-                <aside className="workflow-reference">
-                  {e5?.screens && e5.screens.length > 1 && (
-                    <div className="field">
-                      <label htmlFor="e6-screen-route">{t("workspace.screenField")}</label>
-                      <select
-                        id="e6-screen-route"
-                        value={screen.route}
-                        disabled={busy}
-                        onChange={(event) => setScreenRoute(event.target.value)}
-                      >
-                        {e5.screens.map((item) => (
-                          <option key={item.route} value={item.route}>
-                            {item.screen} · {item.route}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  <WorkflowE5Reference
-                    key={`${screen.route}:${screen.base.sourceSha}:${screen.base.sha256}`}
-                    projectId={projectId}
-                    config={screen}
-                    busy={busy}
-                    perform={perform}
-                    onRequestChange={
-                      config.capabilities.current.includes("project.submit_requests")
-                        ? () => startDirect(screen)
-                        : undefined
-                    }
-                  />
-                </aside>
+                <ScreenReference
+                  projectId={projectId}
+                  screen={screen}
+                  screens={e5?.screens}
+                  busy={busy}
+                  perform={perform}
+                  onRoute={setScreenRoute}
+                  onRequestChange={
+                    config.capabilities.current.includes("project.submit_requests")
+                      ? () => startDirect(screen)
+                      : undefined
+                  }
+                />
               )}
             </div>
             {detail && (
