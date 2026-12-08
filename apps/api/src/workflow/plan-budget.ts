@@ -16,6 +16,24 @@ type BudgetRun = {
 export const cents = (eur: number) => Math.round(eur * 100);
 const microsPerCent = 10_000n;
 
+/**
+ * What admission counts against one cap (sharedCapacity's rule, for one cap at a time): the
+ * committed cents of every run and Iris reply bound to it through any binding, revoked ones
+ * included, in any month. `cap` is an SQL expression for the cap's id, `slot` the binding column
+ * that names a cap of its scope. sharedCapacity itself sums three caps in one pass and adds the
+ * open-breach flag; infra/update-host-release.mjs keeps its own copy, as it reads older schemas.
+ */
+export const capCommittedCentsSql = (
+  slot: "organization_cap_id" | "project_cap_id",
+  cap: string,
+) => `((SELECT COALESCE(sum(pos.committed_cents),0) FROM workflow_budget_bindings bound
+        JOIN workflow_runs run ON run.budget_binding_id=bound.id
+        CROSS JOIN LATERAL workflow_run_budget_position(run.id) pos
+        WHERE bound.${slot}=${cap})
+      + (SELECT COALESCE(sum(call.committed_cents),0) FROM workflow_budget_bindings bound
+        JOIN chat_iris_calls call ON call.budget_binding_id=bound.id
+        WHERE bound.${slot}=${cap}))`;
+
 type BudgetBinding = {
   id: string;
   project_id: string;

@@ -7,7 +7,7 @@ import type { FastifyInstance } from "fastify";
 import { supportsScreenRoutes } from "../project-representation.js";
 import type { ApplicationServices } from "../services.js";
 import { authority, readTransaction } from "./data.js";
-import { sharedCapStatus } from "./plan-budget.js";
+import { capCommittedCentsSql, sharedCapStatus } from "./plan-budget.js";
 import { parseE3 } from "./validation.js";
 
 type Status = "settled" | "reserved" | "unknown";
@@ -69,14 +69,8 @@ const runsSql = `
 // and Iris reply bound to it through any binding, revoked ones included, in any month
 // (sharedCapacity).
 const capSql = `
-  SELECT cap.limit_micros::text AS limit_micros, ((
-    SELECT COALESCE(sum(pos.committed_cents),0) FROM workflow_budget_bindings bound
-    JOIN workflow_runs run ON run.budget_binding_id=bound.id
-    CROSS JOIN LATERAL workflow_run_budget_position(run.id) pos
-    WHERE bound.project_cap_id=cap.id) + (
-    SELECT COALESCE(sum(call.committed_cents),0) FROM workflow_budget_bindings bound
-    JOIN chat_iris_calls call ON call.budget_binding_id=bound.id
-    WHERE bound.project_cap_id=cap.id))::text AS counted
+  SELECT cap.limit_micros::text AS limit_micros,
+    ${capCommittedCentsSql("project_cap_id", "cap.id")}::text AS counted
   FROM workflow_budget_caps cap WHERE cap.scope='project' AND cap.scope_id=$1`;
 
 // This month's Iris replies in the project, by the thread's owner: cost columns only, never a

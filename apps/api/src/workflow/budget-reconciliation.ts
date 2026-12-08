@@ -13,7 +13,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { E1Error } from "../access.js";
 import type { ApplicationServices } from "../services.js";
-import { authority, generation, iso, outbox, transaction, version } from "./data.js";
+import { authority, failClosed, generation, iso, outbox, transaction, version } from "./data.js";
 import { lockAttributedBudget, lockBudget } from "./plan-budget.js";
 import { parseE3 } from "./validation.js";
 
@@ -130,17 +130,6 @@ async function budgetOwnerGranted(
     ),
   );
   return rows.length === organizations.length && rows.every((row) => row.can_reconcile_budget);
-}
-
-// SQLSTATE 55P03 (lock_not_available) from a NOWAIT row lock, in the app or the insert trigger.
-export async function failClosed<T>(work: Promise<T>) {
-  try {
-    return await work;
-  } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === "55P03")
-      throw new WorkflowError("CAPACITY_BUSY");
-    throw error;
-  }
 }
 
 async function budgetResolutionOwner(c: PoolClient, projectId: string, run: Run) {

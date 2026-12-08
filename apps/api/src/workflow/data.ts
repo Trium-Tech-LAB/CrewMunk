@@ -50,6 +50,17 @@ export async function generation(
   if (!r.rowCount) throw new E1Error("FORBIDDEN");
   return String(r.rows[0].generation);
 }
+// SQLSTATE 55P03 (lock_not_available) from a NOWAIT row lock, in the app or the insert trigger.
+export async function failClosed<T>(work: Promise<T>) {
+  try {
+    return await work;
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "55P03")
+      throw new WorkflowError("CAPACITY_BUSY");
+    throw error;
+  }
+}
+
 export async function transaction<T>(
   s: ApplicationServices,
   r: FastifyRequest,
