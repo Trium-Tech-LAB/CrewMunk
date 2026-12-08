@@ -4,7 +4,8 @@
 # PostgreSQL resource is a native PostgreSQL 18 (quality/e2/native-postgres.mjs). The controls that
 # drive Apple `container` (the E8 old-writer restore lab) are skipped here and listed in each shard's
 # receipt; the Mac's Speed 2 still runs every control. `Fault controls` passes only when every
-# shard detected every control it ran.
+# shard detected every control it ran. A manual run given one control id runs that control alone in
+# each of the 24 jobs instead (24 repetitions, to tell a flake from a miss).
 #
 # Safety: as Speed 1 (GitHub-hosted runners, no secrets, read-only token not kept by the checkout,
 # third-party actions pinned to a full commit SHA).
@@ -16,12 +17,17 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      control:
+        description: One fault control id to repeat in every job (empty runs the 24 shards)
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: fault-bench-${{ github.ref }}
+  group: fault-bench-${{ github.ref }}-${{ inputs.control }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -85,8 +91,11 @@ jobs:
           ln -s "$HOME/.cache/ms-playwright" .cache/ms-playwright
       # The bench builds the checkout itself and refuses a dirty tree.
       - name: Fault controls
+        env:
+          CONTROL: ${{ inputs.control }}
         run: |
-          node quality/e6/fault-controls-local.mjs --shard "${{ matrix.shard }}/24" > "$RUNNER_TEMP/receipt.json"
+          if [ -n "$CONTROL" ]; then set -- "$CONTROL"; else set -- --shard "${{ matrix.shard }}/24"; fi
+          node quality/e6/fault-controls-local.mjs "$@" > "$RUNNER_TEMP/receipt.json"
       - name: Receipt
         if: always()
         run: |
