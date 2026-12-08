@@ -1488,6 +1488,12 @@ const controls = [
     find: "await resolveExecutionProfile(c, {",
     replace: "void ({",
     command: e3Api,
+    // Its check sits in the worker suite: run alone, so a mutant run left busy cannot fail the
+    // earlier api suite first (409) and stop the runner before the expected test.
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "worker.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "E4-PILOT-ADMISSION-01",
+    },
     expect: /E4-PILOT-PROFILE-02/,
   },
   // feat/d33-effort-visible-priced: the admission estimate counts the pinned profile's effort.
