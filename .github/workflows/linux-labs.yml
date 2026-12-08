@@ -116,11 +116,15 @@ jobs:
         if: failure()
         run: |
           tail -n 80 ".cache/speed1/${{ matrix.step }}.log" || true
-          # The labs' own failure and cleanup records, the native resource's trace and the browser
-          # tests' output: the command runner writes its logs redacted (no credentials).
+          # The labs' own failure and cleanup records and the native resource's trace; the command
+          # runner writes the child logs below redacted (no credentials).
           find implementation/evidence -newer package.json \( -name FAILURE.json -o -name RESULT.json \
-            -o -name CLEANUP_REQUIRED.json -o -name native-postgres.log -o -path '*/processes/*tests*.log' \) \
+            -o -name CLEANUP_REQUIRED.json -o -name native-postgres.log \) \
             -exec sh -c 'echo "== $1"; tail -n 60 "$1"' _ {} \; 2>/dev/null || true
+          # The child logs that report a failure (test runners, API, worker), at most four.
+          find implementation/evidence -newer package.json -path '*/processes/*.log' \
+            -exec grep -l -E 'FAIL|failed|Error' {} + 2>/dev/null | head -n 4 |
+            while read -r log; do echo "== $log"; tail -n 80 "$log"; done || true
 
   all:
     name: Linux labs
