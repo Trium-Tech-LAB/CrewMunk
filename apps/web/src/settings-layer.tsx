@@ -1,4 +1,11 @@
-import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { t } from "./i18n";
 import { IrisIcon, type IrisIconName, revealInRow } from "./iris-navigation";
 import "./settings-layer.css";
@@ -51,6 +58,14 @@ export function leavesSettings(event: {
   const field = tagName === "TEXTAREA" || (tagName === "INPUT" && typed.has(type));
   return !(field && value);
 }
+
+/** Esc closes what it is on (an edit, a question) and never also leaves Settings. */
+export const closeOnEscape = (close: () => void) => (event: ReactKeyboardEvent) => {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  event.stopPropagation();
+  close();
+};
 
 /** The section an address names: `access`, or `tests` for the project test panel. */
 export const paneOfView = (views: readonly string[]) =>
