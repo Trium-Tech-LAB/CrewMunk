@@ -215,7 +215,7 @@ const controls = [
   {
     id: "authority-generation",
     guard: "Each vote binds its voter's current reviewer generation",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     // The mutant compares the vote's generation with itself.
     find: '(await generation(c, p, v.actor_id, "reviewer_generation").catch(() => "absent"))',
     replace: "v.actor_generation",
@@ -558,7 +558,7 @@ const controls = [
   {
     id: "accountable-recipient",
     guard: "Only the question's recipient may answer it",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: "canAnswer: can && u === q.recipient_id && valid && !a,",
     replace: "canAnswer: can && valid && !a,",
     command: ["node", "quality/e6/role-quorum-local.mjs"],
@@ -651,7 +651,7 @@ const controls = [
   {
     id: "shared-cap-view",
     guard: "The request view projects a frozen or full shared cap (CRV-18)",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: "if (teamAdmissible() && budget && task.maxCostEur != null) {",
     replace: "if (false) {",
     command: outage,
@@ -662,7 +662,7 @@ const controls = [
   {
     id: "shared-cap-viewer",
     guard: "A participant without the admission right still sees the shared cap (CRV-18)",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: 'const teamAdmissible = () => [...reasons].every((reason) => reason === "MISSING_CAPABILITY");',
     replace: "const teamAdmissible = () => reasons.size === 0;",
     command: outage,
@@ -681,7 +681,7 @@ const controls = [
   {
     id: "decision-rejected-view",
     guard: "A current reject shows as DECISION_REJECTED, not as a pending decision",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: 'reasons.add("DECISION_REJECTED");',
     replace: 'reasons.add("DECISION_REQUIRED");',
     command: ["node", "quality/e6/role-quorum-local.mjs"],
@@ -690,7 +690,7 @@ const controls = [
   {
     id: "no-eligible-reviewer",
     guard: "A decision no eligible reviewer can complete names its resolution owner",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: "if (decisionSatisfiable(rule.rule, votes, author, canVote))",
     replace: "if (true)",
     command: ["node", "quality/e6/role-quorum-local.mjs"],
@@ -699,7 +699,7 @@ const controls = [
   {
     id: "decision-wait-without-plan",
     guard: "A request without a plan names no manager as its decision owner (CI-11)",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: 'if (status === "approved" || !plan)',
     replace: 'if (status === "approved")',
     command: e3Api,
@@ -741,7 +741,7 @@ const controls = [
   {
     id: "handover-precedence",
     guard: "A suspended task keeps the team-wide waits out of its handover (HANDOVER-SLOT-01)",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: '[...reasons].every((reason) => reason === "MISSING_CAPABILITY");',
     replace:
       '[...reasons].every((reason) => reason === "MISSING_CAPABILITY" || reason === "HANDOVER_REQUIRED");',
@@ -889,7 +889,7 @@ const controls = [
   {
     id: "revoked-admission",
     guard: "An approved admission on revoked shared content is refused (REVOKED-06, L6-R3b)",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: "if (plan.request_revision !== row.revision || planInvalid || !payload)",
     replace: "if (plan.request_revision !== row.revision || planInvalid)",
     command: privateContext,
@@ -1103,7 +1103,7 @@ const controls = [
   {
     id: "own-plan-rule-owner",
     guard: "A decision waiting on a rule change does not name the plan author (D16)",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: '(status === "rejected" || user_id !== author) &&',
     replace: "",
     // Role-quorum names whichever manager sorts first; COLLAB05 has the plan author alone.
@@ -1146,7 +1146,7 @@ const controls = [
   {
     id: "author-rule-reason",
     guard: "A rule set by the plan's author is named as the reason it cannot decide (D16)",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: "const ruleSetByAuthor = !!recordedRule && !rule;",
     replace: "const ruleSetByAuthor = false;",
     command: ["node", "quality/e6/role-quorum-local.mjs"],
@@ -1155,7 +1155,7 @@ const controls = [
   {
     id: "other-manager-grant",
     guard: "When only the plan author manages, the decision asks for another manager (D16)",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: 'waitingOn: authorManages ? "other_manager_grant" : "manager_grant",',
     replace: 'waitingOn: "manager_grant",',
     command: e3Api,
@@ -1167,7 +1167,7 @@ const controls = [
   {
     id: "superseded-cause",
     guard: "A vote a replan replaced is not shown as superseded by a later rule (D16)",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: "if (!later || (replan && replan.created_at < later.created_at))",
     replace: "if (!later)",
     command: ["node", "quality/e6/role-quorum-local.mjs"],
@@ -3156,7 +3156,7 @@ const controls = [
   {
     id: "slot-busy-proof",
     guard: "A task the busy wait blocks keeps its business dependency proof (SLOT-BUSY-07, 08)",
-    file: "apps/api/dist/workflow/data.js",
+    file: "apps/api/dist/workflow/request-view.js",
     find: '...([...reasons].every((reason) => reason === "EXECUTION_SLOT_BUSY") &&',
     replace: "...(reasons.size === 0 &&",
     command: e3Api,

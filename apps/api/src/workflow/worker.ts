@@ -26,16 +26,7 @@ import {
   requireRunAuthority,
 } from "./admissions.js";
 import { acquireWorkflowWorkerLease } from "./capacity.js";
-import {
-  acceptedTaskProof,
-  basis,
-  businessDependencyHash,
-  dto,
-  outbox,
-  requestRow,
-  updateRequestRunState,
-  version,
-} from "./data.js";
+import { basis, outbox, requestRow, updateRequestRunState, version } from "./data.js";
 import type { LocalEffectHost } from "./effect-dispatch.js";
 import {
   type LocalEffectCalls,
@@ -68,6 +59,7 @@ import {
   sharedBudgetFailure,
   validObservedCost,
 } from "./plan-budget.js";
+import { acceptedTaskProof, businessDependencyHash, dto } from "./request-view.js";
 import type { SnapshotStore } from "./storage.js";
 export const RECIPE_EXECUTOR_PROTOCOL = Object.freeze({
   version: 1,

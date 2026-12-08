@@ -20,20 +20,15 @@ import { assertSelectedContentSafe } from "../workshop/policy.js";
 import {
   audience,
   authority,
-  availableSnapshot,
   currentPacketItems,
-  decisionReading,
-  dto,
   expected,
   generation,
   insertRevision,
   iso,
-  listRequestState,
   outbox,
   packetCurrent,
   questionHash,
   readTransaction,
-  recordedTarget,
   requestHasUnresolvedRunSql,
   requestRow,
   revisionNumber,
@@ -44,6 +39,13 @@ import {
   version,
 } from "./data.js";
 import { qualifiedHarnesses, revisionHarness } from "./harness.js";
+import {
+  availableSnapshot,
+  decisionReading,
+  dto,
+  listRequestState,
+  recordedTarget,
+} from "./request-view.js";
 import type { SnapshotStore } from "./storage.js";
 import { parseE3 } from "./validation.js";
 import type { WorkflowWorker } from "./worker.js";

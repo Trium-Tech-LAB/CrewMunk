@@ -1,8 +1,8 @@
 import type { PoolClient } from "@crewmunk/db";
 import { afterEach, expect, it, vi } from "vitest";
 import { WorkflowAdmissions } from "../src/workflow/admissions.js";
-import { dto } from "../src/workflow/data.js";
 import { parseGoPilotConfig } from "../src/workflow/go-pilot.js";
+import { dto } from "../src/workflow/request-view.js";
 
 // D33 review: a pilot task the scheduler can never admit (under one call, over the run cap) must
 // not starve its plan's other tasks. Reads are stubbed; `admit` itself is spied, never run.
@@ -10,6 +10,9 @@ vi.mock("../src/workflow/data.js", async (original) => ({
   ...(await original<typeof import("../src/workflow/data.js")>()),
   authority: vi.fn(async () => true),
   generation: vi.fn(async () => "1"),
+}));
+vi.mock("../src/workflow/request-view.js", async (original) => ({
+  ...(await original<typeof import("../src/workflow/request-view.js")>()),
   dto: vi.fn(),
 }));
 vi.mock("../src/workflow/handover.js", async (original) => ({

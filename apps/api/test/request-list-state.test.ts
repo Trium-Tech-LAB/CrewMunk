@@ -7,7 +7,7 @@ import Fastify from "fastify";
 import { expect, it, vi } from "vitest";
 import { prepareLocalGallery, registerLocalGallery } from "../src/local-gallery/routes.js";
 import type { ApplicationServices } from "../src/services.js";
-import { dto, listRequestState } from "../src/workflow/data.js";
+import { dto, listRequestState } from "../src/workflow/request-view.js";
 import type { SnapshotStore } from "../src/workflow/storage.js";
 import { registerTaskBoardRoutes } from "../src/workflow/task-board.js";
 
@@ -17,18 +17,23 @@ vi.mock("../src/local-gallery/preview.js", () => ({
 
 // Admission and the worker decide from dto() under the request row lock; the request list and the
 // task board read one lock-free snapshot (API-S5-1) through listRequestState (UI-FLOW U4) and
-// taskBoardReading (TASK-KANBAN K1) alone.
+// taskBoardReading (TASK-KANBAN K1) alone, the only users of data.ts unlockedRequestRow.
 it("UI-FLOW-U4 only the request list and the task board read a request without its row lock", async () => {
   const root = fileURLToPath(new URL("../src", import.meta.url));
   const users = [];
   for (const file of await readdir(root, { recursive: true }))
     if (file.endsWith(".ts")) {
       const source = await readFile(path.join(root, file), "utf8");
-      if (source.includes("listRequestState") || source.includes("taskBoardReading"))
+      if (
+        source.includes("listRequestState") ||
+        source.includes("taskBoardReading") ||
+        source.includes("unlockedRequestRow")
+      )
         users.push(file);
     }
   expect(users.sort()).toEqual([
     path.join("workflow", "data.ts"),
+    path.join("workflow", "request-view.ts"),
     path.join("workflow", "routes.ts"),
     path.join("workflow", "task-board.ts"),
   ]);

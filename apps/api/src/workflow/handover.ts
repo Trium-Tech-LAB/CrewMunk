@@ -20,7 +20,6 @@ import type { ApplicationServices } from "../services.js";
 import {
   accessAdministrator,
   authority,
-  dto,
   expected,
   generation,
   requestRow,
@@ -28,6 +27,7 @@ import {
   transaction,
   version,
 } from "./data.js";
+import { dto } from "./request-view.js";
 import type { SnapshotStore } from "./storage.js";
 import { parseE3 } from "./validation.js";
 import type { WorkflowWorker } from "./worker.js";

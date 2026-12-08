@@ -10,7 +10,8 @@ import type { FastifyInstance } from "fastify";
 import { E1Error } from "../access.js";
 import { supportsScreenRoutes } from "../project-representation.js";
 import type { ApplicationServices } from "../services.js";
-import { iso, readTransaction, taskBoardReading } from "./data.js";
+import { iso, readTransaction } from "./data.js";
+import { taskBoardReading } from "./request-view.js";
 import type { SnapshotStore } from "./storage.js";
 import { parseE3 } from "./validation.js";
 

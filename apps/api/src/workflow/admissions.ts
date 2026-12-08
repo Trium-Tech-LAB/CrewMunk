@@ -13,15 +13,7 @@ import { requireOpenAdmissions } from "../execution-maintenance.js";
 import type { ApplicationServices } from "../services.js";
 import { assertSimulationAdmission } from "../simulation-admissions.js";
 import { reserveWorkflowSlot } from "./capacity.js";
-import {
-  authority,
-  dto,
-  generation,
-  outbox,
-  runDto,
-  updateRequestRunState,
-  version,
-} from "./data.js";
+import { authority, generation, outbox, runDto, updateRequestRunState, version } from "./data.js";
 import { assertEffortPriced, pilotAffordable } from "./effort-price.js";
 import {
   type GoPilotConfig,
@@ -32,6 +24,7 @@ import {
 import { authorizeHandoverAdmission, consumeHandover, suspendedTaskKeys } from "./handover.js";
 import { harnessOffered, harnessOfferedSql, plannedHarness } from "./harness.js";
 import { reservePlanBudget, reserveSharedBudget } from "./plan-budget.js";
+import { dto } from "./request-view.js";
 import type { SnapshotStore } from "./storage.js";
 
 const admissionErrors: Partial<Record<E3AdmissionBlockReason, E3ErrorCode>> = {

@@ -22,7 +22,6 @@ import type { FileArtifactStore } from "../workshop/artifacts.js";
 import { IntegrityOutcome } from "../workshop/data.js";
 import {
   audience,
-  dto,
   generation,
   insertRevision,
   outbox,
@@ -33,6 +32,7 @@ import {
   workshopPayload,
 } from "./data.js";
 import { readIdeaBrief } from "./idea.js";
+import { dto } from "./request-view.js";
 import type { SnapshotStore } from "./storage.js";
 import { parseE3 } from "./validation.js";
 export function registerSubmissions(
