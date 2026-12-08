@@ -9,8 +9,8 @@ import { WorkflowError } from "@crewmunk/domain";
 import type { FastifyInstance } from "fastify";
 import { E1Error } from "../access.js";
 import type { ApplicationServices } from "../services.js";
-import { failClosed } from "./budget-reconciliation.js";
-import { outbox, readTransaction, transaction } from "./data.js";
+import { failClosed, outbox, readTransaction, transaction } from "./data.js";
+import { capCommittedCentsSql } from "./plan-budget.js";
 import { parseE3 } from "./validation.js";
 
 const params = E3RequestParamsSchema.pick({ projectId: true });
@@ -62,13 +62,7 @@ async function lockedCap(c: PoolClient, capId: string) {
     [capId],
   );
   const { rows: sum } = await c.query<{ cents: string }>(
-    `SELECT ((SELECT COALESCE(sum(pos.committed_cents),0) FROM workflow_budget_bindings bound
-        JOIN workflow_runs run ON run.budget_binding_id=bound.id
-        CROSS JOIN LATERAL workflow_run_budget_position(run.id) pos
-        WHERE bound.organization_cap_id=$1)
-      + (SELECT COALESCE(sum(call.committed_cents),0) FROM workflow_budget_bindings bound
-        JOIN chat_iris_calls call ON call.budget_binding_id=bound.id
-        WHERE bound.organization_cap_id=$1))::text AS cents`,
+    `SELECT ${capCommittedCentsSql("organization_cap_id", "$1")}::text AS cents`,
     [capId],
   );
   // A cap row is never deleted (0037), so both rows exist.

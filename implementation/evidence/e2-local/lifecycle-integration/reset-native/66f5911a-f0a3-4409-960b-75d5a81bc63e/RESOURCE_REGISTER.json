@@ -1,0 +1,11 @@
+{
+  "owner": "g0_inventory",
+  "runId": "66f5911a-f0a3-4409-960b-75d5a81bc63e",
+  "stateRoot": "/tmp/crewmunk-e2-reset-own-6xoYlv",
+  "foreignRoot": "/tmp/crewmunk-e2-reset-label-02UyOW",
+  "testOwnedForeignVolume": "crewmunk-e2-data-8d99c640-a157-4bd9-a4a5-e48f897f0fbf",
+  "actualTestOwner": "5c35598a-7aa8-4bcb-9e22-786c0cf3cdf4",
+  "foreignCreated": false,
+  "ownReset": false,
+  "dataIsSynthetic": true
+}

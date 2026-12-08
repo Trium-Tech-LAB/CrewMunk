@@ -1,7 +1,7 @@
 # Batched integrated retest
 
 The runner used for every merge receipt in `implementation/evidence/integration/` since
-`INTEGRATED_RETEST_386a5df4`. It runs 87 steps (85 in `specs.txt`, then 2 in
+`INTEGRATED_RETEST_386a5df4`. It runs 88 steps (86 in `specs.txt`, then 2 in
 `specs-stopped.txt` with the container engine stopped), about 96 minutes on the build Mac (the two
 VPS steps add about 10 s, D65's `vps-bridge-local` and its four fault controls a few minutes, not
 yet measured; the E4 launcher lab's D32 memory variant, a few minutes more; COLLAB19's
@@ -73,5 +73,10 @@ removed.
 `speed1.sh <step>...` runs the named steps of `specs.txt` in order, with the same commands, and
 stops at the first failure (one log per step and `summary.txt` under `.cache/speed1/`). The
 `Speed 1` GitHub workflow (`.github/workflows/speed1.yml`) runs the container-free steps with it on
-each lot branch, each pull request to `main` and each commit on `main`. It does not replace this
-retest: the steps that need Apple `container` run only here.
+each lot branch, each pull request to `main` and each commit on `main`. The `Speed 1 labs`
+workflow (`.github/workflows/linux-labs.yml`, check `Linux labs`) runs 42 more steps the same way,
+one job each, with the E2 PostgreSQL resource on a native PostgreSQL 18
+(`quality/e2/native-postgres.mjs`; the default off macOS, PostgreSQL found on `PATH` or through
+`CREWMUNK_PG_BIN_DIR`). The Mac stays needed for the steps that drive Apple `container` itself (the
+E8 OCI labs, `vps-deploy-local`, `e3-git-build`, `e10-pilot`, the `e1-*` steps), the fault bench
+(APFS clones) and the DMG; this retest still runs every step at the D77 gates.

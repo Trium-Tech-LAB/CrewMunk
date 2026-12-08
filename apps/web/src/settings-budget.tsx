@@ -22,7 +22,7 @@ export type BudgetClient = {
   save(cents: number): Promise<BudgetCap>;
 };
 
-export function budgetClient(projectId: string, signal: AbortSignal): BudgetClient {
+function budgetClient(projectId: string, signal: AbortSignal): BudgetClient {
   const url = `/api/e3/projects/${encodeURIComponent(projectId)}/organization-default-cap`;
   const call = (method: string, body?: unknown) =>
     requestJson(url, E3DefaultCapResponseSchema, signal, method, body, E3ErrorResponseSchema);
@@ -207,7 +207,7 @@ export function budgetActions({
 }
 
 /** Settings › Budget for the project's organisation: the actions above, shown by BudgetView. */
-export function BudgetSettings({
+function BudgetSettings({
   projectId,
   onFailure,
   solo,

@@ -59,8 +59,13 @@ export function run(command, args, { timeout, maxBuffer = 256 * 1024 * 1024, ...
  */
 export function judge(ran, processLogs, expect, { detectsHang = false } = {}) {
   const output = [ran.stdout, ran.stderr, ...processLogs].join("\n");
-  // Only failure lines count: a passing test whose name matches is not detection.
-  const lines = output.split("\n");
+  // Only failure lines count: a passing test whose name matches is not detection. Judged without
+  // colours, and without GitHub workflow commands (`::error ...`): on a GitHub runner vitest
+  // repeats each failure there, outside its FAIL block, which the block itself already reports.
+  const lines = output
+    .replace(sgr, "")
+    .split("\n")
+    .filter((line) => !line.startsWith("::"));
   const failures = lines.filter((line) => failure.test(line));
   // Each timeout report is owned by the FAIL header above it, up to the next ⎯ rule.
   let owner = null;
@@ -75,5 +80,9 @@ export function judge(ran, processLogs, expect, { detectsHang = false } = {}) {
   const detected = ran.status !== 0 && !inconclusive && failures.some((line) => expect.test(line));
   return { output, failures, detected };
 }
+// ANSI colour codes (SGR), built from a string so the source holds no control character.
+const sgr = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 const timeoutReport = /\b(?:Test|Hook|test) timed out (?:in|after) \d+ ?ms/;
-const failure = new RegExp(`×|FAIL|AssertionError|!==|${timeoutReport.source}`);
+// Python unittest reports a test that raised as `ERROR: <test> (<subtest>)`, as vitest reports one
+// under FAIL: on Linux, git refuses a nested .git with an error where macOS's git skips it.
+const failure = new RegExp(`×|FAIL|AssertionError|!==|^ERROR: |${timeoutReport.source}`);

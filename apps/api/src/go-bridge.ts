@@ -5,7 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { type Pool, type PoolClient, createDatabase } from "@crewmunk/db";
 import { z } from "zod";
-import { Refusal } from "./host-operator.js";
+import { Refusal, budgetBusy, withClient } from "./host-operator.js";
 import { outbox } from "./workflow/data.js";
 import { observeEffectIntent } from "./workflow/effect-ledger.js";
 import { settleTerminalEffectRun } from "./workflow/effect-settlement.js";
@@ -63,15 +63,6 @@ function ledgerLine(line: string, runId: string, callId: string) {
   return { ...parsed, goUsage: parsed.goUsage };
 }
 
-// A busy lock or row answers CAPACITY_BUSY rather than waiting; anything else is rethrown.
-function busy(error: unknown) {
-  const { code, message } = (error ?? {}) as { code?: string; message?: string };
-  return (
-    ["55P03", "40P01", "23505"].includes(code ?? "") ||
-    (code === "23514" && /drained/.test(message ?? ""))
-  );
-}
-
 async function inTransaction<T>(c: PoolClient, work: () => Promise<T>) {
   await c.query("BEGIN");
   try {
@@ -81,20 +72,12 @@ async function inTransaction<T>(c: PoolClient, work: () => Promise<T>) {
     return result;
   } catch (error) {
     await c.query("ROLLBACK").catch(() => {});
-    if (busy(error))
+    // A busy lock or row answers CAPACITY_BUSY rather than waiting; anything else is rethrown.
+    if (budgetBusy(error))
       throw new Refusal(
         "CAPACITY_BUSY: work is in flight or another change holds the rows; nothing changed. Wait for it, then rerun.",
       );
     throw error;
-  }
-}
-
-async function withClient<T>(pool: Pool, work: (c: PoolClient) => Promise<T>) {
-  const c = await pool.connect();
-  try {
-    return await work(c);
-  } finally {
-    c.release();
   }
 }
 

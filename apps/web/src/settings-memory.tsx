@@ -1,9 +1,10 @@
 import type { ChatMemoryResponse } from "@crewmunk/contracts";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
 import { type ChatClient, createChatClient } from "./chat-api";
 import { fmt, t } from "./i18n";
 import { Switch } from "./settings-expert";
+import { closeOnEscape } from "./settings-layer";
 import "./settings-memory.css";
 
 // Settings › Memory (D32 personal-memory addendum, DIRECTION §10b): the signed-in person's notes in
@@ -38,14 +39,6 @@ export function memoryNotice(cause: unknown) {
   return cause instanceof ApiError ? cause.message : t("error.UNAVAILABLE");
 }
 
-/** Esc closes what it is on (an edit, the question) and never also leaves Settings. */
-const onEscape = (close: () => void) => (event: KeyboardEvent) => {
-  if (event.key !== "Escape") return;
-  event.preventDefault();
-  event.stopPropagation();
-  close();
-};
-
 const editId = (index: number) => `memory-edit-${index}`;
 
 /**
@@ -76,6 +69,8 @@ function Source({ text }: { text: string }) {
 const sentence = ({ enabled, learning }: ChatMemoryResponse) =>
   t(learning ? "memory.state.learning" : enabled ? "memory.state.idle" : "memory.state.off");
 
+const MemoryLoading = () => <output className="hint">{t("memory.loading")}</output>;
+
 export function MemoryView({
   load,
   notice,
@@ -89,7 +84,7 @@ export function MemoryView({
   asking?: boolean;
   on: MemoryHandlers;
 }) {
-  if (load.state === "loading") return <output className="hint">{t("memory.loading")}</output>;
+  if (load.state === "loading") return <MemoryLoading />;
   if (load.state === "refused") return <p className="hint">{t("memory.refused")}</p>;
   if (load.state === "unavailable")
     return (
@@ -136,7 +131,7 @@ export function MemoryView({
                     event.preventDefault();
                     on.save();
                   }}
-                  onKeyDown={onEscape(on.cancel)}
+                  onKeyDown={closeOnEscape(on.cancel)}
                 >
                   <label className="field">
                     {t("memory.field")}
@@ -218,7 +213,7 @@ export function MemoryView({
         </ul>
       )}
       {notes.length > 0 && (
-        <div onKeyDown={asking ? onEscape(on.keep) : undefined}>
+        <div onKeyDown={asking ? closeOnEscape(on.keep) : undefined}>
           <button
             type="button"
             className="button danger"
@@ -422,6 +417,7 @@ export function MemorySettings({
     document.getElementById(focus.current)?.focus();
     focus.current = "";
   }, [state]);
-  // Until the actions exist the view shows its loading line, which has no control to act on.
-  return <MemoryView {...state} on={on ?? ({} as MemoryHandlers)} />;
+  // Until the actions exist there is nothing to act on: the loading line only.
+  if (!on) return <MemoryLoading />;
+  return <MemoryView {...state} on={on} />;
 }

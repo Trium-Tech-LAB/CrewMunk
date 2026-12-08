@@ -1,0 +1,137 @@
+# Speed 1 labs (decision D77, M3 lot CI-2): the retest steps that used to need the Mac, on Linux,
+# one job per step in parallel, with the E2 PostgreSQL resource on a native PostgreSQL 18 instead
+# of Apple `container` (quality/e2/native-postgres.mjs). The `Linux labs` job is the one check to
+# require: it passes only when every step passed.
+#
+# Still on the Mac only (Speed 2, implementation/integration-retest/full.sh): the E8 OCI labs
+# (e8-*, vps-deploy-local) drive engine lifecycle, images and JSON inventories that are
+# Apple-shaped (quality/e8/README.md, "Container runtime selector"); e3-git-build and e10-pilot,
+# whose Git build executor runs in Apple `container` (apps/api/src/workflow/git-build-executor.ts);
+# the fault bench (APFS clones); the DMG build and smoke; e1-* (own Apple runner).
+#
+# Safety: as Speed 1 (GitHub-hosted runners, no secrets, read-only token not kept by the checkout,
+# third-party actions pinned to a full commit SHA).
+name: Speed 1 labs
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**", "docs/**", "refactor/**", "chore/**", "test/**", "integrate/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a branch cancels its older run; every commit on main keeps its own result.
+concurrency:
+  group: linux-labs-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  step:
+    name: ${{ matrix.step }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        step:
+          - e2-api
+          - e3-api
+          - e3-browser
+          - e6-active-revocation-local
+          - e6-authority-outage-local
+          - e6-authority-race-local
+          - e6-budget-reconciliation-local
+          - e6-dispatch-pin-local
+          - e6-effect-authority-local
+          - e6-effect-fence-local
+          - e6-go-pilot-authority-local
+          - e6-handover-owner-local
+          - e6-heldout-review-local
+          - e6-hostile-output-local
+          - e6-iris-acceptance-migration-local
+          - e6-people-access-migration-local
+          - e6-execution-profiles-migration-local
+          - e6-iris-autonomy-local
+          - e6-member-continuity-local
+          - e6-named-handover-local
+          - e6-parallel-worker-local
+          - e6-pilot-effect-authority-local
+          - e6-private-context-local
+          - e6-role-quorum-local
+          - e6-screen-routes-local
+          - e6-shared-budget-http-local
+          - e6-shared-budget-local
+          - e6-stream-authority-local
+          - e6-stream-load-local
+          - e6-worker-fence-local
+          - e6-two-api-process-local
+          - e6-worker-progress-local
+          - e6-workflow-logout-local
+          - e6-workflow-slot-migration-local
+          - e6-profile-saturation-local
+          - forge03
+          - forge04
+          - forge05
+          - forge07
+          - iris-maps
+          - pi-go-stack-local
+          - e4-go-pilot-launcher-local
+    env:
+      CREWMUNK_CONTAINER_RUNTIME: native
+      CREWMUNK_PG_BIN_DIR: /usr/lib/postgresql/18/bin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Private TMPDIR, pnpm, zsh, PostgreSQL 18 (PGDG)
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/tmp"
+          echo "TMPDIR=$RUNNER_TEMP/tmp" >> "$GITHUB_ENV"
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-18 zsh
+          mkdir -p .cache/desktop-runtime/stage/solo/postgres
+          ln -s /usr/lib/postgresql/18/bin .cache/desktop-runtime/stage/solo/postgres/bin
+          # On PATH too: labs and the E4/Pi launchers hand their children an allowlisted
+          # environment that keeps PATH but not CREWMUNK_PG_BIN_DIR (quality/e2/native-postgres.mjs).
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          implementation/integration-retest/speed1.sh build
+      - name: Chromium for Playwright
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          mkdir -p .cache
+          ln -s "$HOME/.cache/ms-playwright" .cache/ms-playwright
+      - name: Step
+        run: implementation/integration-retest/speed1.sh "${{ matrix.step }}"
+      - name: Log tail
+        if: failure()
+        run: |
+          tail -n 80 ".cache/speed1/${{ matrix.step }}.log" || true
+          # The labs' own failure and cleanup records and the native resource's trace; the command
+          # runner writes the child logs below redacted (no credentials).
+          find implementation/evidence -newer package.json \( -name FAILURE.json -o -name RESULT.json \
+            -o -name CLEANUP_REQUIRED.json -o -name native-postgres.log \) \
+            -exec sh -c 'echo "== $1"; tail -n 60 "$1"' _ {} \; 2>/dev/null || true
+          # The child logs that report a failure (test runners, API, worker), at most four.
+          find implementation/evidence -newer package.json -path '*/processes/*.log' \
+            -exec grep -l -E 'FAIL|failed|Error' {} + 2>/dev/null | head -n 4 |
+            while read -r log; do echo "== $log"; tail -n 80 "$log"; done || true
+
+  all:
+    name: Linux labs
+    needs: step
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every lab step passed
+        run: test "${{ needs.step.result }}" = success

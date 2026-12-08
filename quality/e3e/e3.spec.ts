@@ -357,7 +357,10 @@ test("paramètres du projet : choix au clavier, conflit entre onglets et lecture
     // Settings is a layer without the rail: Back returns to the screen that opened it.
     const back = p.getByRole("button", { name: "Retour", exact: true });
     const directory = p.getByRole("navigation", { name: "Projets et navigation", exact: true });
-    await expect(back.or(directory)).toBeVisible();
+    // After a reload on Settings the rail shows until the project loads, then the layer opens:
+    // wait for the layer, or the rail would be clicked as it hides.
+    if (new URL(p.url()).searchParams.get("area") === "settings") await expect(back).toBeVisible();
+    else await expect(back.or(directory)).toBeVisible();
     if (await back.isVisible()) await back.click();
     await selectProject(p, projectId);
     await p.getByRole("link", { name: "Paramètres", exact: true }).click();

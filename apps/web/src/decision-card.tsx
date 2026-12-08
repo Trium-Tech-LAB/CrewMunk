@@ -27,7 +27,7 @@ const icons = {
 } satisfies Record<Outcome, IrisIconName>;
 
 /** Icon plus text, so the state never rests on colour alone. */
-export function OutcomePill({ outcome }: { outcome: Outcome }) {
+function OutcomePill({ outcome }: { outcome: Outcome }) {
   return (
     <span className="outcome-pill" data-outcome={outcome}>
       <IrisIcon name={icons[outcome]} />

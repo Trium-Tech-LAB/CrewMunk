@@ -8,6 +8,7 @@ import { type Locale, t } from "../src/i18n";
 import {
   type SettingsGroup,
   SettingsLayer,
+  closeOnEscape,
   leavesSettings,
   paneOfView,
   projectTexts,
@@ -143,6 +144,24 @@ test("Esc keeps the typed text: it is ignored in a text field that holds a value
   expect(leavesSettings({ ...key, target: field("INPUT", "on", "radio") })).toBe(true);
   expect(leavesSettings({ ...key, target: field("INPUT", "on", "checkbox") })).toBe(true);
   expect(leavesSettings({ ...key, target: null })).toBe(true);
+});
+
+test("Esc on an edit or a question closes it and is kept from leaving Settings", () => {
+  const close = vi.fn();
+  const press = (key: string) => {
+    const event = { key, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    closeOnEscape(close)(event as never);
+    return event;
+  };
+  const other = press("Enter");
+  expect(close).not.toHaveBeenCalled();
+  expect(other.preventDefault).not.toHaveBeenCalled();
+  const esc = press("Escape");
+  expect(close).toHaveBeenCalledOnce();
+  // Prevented, so the layer's own rule (leavesSettings) ignores it; stopped, so no parent acts.
+  expect(esc.preventDefault).toHaveBeenCalledOnce();
+  expect(esc.stopPropagation).toHaveBeenCalledOnce();
+  expect(leavesSettings({ key: "Escape", defaultPrevented: true })).toBe(false);
 });
 
 test("the Settings column is the page's main landmark, named by the title", () => {

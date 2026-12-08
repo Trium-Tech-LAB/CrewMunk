@@ -224,7 +224,12 @@ import {
 import { createServer } from "node:net";
 
 const CONTAINER = "/usr/local/bin/container";
-const PG_IMAGE =
+import {
+  nativeClusterRunning,
+  nativeStateEntries,
+  startNativePostgres,
+} from "./native-postgres.mjs";
+export const PG_IMAGE =
   "docker.io/library/postgres@sha256:41fc5342eefba6cc2ccda736aaf034bbbb7c3df0fdb81516eba1ba33f360162c";
 export async function availablePort(port = 0) {
   const server = createServer();
@@ -238,15 +243,23 @@ export async function availablePort(port = 0) {
   );
   return value;
 }
+/** Apple Container exists on macOS only: elsewhere the resource is a native PostgreSQL. */
+export const defaultRuntime = (platform = process.platform) =>
+  platform === "darwin" ? "container" : "native";
 export async function createPostgresResource({
   stateRoot: requestedRoot,
   evidenceDir,
   resume = false,
   resumeState,
 }) {
-  // shortcut: this resource drives /usr/local/bin/container only; port it before accepting docker.
-  if ((process.env.CREWMUNK_CONTAINER_RUNTIME ?? "container") !== "container")
-    throw new Error("The E2 PostgreSQL resource runs on Apple Container only.");
+  // Apple Container on the build Mac; a native PostgreSQL 18 on Linux CI (native-postgres.mjs).
+  // The default follows the platform: labs and launchers hand their children an allowlisted
+  // environment (PATH, HOME, ...) that does not carry CREWMUNK_CONTAINER_RUNTIME.
+  const runtime = process.env.CREWMUNK_CONTAINER_RUNTIME ?? defaultRuntime();
+  if (runtime !== "container" && runtime !== "native")
+    throw new Error(
+      "The E2 PostgreSQL resource runs on Apple Container or native PostgreSQL only.",
+    );
   if (resumeState !== undefined && !resume) throw new Error("État de reprise sans reprise refusé.");
   const prior = resume ? (resumeState ?? readRecipeState(requestedRoot)) : null;
   const info = lstatSync(requestedRoot);
@@ -291,6 +304,7 @@ export async function createPostgresResource({
     engineStarted: false,
     volumeAttempted: false,
     containerAttempted: false,
+    ...(runtime === "native" && { runtime }),
   };
   if (!resume)
     writeFileSync(markerPath, JSON.stringify(marker, null, 2), { flag: "wx", mode: 0o600 });
@@ -300,6 +314,23 @@ export async function createPostgresResource({
       JSON.stringify({ databaseUrl, authSecret }),
       { flag: "wx", mode: 0o600 },
     );
+  if (runtime === "native") {
+    if (resume && prior?.resource.runtime !== "native")
+      throw new Error("Ressource native de reprise non possédée ou active.");
+    return startNativePostgres({
+      root: ROOT,
+      evidenceDir,
+      stateRoot,
+      names,
+      port,
+      password,
+      databaseUrl,
+      authSecret,
+      marker: resume ? prior.resource : marker,
+      markerPath,
+      resume,
+    });
+  }
   const save = () => {
     if (!resume) writeFileSync(markerPath, JSON.stringify(marker, null, 2), { mode: 0o600 });
   };
@@ -912,6 +943,7 @@ function validateResetFiles(stateRoot) {
     "context.json",
     "pg-foundation-handoff.json",
     "artifacts",
+    ...nativeStateEntries(stateRoot),
   ]);
   if (readdirSync(stateRoot).some((name) => !top.has(name)))
     throw new Error("Fichier de recette inconnu ; reset refusé.");
@@ -957,12 +989,45 @@ function validateResetFiles(stateRoot) {
       throw new Error("Stockage partiel ambigu ; reset refusé.");
   }
 }
+/**
+ * The native resource has no engine, container or volume: its cluster lives in the owned state
+ * root. Same identity and file checks as the container reset (the cluster's files included), the
+ * same free application ports, inactivity proven by pg_ctl, then the state root goes as a whole.
+ */
+async function resetNativeRecipe(stateRoot, evidenceDir, names, { validateFiles, ports }) {
+  let code = 1;
+  try {
+    validateFiles(stateRoot);
+    for (const port of ports) await availablePort(port);
+    if (await nativeClusterRunning(stateRoot)) throw new Error("Reset actif refusé.");
+    // Recheck the exact private identity immediately before deletion.
+    validateFiles(stateRoot);
+    rmSync(stateRoot, { recursive: true, force: false });
+    code = 0;
+  } catch {
+    mkdirSync(evidenceDir, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      path.join(evidenceDir, "FAILURE.json"),
+      JSON.stringify({
+        phase: "reset",
+        code: 1,
+        stateRoot,
+        resources: names,
+        message: "Reset refusé ou incomplet ; aucun nettoyage global.",
+      }),
+      { mode: 0o600 },
+    );
+  }
+  return { code, nativeResourcesAbsent: code === 0, preserved: code === 0 };
+}
 export async function resetRecipe(
   stateRoot,
   evidenceDir,
   { validateFiles = validateResetFiles, ports = [3202, 4174] } = {},
 ) {
   const { marker, names } = resetIdentity(stateRoot);
+  if (marker.runtime === "native")
+    return resetNativeRecipe(stateRoot, evidenceDir, names, { validateFiles, ports });
   validateFiles(stateRoot); // Filesystem identity only. Never require a current DB schema.
   for (const port of ports) await availablePort(port);
   const runner = createCommandRunner({ evidenceDir: path.join(evidenceDir, "pg"), secrets: [] });

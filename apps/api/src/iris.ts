@@ -26,8 +26,8 @@ export const IRIS_SETTLE_MARGIN_SECONDS = 120;
 // D32 long threads (M2 lot 3): a summary covers all but the newest IRIS_CONTEXT_MESSAGES turns; the
 // next one is made once IRIS_SUMMARY_EVERY more turns lie past them. A reply reads the latest
 // summary plus at most IRIS_CONTEXT_TURNS turns after it, all within CONTEXT_BYTES.
-export const IRIS_CONTEXT_MESSAGES = 20;
-export const IRIS_SUMMARY_EVERY = 20;
+const IRIS_CONTEXT_MESSAGES = 20;
+const IRIS_SUMMARY_EVERY = 20;
 export const IRIS_CONTEXT_TURNS = IRIS_CONTEXT_MESSAGES + IRIS_SUMMARY_EVERY;
 // One summary call reads at most this many turns; older turns of a longer gap stay uncovered.
 export const IRIS_SUMMARY_TURNS = 200;

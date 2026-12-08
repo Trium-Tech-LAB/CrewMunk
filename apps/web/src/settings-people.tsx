@@ -12,6 +12,7 @@ import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 
 import { ApiError, api } from "./api";
 import { t } from "./i18n";
 import { ProjectCapabilityGrants } from "./project-capability-grants";
+import { closeOnEscape } from "./settings-layer";
 import { createWorkflowClient } from "./workflow-api";
 import { WorkflowRolePanel } from "./workflow-presentation";
 import "./people-access.css";
@@ -109,16 +110,7 @@ function RemoveAccess({
     setAsking(false);
   };
   return (
-    <span
-      className="member-remove"
-      onKeyDown={(event) => {
-        if (!asking || event.key !== "Escape") return;
-        // Handled here, so Esc does not also leave Settings.
-        event.preventDefault();
-        event.stopPropagation();
-        keep();
-      }}
-    >
+    <span className="member-remove" onKeyDown={asking ? closeOnEscape(keep) : undefined}>
       <button
         ref={opener}
         type="button"

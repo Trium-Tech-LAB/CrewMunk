@@ -53,9 +53,32 @@ test("a long stdout cannot push the stderr error out of the tail", () => {
   };
   const tail = failureTail(run, home);
   assert.equal(tail[0], "spawnSync node ETIMEDOUT");
-  assert.equal(tail.length, 1 + 40 + 20);
+  assert.equal(tail.length, 1 + 40 + 30);
   assert.equal(tail[1], "line 20");
   assert.equal(tail[40], "line 59");
-  assert.equal(tail[41], "err 10");
+  assert.equal(tail[41], "err 0");
   assert.equal(tail.at(-1), "err 29");
+});
+
+test("an uncaught error keeps its message above a long dump of its properties", () => {
+  const dump = Array.from({ length: 200 }, (_, index) => `  prop${index}: null,`);
+  const stderr = [
+    "file:///x/lab.mjs:9",
+    "    throw error;",
+    "    ^",
+    "",
+    "Error: the cause",
+    ...dump,
+    "Node.js v26.14.0",
+  ];
+  const tail = failureTail({ stdout: "", stderr: stderr.join("\n") }, home);
+  assert.deepEqual(tail.slice(0, 4), [
+    "file:///x/lab.mjs:9",
+    "    throw error;",
+    "    ^",
+    "Error: the cause",
+  ]);
+  assert.equal(tail[12], "…");
+  assert.equal(tail.length, 12 + 1 + 20);
+  assert.equal(tail.at(-1), "Node.js v26.14.0");
 });

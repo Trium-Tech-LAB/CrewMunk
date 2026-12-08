@@ -104,6 +104,12 @@ export async function runForgeLab(scenario, exercise) {
     };
     await mkdir(config.artifactRoot, { mode: 0o700 });
     const { pool, db } = createDatabase(config.databaseUrl);
+    // pool.end() resolves before its clients' sockets close, and the native resource's fast stop
+    // that follows can end a closing session with "terminating connection due to administrator
+    // command": pg reports it as an idle client error, fatal to a pool without a listener, and the
+    // process died before printing the recipe's own failure. An idle connection lost is not the
+    // recipe's concern; a query that fails still rejects.
+    pool.on("error", () => {});
     clean.defer(() => pool.end());
     await migrateDatabase(db, join(ROOT, "packages/db/migrations"));
     await initializeWorkflowQueue(pool);

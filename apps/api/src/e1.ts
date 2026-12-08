@@ -63,6 +63,7 @@ import {
   clientIp,
   secondFactorRequired,
 } from "./auth.js";
+import { writeOutboxEvent } from "./outbox.js";
 import {
   exposeProjectCapabilities,
   exposeWorkflowError,
@@ -135,20 +136,23 @@ function withExposedCapabilities<T extends { capabilities: Capability[] }>(
   return { ...value, capabilities: exposeProjectCapabilities(request, value.capabilities) };
 }
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
-async function outbox(
+const outbox = (
   client: PoolClient,
   projectId: string,
   actorUserId: string,
   type: string,
   eventKey: string,
   payload: object,
-  eventId = randomUUID(),
-) {
-  await client.query(
-    "INSERT INTO outbox_events (id,event_key,project_id,actor_user_id,type,payload) VALUES ($1,$2,$3,$4,$5,$6::jsonb)",
-    [eventId, eventKey, projectId, actorUserId, type, JSON.stringify(payload)],
-  );
-}
+  eventId?: string,
+) =>
+  writeOutboxEvent(client, {
+    projectId,
+    actorUserId,
+    type,
+    eventKey,
+    payload,
+    ...(eventId !== undefined && { eventId }),
+  });
 
 export function registerE1(
   app: FastifyInstance,

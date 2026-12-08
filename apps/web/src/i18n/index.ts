@@ -29,7 +29,7 @@ import { solo as frSolo } from "./fr/solo";
 import { usage as frUsage } from "./fr/usage";
 import { work as frWork } from "./fr/work";
 
-export type Plural = { one: string; other: string; many?: string };
+type Plural = { one: string; other: string; many?: string };
 export type Message = string | Plural;
 export type Locale = "en" | "fr" | "en-XA";
 type Params = Record<string, string | number>;

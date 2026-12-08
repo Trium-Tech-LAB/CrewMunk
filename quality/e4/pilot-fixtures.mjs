@@ -77,7 +77,7 @@ export function admission(reviewedAt = Date.now() - 60000) {
   };
 }
 // One stable expiry: the gate requires the same evidence and expiry after the TLS handshake.
-export const VALID_UNTIL = new Date(Date.now() + 1200000).toISOString();
+const VALID_UNTIL = new Date(Date.now() + 1200000).toISOString();
 export function assurance(overrides = {}) {
   return {
     kind: "go-included-enforced",

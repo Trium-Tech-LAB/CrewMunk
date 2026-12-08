@@ -8,12 +8,15 @@
 // transaction: anything in flight answers CAPACITY_BUSY and nothing changes; a drain the operator
 // set is left as found.
 import { randomUUID } from "node:crypto";
-import { type PoolClient, createDatabase } from "@crewmunk/db";
+import type { PoolClient } from "@crewmunk/db";
+import {
+  Refusal,
+  budgetBusy,
+  hostTransaction,
+  runHostCommand,
+  withClient,
+} from "./host-operator.js";
 import { outbox } from "./workflow/data.js";
-
-class Refusal extends Error {}
-// The COMMIT itself failed: the transaction may or may not have committed.
-class CommitUnknown extends Error {}
 
 const usage =
   "usage: budget-binding.js account-cap <cents> | bind <project id> <project cap cents> <account cap id> <actor email>";
@@ -24,12 +27,11 @@ const micros = (cents: string | undefined) => {
   return BigInt(cents as string) * 10_000n;
 };
 
-async function drainedTransaction<T>(c: PoolClient, work: () => Promise<T>) {
-  await c.query("BEGIN");
-  try {
-    // Safety net only: every row lock below is taken NOWAIT, so nothing waits while holding the
-    // maintenance row that admissions wait for; any other wait fails closed as busy.
-    await c.query("SET LOCAL lock_timeout = '3s'");
+// The 3 s lock timeout is a safety net only: every row lock below is taken NOWAIT, so nothing
+// waits while holding the maintenance row that admissions wait for; any other wait fails closed
+// as busy.
+function drainedTransaction<T>(c: PoolClient, work: () => Promise<T>) {
+  return hostTransaction(c, async () => {
     // NOWAIT: an admission or an Iris hold in flight holds this row; nothing waits holding it.
     const {
       rows: [maintenance],
@@ -42,16 +44,8 @@ async function drainedTransaction<T>(c: PoolClient, work: () => Promise<T>) {
     await c.query("UPDATE execution_maintenance SET draining=$1 WHERE singleton", [
       maintenance.draining,
     ]);
-    try {
-      await c.query("COMMIT");
-    } catch (cause) {
-      throw new CommitUnknown("commit failed", { cause });
-    }
     return result;
-  } catch (error) {
-    await c.query("ROLLBACK").catch(() => {});
-    throw error;
-  }
+  });
 }
 
 // One provider account's cap, shared by every project bound to it.
@@ -208,58 +202,26 @@ async function bind(
   };
 }
 
-// Work in flight (0037, 0039 refuse with "drained"), a lock held past the timeout or taken NOWAIT,
-// a deadlock, or a concurrent first binding (the scope index): wait for it, then rerun.
-const busy = (error: unknown) => {
-  const { code, message } = (error ?? {}) as { code?: string; message?: string };
-  return (
-    ["55P03", "40P01", "23505"].includes(code ?? "") ||
-    (code === "23514" && /drained/.test(message ?? ""))
-  );
-};
-
-// The error's class, PostgreSQL code and message, to diagnose it; never the connection URL, which
-// no error carries, nor a stack.
-const cause = (error: unknown) => {
-  const { code, message } = (error ?? {}) as { code?: string; message?: string };
-  return `${(error as object | null)?.constructor?.name ?? "Error"}${code ? ` ${code}` : ""}: ${message ?? String(error)}`;
-};
-
-let pool: ReturnType<typeof createDatabase>["pool"] | undefined;
-try {
-  const [command, ...args] = process.argv.slice(2);
-  let work: (c: PoolClient) => Promise<object>;
-  if (command === "account-cap" && args.length === 1) {
-    const limit = micros(args[0]);
-    work = (c) => accountCap(c, limit);
-  } else if (command === "bind" && args.length === 4) {
-    const [projectId = "", cents, accountCapId = "", email = ""] = args;
-    const limit = micros(cents);
-    if (!uuid.test(projectId) || !uuid.test(accountCapId) || !email) throw new Refusal(usage);
-    work = (c) => bind(c, projectId, limit, accountCapId, email);
-  } else throw new Refusal(usage);
-  const url = process.env.CREWMUNK_DATABASE_URL;
-  if (!url) throw new Refusal("CREWMUNK_DATABASE_URL is not set.");
-  pool = createDatabase(url, true).pool;
-  const c = await pool.connect();
-  try {
-    console.log(JSON.stringify(await drainedTransaction(c, () => work(c))));
-  } finally {
-    c.release();
-  }
-} catch (error) {
-  console.error(
-    `budget-binding: ${
-      error instanceof Refusal
-        ? error.message
-        : error instanceof CommitUnknown
-          ? `the commit failed (${cause(error.cause)}); the state is unknown. Rerun bind, which answers "unchanged" or "bound"; after account-cap, look for the cap first (runbook step 13.1's check).`
-          : busy(error)
-            ? "CAPACITY_BUSY: work is in flight or another change holds the budget; nothing changed. Wait for it, then rerun."
-            : `refused (${cause(error)}); nothing changed.`
-    }`,
-  );
-  process.exitCode = 1;
-} finally {
-  await pool?.end();
-}
+await runHostCommand(
+  "budget-binding",
+  {
+    commitUnknown:
+      'Rerun bind, which answers "unchanged" or "bound"; after account-cap, look for the cap first (runbook step 13.1\'s check).',
+    busy: "CAPACITY_BUSY: work is in flight or another change holds the budget; nothing changed. Wait for it, then rerun.",
+    isBusy: budgetBusy,
+  },
+  () => {
+    const [command, ...args] = process.argv.slice(2);
+    let work: (c: PoolClient) => Promise<object>;
+    if (command === "account-cap" && args.length === 1) {
+      const limit = micros(args[0]);
+      work = (c) => accountCap(c, limit);
+    } else if (command === "bind" && args.length === 4) {
+      const [projectId = "", cents, accountCapId = "", email = ""] = args;
+      const limit = micros(cents);
+      if (!uuid.test(projectId) || !uuid.test(accountCapId) || !email) throw new Refusal(usage);
+      work = (c) => bind(c, projectId, limit, accountCapId, email);
+    } else throw new Refusal(usage);
+    return (pool) => withClient(pool, (c) => drainedTransaction(c, () => work(c)));
+  },
+);

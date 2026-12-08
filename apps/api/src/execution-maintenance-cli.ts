@@ -10,13 +10,18 @@
 // the updater has left between two runs (awaiting-stop, awaiting-start, awaiting-drain): the
 // update root is a host directory this command does not reach. The operator checks the updater's
 // `status` first (VPS_DEPLOY_RUNBOOK.md, section 16).
-import { type PoolClient, createDatabase } from "@crewmunk/db";
+import type { PoolClient } from "@crewmunk/db";
 import { readExecutionDrain } from "./execution-maintenance.js";
-import { Refusal, actorOf } from "./host-operator.js";
+import {
+  type HostPool,
+  Refusal,
+  actorOf,
+  cause,
+  hostTransaction,
+  runHostCommand,
+  withClient,
+} from "./host-operator.js";
 import { enterRestoreQuarantine } from "./restore-continuity.js";
-
-// The COMMIT itself failed: the transaction may or may not have committed.
-class CommitUnknown extends Error {}
 
 const usage = "usage: execution-maintenance.js status | drain <actor email> | resume <actor email>";
 // infra/update-host-release.mjs `operatorLock`: a bigint advisory lock, so classid 0 and objsubid 1,
@@ -25,7 +30,7 @@ const UPDATER_LOCK = 7_202_611;
 const updaterRunning = `EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory' AND granted
   AND classid=0 AND objid=${UPDATER_LOCK}::oid AND objsubid=1)`;
 
-async function guards(pool: ReturnType<typeof createDatabase>["pool"]) {
+async function guards(pool: HostPool) {
   const {
     rows: [row],
   } = await pool.query<{
@@ -43,7 +48,7 @@ async function guards(pool: ReturnType<typeof createDatabase>["pool"]) {
   return { restore: { quarantined, backupInProgress }, updateInProgress };
 }
 
-async function report(pool: ReturnType<typeof createDatabase>["pool"]) {
+async function report(pool: HostPool) {
   return { ...(await readExecutionDrain(pool)), ...(await guards(pool)) };
 }
 
@@ -85,69 +90,27 @@ async function change(c: PoolClient, email: string, draining: boolean) {
   return { changed: rowCount === 1, draining };
 }
 
-async function transaction<T>(c: PoolClient, work: () => Promise<T>) {
-  await c.query("BEGIN");
-  try {
-    await c.query("SET LOCAL lock_timeout = '3s'");
-    const result = await work();
-    try {
-      await c.query("COMMIT");
-    } catch (cause) {
-      throw new CommitUnknown("commit failed", { cause });
-    }
-    return result;
-  } catch (error) {
-    await c.query("ROLLBACK").catch(() => {});
-    throw error;
-  }
-}
-
-// Busy rows, a deadlock or a lock held past the timeout: wait for it, then rerun.
-const busy = (error: unknown) =>
-  ["55P03", "40P01"].includes(((error ?? {}) as { code?: string }).code ?? "");
-// The error's class, PostgreSQL code and message, never the connection URL, which no error carries.
-const cause = (error: unknown) => {
-  const { code, message } = (error ?? {}) as { code?: string; message?: string };
-  return `${(error as object | null)?.constructor?.name ?? "Error"}${code ? ` ${code}` : ""}: ${message ?? String(error)}`;
-};
-
-let pool: ReturnType<typeof createDatabase>["pool"] | undefined;
-try {
-  const [command, actor, ...extra] = process.argv.slice(2);
-  const read = command === "status" && actor === undefined;
-  if (extra.length || !(read || ((command === "drain" || command === "resume") && actor)))
-    throw new Refusal(usage);
-  const url = process.env.CREWMUNK_DATABASE_URL;
-  if (!url) throw new Refusal("CREWMUNK_DATABASE_URL is not set.");
-  pool = createDatabase(url, true).pool;
-  if (read) console.log(JSON.stringify(await report(pool)));
-  else {
-    // A copy restored since the last API start is entered first, as the API would.
-    await enterRestoreQuarantine(pool);
-    const c = await pool.connect();
-    let changed: { changed: boolean; draining: boolean };
-    try {
-      changed = await transaction(c, () => change(c, actor as string, command === "drain"));
-    } finally {
-      c.release();
-    }
-    // The change has committed: a status that cannot be read now must not read as a refusal.
-    const state = await report(pool).catch((error) => ({ statusError: cause(error) }));
-    console.log(JSON.stringify({ ...state, ...changed }));
-  }
-} catch (error) {
-  console.error(
-    `execution-maintenance: ${
-      error instanceof Refusal
-        ? error.message
-        : error instanceof CommitUnknown
-          ? `the commit failed (${cause(error.cause)}); the state is unknown. Run status before anything else.`
-          : busy(error)
-            ? "CAPACITY_BUSY: another change holds these rows; nothing changed. Wait for it, then rerun."
-            : `refused (${cause(error)}); nothing changed.`
-    }`,
-  );
-  process.exitCode = 1;
-} finally {
-  await pool?.end();
-}
+await runHostCommand(
+  "execution-maintenance",
+  {
+    commitUnknown: "Run status before anything else.",
+    busy: "CAPACITY_BUSY: another change holds these rows; nothing changed. Wait for it, then rerun.",
+  },
+  () => {
+    const [command, actor, ...extra] = process.argv.slice(2);
+    const read = command === "status" && actor === undefined;
+    if (extra.length || !(read || ((command === "drain" || command === "resume") && actor)))
+      throw new Refusal(usage);
+    if (read) return report;
+    return async (pool) => {
+      // A copy restored since the last API start is entered first, as the API would.
+      await enterRestoreQuarantine(pool);
+      const changed = await withClient(pool, (c) =>
+        hostTransaction(c, () => change(c, actor as string, command === "drain")),
+      );
+      // The change has committed: a status that cannot be read now must not read as a refusal.
+      const state = await report(pool).catch((error) => ({ statusError: cause(error) }));
+      return { ...state, ...changed };
+    };
+  },
+);

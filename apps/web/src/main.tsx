@@ -80,6 +80,14 @@ import { WorkflowWorkspace } from "./workflow-workspace";
 import { WorkshopEntry } from "./workshop";
 
 const vps = import.meta.env.VITE_CREWMUNK_DEPLOYMENT === "vps";
+/** Where a person may create an idea project: still loading, absent (404, no idea creation on
+ * this server), unavailable (the request failed), or the organizations, possibly none. */
+type IdeaOrganizations =
+  | { state: "loading" }
+  | { state: "absent" }
+  | { state: "unavailable" }
+  | { state: "ready"; organizations: OrganizationDto[] };
+const LOADING: IdeaOrganizations = { state: "loading" };
 type ProjectSettings = Partial<Pick<ProjectDto, "phase" | "formalApprovalRoles">>;
 // Control to refocus per history entry, in memory: one history call per navigation, and Back
 // after a reload falls back to the area heading.
@@ -99,8 +107,7 @@ function App() {
   const [setup, setSetup] = useState<SecondFactorSetup | null>(null);
   const [projects, setProjects] = useState<ProjectDto[]>([]);
   // undefined until the server answered; null when it has no idea routes.
-  const [ideaOrganizations, setIdeaOrganizations] = useState<OrganizationDto[] | null>();
-  const [creationUnavailable, setCreationUnavailable] = useState(false);
+  const [ideaOrganizations, setIdeaOrganizations] = useState<IdeaOrganizations>(LOADING);
   const [briefUnavailable, setBriefUnavailable] = useState(false);
   // The project whose server answers no request workflow routes (apps/api main.ts serves none).
   const [workflowMissing, setWorkflowMissing] = useState<string | null>(null);
@@ -204,8 +211,7 @@ function App() {
     setSecondFactor(null);
     setSetup(null);
     setProjects([]);
-    setIdeaOrganizations(undefined);
-    setCreationUnavailable(false);
+    setIdeaOrganizations(LOADING);
     loginForm.current?.reset();
   }, [clearProject]);
 
@@ -321,21 +327,22 @@ function App() {
       .ideaOrganizations(signal)
       .then((result) => {
         if (signal.aborted) return;
-        setCreationUnavailable(false);
-        setIdeaOrganizations(result?.organizations ?? null);
+        setIdeaOrganizations(
+          result ? { state: "ready", organizations: result.organizations } : { state: "absent" },
+        );
       })
       .catch((cause) => {
         if (signal.aborted) return;
         if (cause instanceof ApiError && cause.status === 401) failure(cause);
-        else {
-          setIdeaOrganizations(null);
-          setCreationUnavailable(true);
-        }
+        else setIdeaOrganizations({ state: "unavailable" });
       });
     return () => controller.abort();
   }, [session, failure]);
 
-  const canLoadIdea = !!ideaOrganizations || creationUnavailable;
+  const creationUnavailable = ideaOrganizations.state === "unavailable";
+  // Absent (404) means no idea feature here: there is no brief to read either.
+  const canLoadIdea = ideaOrganizations.state === "ready" || creationUnavailable;
+  const organizations = ideaOrganizations.state === "ready" ? ideaOrganizations.organizations : [];
   const observeOrigin = useCallback(
     async <T extends IdeaBriefResponse | null>(
       signal: AbortSignal,
@@ -1231,7 +1238,9 @@ function App() {
   const scope = session ? resolveLocator(locator, projects) : null;
   // D46: no project at all, and nothing asked for: one question and one box instead of a list.
   const firstRun = scope?.state === "none" && !project && !creationEntry && projects.length === 0;
-  const canCreate = !!ideaOrganizations?.length;
+  const canCreate = organizations.length > 0;
+  // Without an organization to create in, the new-project page only offers the invitation.
+  const invitationChosen = !canCreate || creationEntry === "invite";
   const firstRunBox = firstRun && canCreate;
   const canManage = project?.capabilities.includes("project.manage_access") ?? false;
   const saved = changed?.projectId === project?.id ? changed : undefined;
@@ -1478,12 +1487,12 @@ function App() {
                 busy={busy || creating}
               >
                 {/* Hidden, not unmounted, while the invitation is chosen: the draft stays. */}
-                {ideaOrganizations?.length ? (
-                  <div hidden={creationEntry === "invite"}>
+                {canCreate ? (
+                  <div hidden={invitationChosen}>
                     <ProjectCreationForm
                       page
                       entry={formEntry.current}
-                      organizations={ideaOrganizations}
+                      organizations={organizations}
                       disabled={busy}
                       onCancel={closeCreation}
                       onCreated={projectCreated}
@@ -1492,7 +1501,7 @@ function App() {
                     />
                   </div>
                 ) : null}
-                {(creationEntry === "invite" || !canCreate) && (
+                {invitationChosen && (
                   <InvitationForm
                     vps={vps}
                     disabled={busy}
@@ -1501,13 +1510,13 @@ function App() {
                   />
                 )}
               </NewProjectPage>
-            ) : (creationEntry || firstRun) && ideaOrganizations?.length ? (
+            ) : (creationEntry || firstRun) && canCreate ? (
               <ProjectCreationForm
                 solo={solo}
                 key={creationEntry ?? "first-run"}
                 entry="idea"
                 firstRun={firstRun}
-                organizations={ideaOrganizations}
+                organizations={organizations}
                 disabled={busy}
                 onCancel={closeCreation}
                 onCreated={projectCreated}
@@ -1528,8 +1537,7 @@ function App() {
               // Only a person without any project sees this page; while a project loads (a rail
               // click, a refresh) there is nothing to say. The first-run box waits for the
               // organizations, rather than flash an empty page.
-              projects.length === 0 &&
-              !(firstRun && ideaOrganizations === undefined && !creationUnavailable) ? (
+              projects.length === 0 && !(firstRun && ideaOrganizations.state === "loading") ? (
                 <section className="empty-state">
                   <h1 className="text-4xl font-semibold tracking-tight">{t("shell.noProject")}</h1>
                   <p>{solo ? t("solo.creationUnavailable") : t("shell.noProjectTeam")}</p>
