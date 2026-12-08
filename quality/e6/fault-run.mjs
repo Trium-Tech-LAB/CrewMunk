@@ -83,4 +83,6 @@ export function judge(ran, processLogs, expect, { detectsHang = false } = {}) {
 // ANSI colour codes (SGR), built from a string so the source holds no control character.
 const sgr = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 const timeoutReport = /\b(?:Test|Hook|test) timed out (?:in|after) \d+ ?ms/;
-const failure = new RegExp(`×|FAIL|AssertionError|!==|${timeoutReport.source}`);
+// Python unittest reports a test that raised as `ERROR: <test> (<subtest>)`, as vitest reports one
+// under FAIL: on Linux, git refuses a nested .git with an error where macOS's git skips it.
+const failure = new RegExp(`×|FAIL|AssertionError|!==|^ERROR: |${timeoutReport.source}`);

@@ -146,3 +146,15 @@ test("HANG-05 colours and GitHub annotations neither hide nor void an opted-in h
     false,
   );
 });
+
+test("JUDGE-03 a Python test that raised on the expected case is detection", () => {
+  const raised = [
+    "ERROR: test_rt_guest_02_each_scope_check_refuses_by_name (test_real_task.ScopeChecks.test_rt_guest_02_each_scope_check_refuses_by_name) (check='.git')",
+    "subprocess.CalledProcessError: Command 'git add' returned non-zero exit status 128.",
+    "FAILED (errors=1)",
+  ].join("\n");
+  const expect = /rt_guest_02.*\(check='\.git'\)$/;
+  assert.equal(judged(raised, expect).detected, true);
+  assert.equal(judged(raised.replace("'.git'", "'link'"), expect).detected, false);
+  assert.equal(judged(`ok ${raised.split("\n")[0].slice(7)}`, expect).detected, false);
+});
