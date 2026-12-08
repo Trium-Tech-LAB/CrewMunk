@@ -43,6 +43,35 @@ export function nativeBinDir(env = process.env) {
 }
 
 // Values of a query, psql --tuples-only --no-align style: columns joined by |, rows by newlines.
+/**
+ * What the native resource adds to its owned state root, when the root's resource.json says it is
+ * native: a reset accepts these entries there, and nowhere else.
+ */
+export function nativeStateEntries(stateRoot) {
+  try {
+    const marker = JSON.parse(readFileSync(path.join(stateRoot, "resource.json"), "utf8"));
+    return marker.runtime === "native" ? ["pgdata", "postgres.log"] : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Whether the cluster in this state root runs: `pg_ctl status` exits 0 when it does and 3 when it
+ * does not (a stale postmaster.pid included). Anything else is not a proof of inactivity.
+ */
+export async function nativeClusterRunning(stateRoot, env = process.env) {
+  const data = path.join(stateRoot, "pgdata");
+  if (!existsSync(data)) return false;
+  try {
+    await run(path.join(nativeBinDir(env), "pg_ctl"), ["-D", data, "status"]);
+    return true;
+  } catch (error) {
+    if (error.code === 3) return false;
+    throw error;
+  }
+}
+
 const flatten = (rows) =>
   rows
     .map((row) => Object.values(row).map((v) => (v === null ? "" : String(v))))

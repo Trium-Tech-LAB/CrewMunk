@@ -224,8 +224,12 @@ import {
 import { createServer } from "node:net";
 
 const CONTAINER = "/usr/local/bin/container";
-import { startNativePostgres } from "./native-postgres.mjs";
-const PG_IMAGE =
+import {
+  nativeClusterRunning,
+  nativeStateEntries,
+  startNativePostgres,
+} from "./native-postgres.mjs";
+export const PG_IMAGE =
   "docker.io/library/postgres@sha256:41fc5342eefba6cc2ccda736aaf034bbbb7c3df0fdb81516eba1ba33f360162c";
 export async function availablePort(port = 0) {
   const server = createServer();
@@ -939,6 +943,7 @@ function validateResetFiles(stateRoot) {
     "context.json",
     "pg-foundation-handoff.json",
     "artifacts",
+    ...nativeStateEntries(stateRoot),
   ]);
   if (readdirSync(stateRoot).some((name) => !top.has(name)))
     throw new Error("Fichier de recette inconnu ; reset refusé.");
@@ -984,12 +989,45 @@ function validateResetFiles(stateRoot) {
       throw new Error("Stockage partiel ambigu ; reset refusé.");
   }
 }
+/**
+ * The native resource has no engine, container or volume: its cluster lives in the owned state
+ * root. Same identity and file checks as the container reset (the cluster's files included), the
+ * same free application ports, inactivity proven by pg_ctl, then the state root goes as a whole.
+ */
+async function resetNativeRecipe(stateRoot, evidenceDir, names, { validateFiles, ports }) {
+  let code = 1;
+  try {
+    validateFiles(stateRoot);
+    for (const port of ports) await availablePort(port);
+    if (await nativeClusterRunning(stateRoot)) throw new Error("Reset actif refusé.");
+    // Recheck the exact private identity immediately before deletion.
+    validateFiles(stateRoot);
+    rmSync(stateRoot, { recursive: true, force: false });
+    code = 0;
+  } catch {
+    mkdirSync(evidenceDir, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      path.join(evidenceDir, "FAILURE.json"),
+      JSON.stringify({
+        phase: "reset",
+        code: 1,
+        stateRoot,
+        resources: names,
+        message: "Reset refusé ou incomplet ; aucun nettoyage global.",
+      }),
+      { mode: 0o600 },
+    );
+  }
+  return { code, nativeResourcesAbsent: code === 0, preserved: code === 0 };
+}
 export async function resetRecipe(
   stateRoot,
   evidenceDir,
   { validateFiles = validateResetFiles, ports = [3202, 4174] } = {},
 ) {
   const { marker, names } = resetIdentity(stateRoot);
+  if (marker.runtime === "native")
+    return resetNativeRecipe(stateRoot, evidenceDir, names, { validateFiles, ports });
   validateFiles(stateRoot); // Filesystem identity only. Never require a current DB schema.
   for (const port of ports) await availablePort(port);
   const runner = createCommandRunner({ evidenceDir: path.join(evidenceDir, "pg"), secrets: [] });

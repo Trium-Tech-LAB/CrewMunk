@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { nativeStateEntries } from "../e2/native-postgres.mjs";
 import { ROOT, resourceNames } from "../e2/run.mjs";
 import { readE3Context } from "./context.mjs";
 const IMAGE =
@@ -166,6 +167,7 @@ export function validateE3ResetFiles(stateRoot) {
     "context.json",
     "recipe-e3.json",
     "artifacts",
+    ...nativeStateEntries(stateRoot),
   ]);
   if (readdirSync(stateRoot).some((name) => !allowed.has(name)))
     throw new Error("Fichier E3 inconnu ; reset refusé.");
