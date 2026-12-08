@@ -1,0 +1,110 @@
+# Fault bench on Linux (M3 lot CI-3): the 382 fault controls of quality/e6/fault-controls-local.mjs,
+# 24 shards in parallel (every 24th control from the k-th), each seeding one guard bypass into a
+# copy of the built checkout and requiring its recipe to fail for the expected reason. The E2
+# PostgreSQL resource is a native PostgreSQL 18 (quality/e2/native-postgres.mjs). The controls that
+# drive Apple `container` (the E8 old-writer restore lab) are skipped here and listed in each shard's
+# receipt; the Mac's Speed 2 still runs every control. `Fault controls` passes only when every
+# shard detected every control it ran.
+#
+# Safety: as Speed 1 (GitHub-hosted runners, no secrets, read-only token not kept by the checkout,
+# third-party actions pinned to a full commit SHA).
+name: Fault bench
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fault-bench-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  shard:
+    name: Fault shard ${{ matrix.shard }}/24
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - 1
+          - 2
+          - 3
+          - 4
+          - 5
+          - 6
+          - 7
+          - 8
+          - 9
+          - 10
+          - 11
+          - 12
+          - 13
+          - 14
+          - 15
+          - 16
+          - 17
+          - 18
+          - 19
+          - 20
+          - 21
+          - 22
+          - 23
+          - 24
+    env:
+      CREWMUNK_CONTAINER_RUNTIME: native
+      CREWMUNK_PG_BIN_DIR: /usr/lib/postgresql/18/bin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Private TMPDIR, pnpm, zsh, PostgreSQL 18 (PGDG)
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/tmp"
+          echo "TMPDIR=$RUNNER_TEMP/tmp" >> "$GITHUB_ENV"
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-18 zsh
+          mkdir -p .cache/desktop-runtime/stage/solo/postgres
+          ln -s /usr/lib/postgresql/18/bin .cache/desktop-runtime/stage/solo/postgres/bin
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Chromium for Playwright
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          ln -s "$HOME/.cache/ms-playwright" .cache/ms-playwright
+      # The bench builds the checkout itself and refuses a dirty tree.
+      - name: Fault controls
+        run: |
+          node quality/e6/fault-controls-local.mjs --shard "${{ matrix.shard }}/24" > "$RUNNER_TEMP/receipt.json"
+      - name: Receipt
+        if: always()
+        run: |
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            console.log(JSON.stringify({ revision: r.revision, platform: r.platform, shard: r.shard, skipped: r.skipped ?? [] }));
+            for (const x of r.results)
+              console.log(`${x.detected ? "detected" : "MISSED  "} ${x.id} exit=${x.exitCode}`);
+            for (const x of r.results.filter((x) => !x.detected))
+              console.log(JSON.stringify({ id: x.id, expected: x.expected, failureExcerpt: x.failureExcerpt }));
+          ' "$RUNNER_TEMP/receipt.json" || true
+
+  all:
+    name: Fault controls
+    needs: shard
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every shard detected every control
+        run: test "${{ needs.shard.result }}" = success
