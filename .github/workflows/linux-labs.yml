@@ -1,20 +1,21 @@
-# Survey of the Mac-only retest steps on Linux (M3 lot CI-2): each step runs alone, in parallel,
-# with the E2 PostgreSQL resource on a native PostgreSQL 18 (CREWMUNK_CONTAINER_RUNTIME=native)
-# instead of Apple `container`. Steps that pass here move to Speed 1; the others stay on the Mac
-# (Speed 2) with the reason recorded. Not a required check: a red cell reports a step that still
-# needs the Mac, not a regression.
+# Speed 1 labs (decision D77, M3 lot CI-2): the retest steps that used to need the Mac, on Linux,
+# one job per step in parallel, with the E2 PostgreSQL resource on a native PostgreSQL 18 instead
+# of Apple `container` (quality/e2/native-postgres.mjs). The `Linux labs` job is the one check to
+# require: it passes only when every step passed.
 #
-# Not listed, they stay on the Mac: the E8 OCI labs (e8-*, vps-deploy-local) drive engine lifecycle,
-# images and JSON inventories that are Apple-shaped (quality/e8/README.md, "Container runtime
-# selector"); the fault bench (APFS clones); the DMG build and smoke; e1-* (own Apple runner);
-# e3-git-build and e10-pilot, whose Git build executor runs in Apple `container`
-# (apps/api/src/workflow/git-build-executor.ts).
+# Still on the Mac only (Speed 2, implementation/integration-retest/full.sh): the E8 OCI labs
+# (e8-*, vps-deploy-local) drive engine lifecycle, images and JSON inventories that are
+# Apple-shaped (quality/e8/README.md, "Container runtime selector"); e3-git-build and e10-pilot,
+# whose Git build executor runs in Apple `container` (apps/api/src/workflow/git-build-executor.ts);
+# the fault bench (APFS clones); the DMG build and smoke; e1-* (own Apple runner).
 #
 # Safety: as Speed 1 (GitHub-hosted runners, no secrets, read-only token not kept by the checkout,
 # third-party actions pinned to a full commit SHA).
-name: Linux labs survey
+name: Speed 1 labs
 
 on:
+  push:
+    branches: [main, "feat/**", "fix/**", "docs/**", "refactor/**", "chore/**", "test/**", "integrate/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -22,9 +23,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to a branch cancels its older run; every commit on main keeps its own result.
 concurrency:
   group: linux-labs-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   step:
@@ -119,3 +121,13 @@ jobs:
           find implementation/evidence -newer package.json \( -name FAILURE.json -o -name RESULT.json \
             -o -name CLEANUP_REQUIRED.json -o -name native-postgres.log -o -path '*/processes/*tests*.log' \) \
             -exec sh -c 'echo "== $1"; tail -n 60 "$1"' _ {} \; 2>/dev/null || true
+
+  all:
+    name: Linux labs
+    needs: step
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every lab step passed
+        run: test "${{ needs.step.result }}" = success
