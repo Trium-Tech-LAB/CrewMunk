@@ -39,6 +39,7 @@ import {
   type WorkflowClient,
   type WorkflowOperation,
   type WorkflowReading,
+  type WorkshopSubmissionSource,
   createWorkflowClient,
 } from "./workflow-api";
 import { WorkflowArchitectureRegister } from "./workflow-architecture";
@@ -68,7 +69,6 @@ import {
   invalidReturn,
   mergeWorkflowRequest,
 } from "./workflow-values";
-export type WorkshopSubmissionSource = Extract<E3SubmissionSource, { kind: "workshop" }>;
 /** The areas that show a part of the request workspace; Usage, the placeholders and Settings show none. */
 export type WorkspaceArea = Extract<Area, "requests" | "work" | "review">;
 type Props = {
@@ -658,7 +658,6 @@ export function WorkflowWorkspace({
           ]);
           const id = openingRequest.current;
           const initial = id ? await client.request(id) : undefined;
-          if (initial && initial.request.id !== id) throw invalidReturn();
           return { config, requests, roles, e5, liveEnabled, initial, board };
         },
         (data) => {
@@ -814,7 +813,6 @@ export function WorkflowWorkspace({
                 }
                 try {
                   const { request } = await client.request(id);
-                  if (request.id !== id) throw invalidReturn();
                   return { request, result: null, registry: null };
                 } catch (cause) {
                   if (!(cause instanceof ApiError) || cause.status !== 404) throw cause;
@@ -937,11 +935,7 @@ export function WorkflowWorkspace({
     }
     await perform(
       t("workspace.loadingRequest"),
-      async (client) => {
-        const value = await client.request(id);
-        if (value.request.id !== id) throw invalidReturn();
-        return value;
-      },
+      (client) => client.request(id),
       (value) => adopt(value.request),
     );
   };
@@ -964,11 +958,7 @@ export function WorkflowWorkspace({
     }
     await perform(
       t("workspace.refreshing"),
-      async (client) => {
-        const result = await client.request(id);
-        if (result.request.id !== id) throw invalidReturn();
-        return result;
-      },
+      (client) => client.request(id),
       (result) => adopt(result.request),
     );
   };
@@ -988,11 +978,9 @@ export function WorkflowWorkspace({
     return response?.request;
   };
   const readRequest = async (id: string) => {
-    const response = await perform(t("workspace.readingDependency"), async (client) => {
-      const result = await client.request(id);
-      if (result.request.id !== id) throw invalidReturn();
-      return result;
-    });
+    const response = await perform(t("workspace.readingDependency"), (client) =>
+      client.request(id),
+    );
     return response?.request;
   };
   function change(field: keyof EditValues, value: string) {
@@ -1153,7 +1141,6 @@ export function WorkflowWorkspace({
           });
         try {
           const current = await client.request(expected.id);
-          if (current.request.id !== expected.id) throw invalidReturn();
           if (admission && !admissionObserved(admission, current.request))
             throw new PlanReadbackUnavailable();
           return current;
@@ -1204,7 +1191,6 @@ export function WorkflowWorkspace({
       t("workspace.loadingRequest"),
       async (client) => {
         const { request } = await client.request(task.requestId);
-        if (request.id !== task.requestId) throw invalidReturn();
         return request;
       },
       (request) => setLaunch({ request, taskKey: task.taskKey }),
@@ -1233,7 +1219,7 @@ export function WorkflowWorkspace({
                     throw cause;
                   // Without a re-read the current copy is dropped too (fail closed).
                   const reread = await client.request(id).then(
-                    ({ request }) => (request.id === id ? request : null),
+                    ({ request }) => request,
                     () => null,
                   );
                   throw reread ? new OlderRevisionUnavailable(cause, reread) : cause;

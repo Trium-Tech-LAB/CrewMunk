@@ -5,10 +5,9 @@ import {
   editorReducer,
   initialEditor,
   mergeWorkflowRequest,
-  mergeWorkflowRun,
   templatePlan,
 } from "../src/workflow-values";
-import { detail, fields, preview, run, time } from "./workflow-fixtures";
+import { detail, fields, preview } from "./workflow-fixtures";
 const values = { title: detail.title, ...fields };
 test("409/refresh ne remplace pas la saisie locale ni sa base optimiste", () => {
   let state = initialEditor(1, values);
@@ -94,24 +93,6 @@ test("commande manuelle conserve sa clé sur même contenu, distingue changement
   expect(commandKey(keys, "submit", { sha256: preview.sha256, previewId: preview.id })).toBe(a);
   expect(commandKey(keys, "submit", { previewId: preview.id, sha256: "b".repeat(64) })).not.toBe(a);
   expect(commandKey(keys, "cancel", { previewId: preview.id, sha256: preview.sha256 })).not.toBe(a);
-});
-test("reçu terminal ne retourne pas en running après réponse retardée", () => {
-  const terminal = {
-    ...run,
-    state: "cancelled" as const,
-    reason: "CANCELLED_BY_USER" as const,
-    finishedAt: time,
-  };
-  expect(mergeWorkflowRun(terminal, { ...run, state: "running", startedAt: time })).toBe(terminal);
-});
-for (const field of ["id", "taskKey", "planRevision"] as const)
-  test(`retour run lié à ${field} attendu`, () => {
-    const bad = { ...run, [field]: field === "planRevision" ? 2 : "different" };
-    expect(() => mergeWorkflowRun(run, bad)).toThrow();
-  });
-test("nouvel état run est adopté sans déduire un terminal", () => {
-  const pending = { ...run, state: "running" as const, startedAt: time };
-  expect(mergeWorkflowRun(run, pending)).toBe(pending);
 });
 test("requête retardée ne rétrograde pas fiche, autre ID refusé", () => {
   const current = { ...detail, version: 3 };

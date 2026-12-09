@@ -312,6 +312,21 @@ export function ChatScreen({
     );
   };
 
+  // One more page of the thread, before its first message or after its last; known ids are kept once.
+  const page = (cursor: { before: number } | { after: number }) =>
+    void run(
+      () => scope.client.conversation(current.id, cursor),
+      (next) =>
+        setThread((old) => {
+          if (!old) return old;
+          const fresh = next.messages.filter(
+            (m) => !old.messages.some((known) => known.id === m.id),
+          );
+          return "before" in cursor
+            ? { ...old, hasEarlier: next.hasEarlier, messages: [...fresh, ...old.messages] }
+            : { ...old, hasLater: next.hasLater, messages: [...old.messages, ...fresh] };
+        }),
+    );
   const on: ChatViewHandlers = {
     panels: choosePanels,
     search: (open) => setSearch((state) => ({ ...state, open })),
@@ -326,47 +341,11 @@ export function ChatScreen({
     pick,
     earlier: () => {
       const first = thread.messages[0];
-      if (!first) return;
-      void run(
-        () => scope.client.conversation(current.id, { before: first.sequence }),
-        (page) =>
-          setThread((old) =>
-            old
-              ? {
-                  ...old,
-                  hasEarlier: page.hasEarlier,
-                  messages: [
-                    ...page.messages.filter(
-                      (m) => !old.messages.some((known) => known.id === m.id),
-                    ),
-                    ...old.messages,
-                  ],
-                }
-              : old,
-          ),
-      );
+      if (first) page({ before: first.sequence });
     },
     later: () => {
       const last = thread.messages.at(-1);
-      if (!last) return;
-      void run(
-        () => scope.client.conversation(current.id, { after: last.sequence }),
-        (page) =>
-          setThread((old) =>
-            old
-              ? {
-                  ...old,
-                  hasLater: page.hasLater,
-                  messages: [
-                    ...old.messages,
-                    ...page.messages.filter(
-                      (m) => !old.messages.some((known) => known.id === m.id),
-                    ),
-                  ],
-                }
-              : old,
-          ),
-      );
+      if (last) page({ after: last.sequence });
     },
     focusDraft: setFocusDraftId,
     openReview: onReview,

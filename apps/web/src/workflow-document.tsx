@@ -14,7 +14,7 @@ import {
   createWorkflowClient,
 } from "./workflow-api";
 import { ArchitectureReference } from "./workflow-architecture";
-import { commandKey, invalidReturn } from "./workflow-values";
+import { commandKey } from "./workflow-values";
 
 type Props = {
   projectId: string;

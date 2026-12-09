@@ -50,7 +50,6 @@ export const review = {
   "outcome.unknown": "Issue inconnue",
   "outcome.failed": "Échouée",
   "outcome.done": "Effectuée",
-  "card.next": "Ensuite : {actor} · {action}",
   "questions.label": "Décisions de la demande",
   "questions.title": "Questions",
   "question.meta": "Pour {name} · version {revision} · {blocking}",

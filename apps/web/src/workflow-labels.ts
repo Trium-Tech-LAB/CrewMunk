@@ -62,5 +62,3 @@ export function planActionLabels() {
     useRule: t("plan.useRule"),
   };
 }
-export const lines = (value: string) =>
-  value.split(/\r?\n/).filter((line) => line.trim().length > 0);

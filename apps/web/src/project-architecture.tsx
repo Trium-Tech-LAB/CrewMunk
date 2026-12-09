@@ -170,7 +170,6 @@ function Marketing({ brief, ...props }: ViewProps & { brief: Brief }) {
     async (client: WorkflowClient) => {
       if (!id) throw invalidReturn();
       const { request } = await client.request(id);
-      if (request.id !== id) throw invalidReturn();
       return request;
     },
     [id],
