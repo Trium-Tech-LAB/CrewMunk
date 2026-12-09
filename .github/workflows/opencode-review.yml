@@ -2,8 +2,11 @@
 # another vendor than the Claude sessions that write most pull requests. It posts its review as a
 # pull request comment; it never approves, never pushes and never gates the merge.
 #
-# Safety: the `pull_request` trigger only, so a fork's run gets no secret and this job skips it;
-# Dependabot and draft pull requests are skipped too. The token can read the code and write
+# It runs when a pull request from this repository is opened, updated or marked ready, and again
+# when a member comments `/oc` or `/opencode` on one (a comment run uses the workflow on main).
+#
+# Safety: a fork's pull request gets no secret and this job skips it; Dependabot and draft pull
+# requests are skipped too, and a comment counts only from the owner, a member or a collaborator. The token can read the code and write
 # comments only. The session is not shared (`share` defaults to true on public repositories).
 # The action is pinned to a full commit SHA; note that it installs the latest opencode CLI with
 # `curl https://opencode.ai/install | bash` at run time.
@@ -16,21 +19,27 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
 
 permissions:
   contents: read
 
 concurrency:
-  group: opencode-review-${{ github.event.pull_request.number }}
+  group: opencode-review-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: true
 
 jobs:
   review:
     name: OpenCode review (GLM)
     if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.draft == false &&
-      github.actor != 'dependabot[bot]'
+      (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.draft == false &&
+        github.actor != 'dependabot[bot]') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+        (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode')))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
