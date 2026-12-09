@@ -843,6 +843,26 @@ test("plan lié : nouvelle version remappe seulement les arêtes locales et cons
   await modify.click();
   await expect(save).toBeDisabled();
   await expect(article.getByText("Aucun changement à enregistrer.", { exact: true })).toBeVisible();
+  // E10 lot 2c: the decisions and conventions open beside the plan; Enter there searches and
+  // neither changes nor saves the plan.
+  const references = article.locator("details.plan-references");
+  const conventions = responseFor(page, "GET", `/api/e6/projects/${f.projects.a}/conventions`);
+  await references.locator(":scope > summary").click();
+  expect((await conventions).status()).toBe(200);
+  await expect(
+    references.getByText("Aucune convention n’est en vigueur dans ce projet.", { exact: true }),
+  ).toBeVisible();
+  const words = references.getByRole("searchbox", { name: "Mots à chercher", exact: true });
+  await words.fill("l’archivage");
+  const found = responseFor(page, "GET", `/api/e6/projects/${f.projects.a}/references`);
+  await words.press("Enter");
+  const search = await found;
+  expect(search.status()).toBe(200);
+  expect(new URL(search.url()).searchParams.get("q")).toBe("l’archivage");
+  await expect(
+    references.getByText("Aucune décision acceptée ne parle de « l’archivage ».", { exact: true }),
+  ).toBeVisible();
+  await expect(save).toBeDisabled();
   await article.getByText("Ajouter une dépendance à la tâche 2", { exact: true }).click();
   const dep = article
     .locator("details")
