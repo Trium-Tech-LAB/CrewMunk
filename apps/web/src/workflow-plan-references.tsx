@@ -1,4 +1,5 @@
 import {
+  type E3PlanPayload,
   type E3TaskReference,
   E3TaskReferenceCheckBytes,
   type E6ConventionRegisterResponseSchema,
@@ -248,6 +249,53 @@ export function RetainedSummary({
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Lot 3 box 3: the recette card names each check the plan retains, with the decision it comes
+ * from and the version of that decision the team examined. The approved plan fixes their text: a
+ * new wording is a new plan version, and a proof binds the candidate it was made on only.
+ */
+export function RecetteChecks({
+  projectId,
+  plan,
+  approved,
+  titleOf,
+}: {
+  projectId?: string;
+  plan: { revision: number; payload: E3PlanPayload } | null | undefined;
+  approved: boolean;
+  titleOf: (requestId: string) => string;
+}) {
+  const tasks = plan?.payload.tasks.filter((task) => task.references?.length) ?? [];
+  if (!plan || !tasks.length) return null;
+  return (
+    <section className="plan-retained-recette" aria-label={t("recetteChecks.title")}>
+      <h5>{t("recetteChecks.heading", { revision: plan.revision })}</h5>
+      <p className="hint">{t(approved ? "recetteChecks.approved" : "recetteChecks.notApproved")}</p>
+      <ul className="plan-references-list">
+        {tasks.flatMap((task) =>
+          (task.references ?? []).map((reference) => (
+            <li key={`${task.key}:${reference.requestId}`}>
+              <strong>{task.title}</strong> · {reference.check}
+              <br />
+              <span className="hint">
+                {t("recetteChecks.origin")}{" "}
+                <Source
+                  projectId={projectId}
+                  item={{ requestId: reference.requestId, title: titleOf(reference.requestId) }}
+                />{" "}
+                {t("recetteChecks.version", {
+                  version: reference.draftVersion,
+                  digest: reference.sha256.slice(0, 12),
+                })}
+              </span>
+            </li>
+          )),
+        )}
+      </ul>
+    </section>
   );
 }
 

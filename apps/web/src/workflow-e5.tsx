@@ -1,4 +1,4 @@
-import type { E3RequestDto, E3RolesResponse } from "@crewmunk/contracts";
+import type { E3RequestDto, E3RequestSummaryDto, E3RolesResponse } from "@crewmunk/contracts";
 import {
   type ChangeEvent,
   type FormEvent,
@@ -22,6 +22,7 @@ import {
   e6RequestPath,
 } from "./workflow-api";
 import { type GalleryMandatesCommand, WorkflowE6Mandates } from "./workflow-e6-mandates";
+import { RecetteChecks } from "./workflow-plan-references";
 import { commandKey, invalidReturn } from "./workflow-values";
 
 export type E5Config = NonNullable<Awaited<ReturnType<WorkflowClient["e5"]["config"]>>>;
@@ -267,6 +268,7 @@ export function WorkflowE5Panel({
   performReadback,
   collaboration,
   commandOutcome,
+  requests = [],
 }: {
   projectId: string;
   identityId: string;
@@ -280,6 +282,8 @@ export function WorkflowE5Panel({
   collaboration?: Collaboration;
   /** A decision whose answer was lost: unknown, or recorded and awaiting read-back. */
   commandOutcome?: "recorded" | "unknown" | undefined;
+  /** E10 lot 3: names the decisions the plan's retained checks come from. */
+  requests?: readonly E3RequestSummaryDto[];
 }) {
   const acceptReason = useId();
   const [localResult, setResult] = useState<Result>();
@@ -711,6 +715,15 @@ export function WorkflowE5Panel({
                 <li key={`${index}:${criterion}`}>{criterion}</li>
               ))}
             </ul>
+            <RecetteChecks
+              projectId={projectId}
+              plan={detail.plan}
+              approved={detail.decision?.status === "approved"}
+              titleOf={(requestId) =>
+                requests.find((request) => request.id === requestId)?.title ??
+                t("planReferences.decision")
+              }
+            />
             <h5>{t("candidate.limits")}</h5>
             <ul>
               {result.limits.map((limit) => (
