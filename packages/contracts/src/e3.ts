@@ -313,6 +313,17 @@ export const E3PlanBudgetSchema = z.strictObject({
   reservedEur: euroAmount,
   availableEur: euroLimit,
 });
+// E10 lot 3 (PROJECT_MEMORY_PLAN.md §3): a check the team retains in a task from an accepted
+// decision of the project, bound to that decision's accepted draft (version and SHA-256). The
+// server accepts only the request's latest accepted draft. Retaining one starts nothing: the
+// check runs only through the plan's usual approval and runs. Representation 3 only.
+export const E3TaskReferenceLimit = 5;
+export const E3TaskReferenceSchema = z.strictObject({
+  requestId: id,
+  draftVersion: revision,
+  sha256: hash,
+  check: text(1024, true),
+});
 export const E3TaskSchema = z.strictObject({
   key,
   title,
@@ -322,6 +333,12 @@ export const E3TaskSchema = z.strictObject({
   maxCostEur: euroLimit.nullable().optional(),
   // D34: one the project allows, checked at plan save; absent, the revision's default applies.
   harness: HarnessSchema.optional(),
+  references: z
+    .array(E3TaskReferenceSchema)
+    .min(1)
+    .max(E3TaskReferenceLimit)
+    .refine((refs) => unique(refs.map((r) => r.requestId)), "Décision retenue deux fois.")
+    .optional(),
 });
 export const E3PlanPayloadSchema = z
   .strictObject({
@@ -1056,6 +1073,7 @@ export type E3SubmissionSource = z.infer<typeof E3SubmissionSourceSchema>;
 export type E3SubmissionPayload = z.infer<typeof E3SubmissionPayloadSchema>;
 export type E3SubmissionPreviewDto = z.infer<typeof E3SubmissionPreviewDtoSchema>;
 export type E3PlanPayload = z.infer<typeof E3PlanPayloadSchema>;
+export type E3TaskReference = z.infer<typeof E3TaskReferenceSchema>;
 export type E3PlanBudget = z.infer<typeof E3PlanBudgetSchema>;
 // canonical-json-v1 encodes integers. Plans without monetary fields keep their original digest.
 export function planForFingerprint({ budgetEur, tasks, ...plan }: E3PlanPayload) {

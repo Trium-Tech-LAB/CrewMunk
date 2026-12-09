@@ -72,9 +72,13 @@ export function legacyRequestState<T extends string>(state: T) {
 }
 
 // D34: a task's harness is representation 3 only; an older client's strict schema refuses it.
+// So are the checks it retains from accepted decisions (E10 lot 3).
 export function exposePlanPayload(request: FastifyRequest, payload: E3PlanPayload): E3PlanPayload {
   if (supportsScreenRoutes(request)) return payload;
-  return { ...payload, tasks: payload.tasks.map(({ harness: _harness, ...task }) => task) };
+  return {
+    ...payload,
+    tasks: payload.tasks.map(({ harness: _harness, references: _references, ...task }) => task),
+  };
 }
 
 // D33: the plan's phase is representation 3 only, as its tasks' harness is; so is COLLAB23's
