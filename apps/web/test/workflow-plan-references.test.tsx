@@ -14,6 +14,7 @@ import {
   ReferenceList,
   RetainedChecks,
   RetainedSummary,
+  checkTooLong,
   excerptParts,
   refusedQuery,
   suggestedCheck,
@@ -262,6 +263,23 @@ test("E10-UI-07 a task's retained checks are reworded or dropped, each with its 
       />,
     ),
   ).toBe("");
+  // The bound is 1024 UTF-8 bytes: 1024 plain letters pass, 513 accented ones do not, and the
+  // field says so before the save is refused.
+  expect(checkTooLong("a".repeat(1024))).toBe(false);
+  expect(checkTooLong("é".repeat(512))).toBe(false);
+  expect(checkTooLong("é".repeat(513))).toBe(true);
+  const long = renderToStaticMarkup(
+    <RetainedChecks
+      projectId={projectId}
+      number={1}
+      references={[{ ...retained[0], check: "é".repeat(513) }]}
+      titleOf={titleOf}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(long).toContain('aria-invalid="true"');
+  expect(long).toContain("Raccourcissez ce contrôle");
+  expect(html).not.toContain("aria-invalid");
   const summary = renderToStaticMarkup(
     <RetainedSummary projectId={projectId} references={retained} titleOf={titleOf} />,
   );

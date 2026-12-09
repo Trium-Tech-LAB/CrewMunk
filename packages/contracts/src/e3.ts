@@ -318,11 +318,13 @@ export const E3PlanBudgetSchema = z.strictObject({
 // server accepts only the request's latest accepted draft. Retaining one starts nothing: the
 // check runs only through the plan's usual approval and runs. Representation 3 only.
 export const E3TaskReferenceLimit = 5;
+/** A retained check's bound, in UTF-8 bytes. */
+export const E3TaskReferenceCheckBytes = 1024;
 export const E3TaskReferenceSchema = z.strictObject({
   requestId: id,
   draftVersion: revision,
   sha256: hash,
-  check: text(1024, true),
+  check: text(E3TaskReferenceCheckBytes, true),
 });
 export const E3TaskSchema = z.strictObject({
   key,

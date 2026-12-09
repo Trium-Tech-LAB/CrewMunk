@@ -737,6 +737,8 @@ export const requests = {
   "planReferences.defaultCheck": "La livraison respecte la décision « {title} ».",
   "planReferences.retained": "Décisions retenues par la tâche {number}",
   "planReferences.check": "Contrôle {number}",
+  "planReferences.checkTooLong":
+    "Raccourcissez ce contrôle : il accepte 1 024 caractères sans accent, moins avec des accents.",
   "planReferences.discard": "Retirer le contrôle {number}",
   "planReferences.retainedCheck": "Contrôle : {check}",
   "planReferences.from": "d’après",

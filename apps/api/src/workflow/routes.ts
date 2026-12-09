@@ -39,7 +39,7 @@ import {
   user,
   version,
 } from "./data.js";
-import { retainableReference } from "./document.js";
+import { retainableReferences } from "./document.js";
 import { qualifiedHarnesses, revisionHarness } from "./harness.js";
 import {
   availableSnapshot,
@@ -563,13 +563,12 @@ export function registerWorkflowRoutes(
         if (current?.retained) throw new WorkflowError("REVISION_CONFLICT");
       }
     }
-    for (const task of b.plan.tasks)
-      for (const reference of task.references ?? [])
-        if (
-          reference.requestId === row.id ||
-          !(await retainableReference(c, String(row.project_id), reference))
-        )
-          throw new WorkflowError("PLAN_INVALID");
+    const retained = b.plan.tasks.flatMap((task) => task.references ?? []);
+    if (
+      retained.some((reference) => reference.requestId === row.id) ||
+      !(await retainableReferences(c, String(row.project_id), retained))
+    )
+      throw new WorkflowError("PLAN_INVALID");
     const revision = Number(row.plan_revision) + 1;
     // A repeated edge is no plan: workflow_dependency_unique would otherwise answer a 500.
     for (const task of b.plan.tasks)

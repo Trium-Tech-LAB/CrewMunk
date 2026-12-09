@@ -368,22 +368,30 @@ const acceptedReferences = `WITH accepted AS (
     WHERE r.cancelled_at IS NULL
   )`;
 // E10 lot 3: a plan task may retain a decision only at its latest accepted draft, in this
-// project, on a request still open.
-export async function retainableReference(
+// project, on a request still open. One query checks every reference of a plan.
+export async function retainableReferences(
   client: PoolClient,
   projectId: string,
-  {
-    requestId,
-    draftVersion,
-    sha256: digest,
-  }: { requestId: string; draftVersion: number; sha256: string },
+  references: readonly { requestId: string; draftVersion: number; sha256: string }[],
 ) {
-  const { rowCount } = await client.query(
-    `${acceptedReferences}
-     SELECT 1 FROM accepted_references WHERE id=$2 AND draft_version=$3 AND draft->>'sha256'=$4`,
-    [projectId, requestId, draftVersion, digest],
+  const keys = new Map(
+    references.map((r) => [[r.requestId, r.draftVersion, r.sha256].join(), r] as const),
   );
-  return rowCount === 1;
+  if (!keys.size) return true;
+  const wanted = [...keys.values()];
+  const { rows } = await client.query<{ found: number }>(
+    `${acceptedReferences}
+     SELECT count(*)::int AS found FROM accepted_references x
+     JOIN unnest($2::uuid[],$3::int[],$4::text[]) AS k(id,version,sha256)
+       ON k.id=x.id AND k.version=x.draft_version AND k.sha256=x.draft->>'sha256'`,
+    [
+      projectId,
+      wanted.map((r) => r.requestId),
+      wanted.map((r) => r.draftVersion),
+      wanted.map((r) => r.sha256),
+    ],
+  );
+  return rows[0]?.found === keys.size;
 }
 export type ReferenceRow = RequestContext & {
   accept_actor: string;

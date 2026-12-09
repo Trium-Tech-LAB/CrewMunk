@@ -1,11 +1,12 @@
 import {
   type E3TaskReference,
+  E3TaskReferenceCheckBytes,
   type E6ConventionRegisterResponseSchema,
   E6ReferenceHighlight,
   E6ReferenceSearchQuerySchema,
   type E6ReferenceSearchResponseSchema,
 } from "@crewmunk/contracts";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { fmt, t } from "./i18n";
 import { formatLocator } from "./locator";
 
@@ -123,7 +124,7 @@ export const suggestedCheck = (title: string) => t("planReferences.defaultCheck"
  * Words of four letters or more, in order, as many as the search bound takes.
  */
 export function suggestionQuery(title: string) {
-  const words = [...new Set(title.toLocaleLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])];
+  const words = [...new Set(title.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])];
   let query = "";
   for (const word of words) {
     const next = query ? `${query} or ${word}` : word;
@@ -131,6 +132,42 @@ export function suggestionQuery(title: string) {
     query = next;
   }
   return query;
+}
+
+/** The contract bounds a check in UTF-8 bytes, which a textarea's `maxLength` cannot count. */
+export const checkTooLong = (check: string) =>
+  new TextEncoder().encode(check).length > E3TaskReferenceCheckBytes;
+
+/** A check too long for the server stops the plan's save here, with its own message. */
+function CheckField({
+  number,
+  value,
+  onChange,
+}: { number: number; value: string; onChange: (check: string) => void }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const hint = useId();
+  const tooLong = checkTooLong(value);
+  useEffect(() => {
+    field.current?.setCustomValidity(tooLong ? t("planReferences.checkTooLong") : "");
+  }, [tooLong]);
+  return (
+    <label className="field">
+      {t("planReferences.check", { number })}
+      <textarea
+        ref={field}
+        required
+        value={value}
+        aria-invalid={tooLong || undefined}
+        aria-describedby={tooLong ? hint : undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {tooLong && (
+        <span className="hint" id={hint}>
+          {t("planReferences.checkTooLong")}
+        </span>
+      )}
+    </label>
+  );
 }
 
 /** The checks a task retains from accepted decisions, reworded or discarded while writing. */
@@ -158,21 +195,13 @@ export function RetainedChecks({
               projectId={projectId}
               item={{ ...reference, title: titleOf(reference.requestId) }}
             />
-            <label className="field">
-              {t("planReferences.check", { number: index + 1 })}
-              <textarea
-                required
-                maxLength={1024}
-                value={reference.check}
-                onChange={(event) =>
-                  onChange(
-                    references.map((entry, j) =>
-                      j === index ? { ...entry, check: event.target.value } : entry,
-                    ),
-                  )
-                }
-              />
-            </label>
+            <CheckField
+              number={index + 1}
+              value={reference.check}
+              onChange={(check) =>
+                onChange(references.map((entry, j) => (j === index ? { ...entry, check } : entry)))
+              }
+            />
             <button
               type="button"
               className="button text-button"

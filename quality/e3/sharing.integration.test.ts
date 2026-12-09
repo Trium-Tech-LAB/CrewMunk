@@ -1030,6 +1030,37 @@ it("E10-PLAN-01 a plan task retains a check from the latest accepted decision, f
     const reworded = { ...reference, check: "Vérifier Échap au clavier sur la nouvelle barre." };
     const { request: kept } = await ok("a", "PUT", planUrl, plan([reworded], saved));
     expect(kept.plan.revision).toBe(saved.plan.revision + 1);
+    // One check covers the whole plan: two tasks may retain the same decision, and one wrong
+    // reference refuses the plan whatever the others hold.
+    const twoTasks = (second: object, current: { version: number }) => ({
+      requestKey: randomUUID(),
+      expectedVersion: current.version,
+      plan: {
+        format: "e3-plan-v1",
+        tasks: [
+          { ...task, references: [reworded] },
+          { ...task, key: "keyboard", title: "Tester au clavier", references: [second] },
+        ],
+      },
+    });
+    const { request: both } = await ok("a", "PUT", planUrl, twoTasks(reference, kept));
+    expect(both.plan.payload.tasks.map((t: { references: object[] }) => t.references)).toEqual([
+      [reworded],
+      [reference],
+    ]);
+    const mixed = await put(
+      twoTasks({ ...reference, draftVersion: reference.draftVersion + 1 }, both),
+    );
+    expect(mixed.status).toBe(422);
+    expect(await code(mixed)).toBe("PLAN_INVALID");
+    // A cancelled decision is no longer retainable, even at its accepted draft.
+    await ok("a", "POST", `${e3}/requests/${decision.id}/cancel`, {
+      requestKey: randomUUID(),
+      expectedVersion: (await ok("a", "GET", `${e3}/requests/${decision.id}`)).request.version,
+    });
+    const cancelled = await put(plan([reworded], both));
+    expect(cancelled.status).toBe(422);
+    expect(await code(cancelled)).toBe("PLAN_INVALID");
   } finally {
     await kit.cleanup();
   }
