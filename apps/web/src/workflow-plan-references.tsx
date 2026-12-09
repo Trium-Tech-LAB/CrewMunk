@@ -1,4 +1,5 @@
 import {
+  type E3TaskReference,
   type E6ConventionRegisterResponseSchema,
   E6ReferenceHighlight,
   E6ReferenceSearchQuerySchema,
@@ -47,7 +48,11 @@ export const refusedQuery = (q: string) =>
   q !== "" && !E6ReferenceSearchQuerySchema.safeParse({ q }).success;
 
 /** The source opens in a new tab, so the plan being written stays as it is. */
-function Source({ projectId, item }: { projectId: string; item: ReferenceItem | ConventionItem }) {
+function Source({
+  projectId,
+  item,
+}: { projectId?: string; item: { requestId: string; title: string } }) {
+  if (!projectId) return <span>{item.title}</span>;
   return (
     <a
       href={formatLocator({ project: projectId, area: "requests", request: item.requestId })}
@@ -56,6 +61,161 @@ function Source({ projectId, item }: { projectId: string; item: ReferenceItem | 
     >
       {item.title}
     </a>
+  );
+}
+
+/** What the plan being written lets a found decision do: become a check retained in a task. */
+export type Retain = {
+  /** The plan's task titles, in order. */
+  tasks: readonly string[];
+  state: (requestId: string, task: number) => "free" | "retained" | "full";
+  onRetain: (item: ReferenceItem | ConventionItem, task: number) => void;
+};
+
+function RetainControl({
+  item,
+  retain,
+}: { item: ReferenceItem | ConventionItem; retain?: Retain }) {
+  const [task, setTask] = useState(0);
+  const field = useId();
+  // Only a decision in force is retained; the others stay readable, as history.
+  if (!retain?.tasks.length || item.status !== "accepted") return null;
+  const chosen = Math.min(task, retain.tasks.length - 1);
+  const state = retain.state(item.requestId, chosen);
+  return (
+    <span className="button-row plan-retain">
+      {retain.tasks.length > 1 && (
+        <>
+          <label htmlFor={field}>{t("planReferences.forTask")}</label>
+          <select
+            id={field}
+            value={chosen}
+            onChange={(event) => setTask(Number(event.target.value))}
+          >
+            {retain.tasks.map((title, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a task is named by its place.
+              <option key={index} value={index}>
+                {t("planReferences.taskOption", { number: index + 1, title })}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      <button
+        type="button"
+        className="button secondary"
+        disabled={state !== "free"}
+        aria-label={t("planReferences.retainLabel", { title: item.title })}
+        onClick={() => retain.onRetain(item, chosen)}
+      >
+        {state === "retained" ? t("planReferences.retainedAlready") : t("planReferences.retain")}
+      </button>
+      {state === "full" && <span className="hint">{t("planReferences.full")}</span>}
+    </span>
+  );
+}
+
+/** The check a retained decision suggests, for the team to reword. */
+export const suggestedCheck = (title: string) => t("planReferences.defaultCheck", { title });
+
+/**
+ * PostgreSQL only (lot 3): the request's own words, any of them, find the decisions close to it.
+ * Words of four letters or more, in order, as many as the search bound takes.
+ */
+export function suggestionQuery(title: string) {
+  const words = [...new Set(title.toLocaleLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])];
+  let query = "";
+  for (const word of words) {
+    const next = query ? `${query} or ${word}` : word;
+    if (refusedQuery(next)) break;
+    query = next;
+  }
+  return query;
+}
+
+/** The checks a task retains from accepted decisions, reworded or discarded while writing. */
+export function RetainedChecks({
+  projectId,
+  number,
+  references,
+  titleOf,
+  onChange,
+}: {
+  projectId?: string;
+  number: number;
+  references: readonly E3TaskReference[] | undefined;
+  titleOf: (requestId: string) => string;
+  onChange: (next: E3TaskReference[] | undefined) => void;
+}) {
+  if (!references?.length) return null;
+  return (
+    <fieldset className="plan-retained">
+      <legend>{t("planReferences.retained", { number })}</legend>
+      <ul className="plan-references-list">
+        {references.map((reference, index) => (
+          <li key={reference.requestId}>
+            <Source
+              projectId={projectId}
+              item={{ ...reference, title: titleOf(reference.requestId) }}
+            />
+            <label className="field">
+              {t("planReferences.check", { number: index + 1 })}
+              <textarea
+                required
+                maxLength={1024}
+                value={reference.check}
+                onChange={(event) =>
+                  onChange(
+                    references.map((entry, j) =>
+                      j === index ? { ...entry, check: event.target.value } : entry,
+                    ),
+                  )
+                }
+              />
+            </label>
+            <button
+              type="button"
+              className="button text-button"
+              onClick={() => {
+                const next = references.filter((_, j) => j !== index);
+                onChange(next.length ? next : undefined);
+              }}
+            >
+              {t("planReferences.discard", { number: index + 1 })}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}
+
+/** A saved plan shows each retained check with the decision it comes from. */
+export function RetainedSummary({
+  projectId,
+  references,
+  titleOf,
+}: {
+  projectId?: string;
+  references: readonly E3TaskReference[] | undefined;
+  titleOf: (requestId: string) => string;
+}) {
+  if (!references?.length) return null;
+  return (
+    <ul className="plan-retained-summary">
+      {references.map((reference) => (
+        <li key={reference.requestId}>
+          <span>{t("planReferences.retainedCheck", { check: reference.check })}</span>{" "}
+          <span className="hint">
+            {t("planReferences.from")}{" "}
+            <Source
+              projectId={projectId}
+              item={{ ...reference, title: titleOf(reference.requestId) }}
+            />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -71,9 +231,11 @@ function Accepted({ item }: { item: ReferenceItem | ConventionItem }) {
 export function ConventionList({
   projectId,
   items,
+  retain,
 }: {
   projectId: string;
   items: readonly ConventionItem[];
+  retain?: Retain;
 }) {
   // Only a convention still accepted as is applies; the others are history.
   const inForce = items.filter((item) => item.status === "accepted");
@@ -87,6 +249,7 @@ export function ConventionList({
           <li key={item.requestId}>
             <strong>{item.convention.scope}</strong> : <Source projectId={projectId} item={item} />{" "}
             <Accepted item={item} />
+            <RetainControl item={item} retain={retain} />
             {rivals.length > 0 && (
               <p className="workflow-warning">
                 {t("planReferences.conflict", {
@@ -106,17 +269,23 @@ export function ReferenceList({
   projectId,
   query,
   items,
+  retain,
+  summary,
 }: {
   projectId: string;
   query: string;
   items: readonly ReferenceItem[];
+  retain?: Retain;
+  /** Replaces the count of the words searched, for the suggestions. */
+  summary?: string;
 }) {
   return (
     <>
       <p aria-live="polite">
-        {items.length
-          ? t("planReferences.found", { count: items.length, query })
-          : t("planReferences.none", { query })}
+        {summary ??
+          (items.length
+            ? t("planReferences.found", { count: items.length, query })
+            : t("planReferences.none", { query }))}
       </p>
       {items.length > 0 && (
         <ol className="plan-references-list">
@@ -143,6 +312,7 @@ export function ReferenceList({
                 )}
               </p>
               <Accepted item={item} />
+              <RetainControl item={item} retain={retain} />
             </li>
           ))}
         </ol>
@@ -153,8 +323,21 @@ export function ReferenceList({
 
 type Conventions = ConventionItem[] | "closed" | "loading" | "failed";
 
-/** `busy`: another workspace operation runs, which a read here would be refused behind. */
-export function PlanReferences({ source, busy }: { source: PlanReferenceSource; busy: boolean }) {
+/**
+ * `busy`: another workspace operation runs, which a read here would be refused behind.
+ * `suggestFrom`: the request's title, whose words find the decisions close to it.
+ */
+export function PlanReferences({
+  source,
+  busy,
+  retain,
+  suggestFrom = "",
+}: {
+  source: PlanReferenceSource;
+  busy: boolean;
+  retain?: Retain;
+  suggestFrom?: string;
+}) {
   const { projectId } = source;
   const field = useId();
   const [conventions, setConventions] = useState<Conventions>("closed");
@@ -168,10 +351,17 @@ export function PlanReferences({ source, busy }: { source: PlanReferenceSource; 
     setConventions("loading");
     setConventions((await source.conventions()) ?? "failed");
   }
+  const [suggested, setSuggested] = useState<ReferenceItem[]>();
+  const suggestion = suggestionQuery(suggestFrom);
   const due = open && !busy && conventions === "closed";
+  // One read at a time: the conventions, then the decisions close to the request.
   // biome-ignore lint/correctness/useExhaustiveDependencies: loads once when `due` turns true.
   useEffect(() => {
-    if (due) void loadConventions();
+    if (!due) return;
+    void (async () => {
+      await loadConventions();
+      if (suggestion) setSuggested(await source.search(suggestion));
+    })();
   }, [due]);
   const q = query.trim();
   const tooLong = refusedQuery(q);
@@ -203,7 +393,19 @@ export function PlanReferences({ source, busy }: { source: PlanReferenceSource; 
           {t("planReferences.retry")}
         </button>
       ) : (
-        <ConventionList projectId={projectId} items={conventions} />
+        <ConventionList projectId={projectId} items={conventions} retain={retain} />
+      )}
+      {suggested && suggested.length > 0 && (
+        <>
+          <h4>{t("planReferences.suggestedTitle")}</h4>
+          <ReferenceList
+            projectId={projectId}
+            query={suggestFrom}
+            items={suggested}
+            retain={retain}
+            summary={t("planReferences.suggested", { count: suggested.length })}
+          />
+        </>
       )}
       <h4>{t("planReferences.searchTitle")}</h4>
       <form
@@ -236,7 +438,14 @@ export function PlanReferences({ source, busy }: { source: PlanReferenceSource; 
           {t("planReferences.tooLong")}
         </p>
       )}
-      {found && <ReferenceList projectId={projectId} query={found.query} items={found.items} />}
+      {found && (
+        <ReferenceList
+          projectId={projectId}
+          query={found.query}
+          items={found.items}
+          retain={retain}
+        />
+      )}
     </details>
   );
 }

@@ -5,13 +5,22 @@ import {
   type E3PlanPayload,
   type E3RequestDto,
   type E3RequestSummaryDto,
+  type E3TaskReference,
+  E3TaskReferenceLimit,
   canonicalJson,
   planForFingerprint,
 } from "@crewmunk/contracts";
 import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { fmt, t } from "./i18n";
 import type { WorkflowMutation } from "./workflow-decision-panel";
-import { type PlanReferenceSource, PlanReferences } from "./workflow-plan-references";
+import {
+  type PlanReferenceSource,
+  PlanReferences,
+  type Retain,
+  RetainedChecks,
+  RetainedSummary,
+  suggestedCheck,
+} from "./workflow-plan-references";
 import { commandKey, nextPlanTask, planForSave, templatePlan } from "./workflow-values";
 type Props = {
   detail: E3RequestDto;
@@ -140,6 +149,37 @@ export function WorkflowPlanEditor({
           : task,
       ),
     });
+  // E10 lot 3: a retained decision keeps the accepted draft it was read at, and the title it was
+  // found with, even before the request list reloads.
+  const [found, setFound] = useState<ReadonlyMap<string, string>>(new Map());
+  const titleOf = (requestId: string) =>
+    found.get(requestId) ??
+    requests.find((request) => request.id === requestId)?.title ??
+    t("planReferences.decision");
+  const changeReferences = (index: number, next: E3TaskReference[] | undefined) =>
+    update({
+      ...plan,
+      tasks: plan.tasks.map((task, i) => {
+        if (i !== index) return task;
+        const { references: _, ...rest } = task;
+        return next ? { ...rest, references: next } : rest;
+      }),
+    });
+  const retain: Retain = {
+    tasks: plan.tasks.map((task) => task.title),
+    state: (requestId, index) => {
+      const held = plan.tasks[index]?.references ?? [];
+      if (held.some((reference) => reference.requestId === requestId)) return "retained";
+      return held.length >= E3TaskReferenceLimit ? "full" : "free";
+    },
+    onRetain: ({ requestId, draftVersion, sha256, title }, index) => {
+      setFound((old) => new Map(old).set(requestId, title));
+      changeReferences(index, [
+        ...(plan.tasks[index]?.references ?? []),
+        { requestId, draftVersion, sha256, check: suggestedCheck(title) },
+      ]);
+    },
+  };
   const dependencyOptions =
     dependencyRequest === "local" ? plan.tasks : (external?.plan?.payload.tasks ?? []);
   function addTask() {
@@ -237,6 +277,11 @@ export function WorkflowPlanEditor({
               {detail.plan.payload.tasks.map((task) => (
                 <li key={task.key}>
                   <strong>{task.title}</strong> <span className="hint">{task.deliverable}</span>
+                  <RetainedSummary
+                    projectId={references?.projectId}
+                    references={task.references}
+                    titleOf={titleOf}
+                  />
                 </li>
               ))}
             </ol>
@@ -307,7 +352,14 @@ export function WorkflowPlanEditor({
           </button>
         </div>
       )}
-      {references && <PlanReferences source={references} busy={busy} />}
+      {references && (
+        <PlanReferences
+          source={references}
+          busy={busy}
+          retain={retain}
+          suggestFrom={detail.title}
+        />
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -413,6 +465,13 @@ export function WorkflowPlanEditor({
                   maxLength={22000}
                 />
               </label>
+              <RetainedChecks
+                projectId={references?.projectId}
+                number={index + 1}
+                references={task.references}
+                titleOf={titleOf}
+                onChange={(next) => changeReferences(index, next)}
+              />
               <ul>
                 {task.dependencies.map((edge, i) => (
                   <li
