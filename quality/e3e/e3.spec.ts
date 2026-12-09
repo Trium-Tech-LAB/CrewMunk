@@ -40,6 +40,7 @@ import {
   signIn,
   toArea,
   view,
+  withAcceptedDecision,
 } from "./helpers.js";
 import { terminalObserver } from "./terminal-observer.js";
 
@@ -916,224 +917,121 @@ test("décision retenue : une décision acceptée devient un contrôle de tâche
 }) => {
   const f = await openAs(page, "a");
   const project = f.projects.a;
-  const e3 = base(project);
-  const context = readE3Context(process.env.CREWMUNK_E3_CONTEXT_PATH);
-  if (!context.stateRoot.includes("crewmunk-e3-recipe-"))
-    throw new Error("Recette QA jetable requise.");
-  const { pool } = createDatabase(context.databaseUrl);
-  // b reviews and c accepts the architecture decision; both rights are lent for this test only.
-  const lent = (
-    await pool.query(
-      `INSERT INTO project_capabilities(project_id,user_id,capability)
-       VALUES($1,$2,'project.review_document'),($1,$3,'project.accept_document')
-       ON CONFLICT DO NOTHING RETURNING user_id,capability`,
-      [project, f.identities.b.id, f.identities.c.id],
-    )
-  ).rows;
-  const reviewer = await browser.newContext({ locale: "fr-FR" });
-  const acceptor = await browser.newContext({ locale: "fr-FR" });
-  let decision: E3RequestDto | undefined;
-  const send = async (p: Page, method: string, url: string, data?: object) => {
-    const response = await p.request.fetch(url, { method, data, headers: mutationHeaders });
-    expect(response.status(), await response.text()).toBeLessThan(300);
-    return response.json();
-  };
-  try {
-    const b = await reviewer.newPage();
-    const c = await acceptor.newPage();
-    await signIn(b, f.identities.b);
-    await signIn(c, f.identities.c);
-    // The accepted decision, through the API: an architecture request, its plan and its ADR.
-    const { preview } = await send(page, "POST", `${e3}/submission-previews`, {
-      requestKey: randomUUID(),
-      source: {
-        kind: "direct",
-        title: "Barre d’outils en haut de l’écran",
-        objective: "Consigner une décision d’architecture",
-        result: "Décision acceptée",
-        criteria: ["Décision argumentée"],
-        impacts: "",
-        target: { kind: "unqualified" },
-      },
-    });
-    await send(page, "POST", `${e3}/submission-previews/${preview.id}/confirm`, {
-      sha256: preview.sha256,
-    });
-    const created = (
-      await send(page, "POST", `${e3}/requests`, {
-        requestKey: randomUUID(),
-        previewId: preview.id,
-        sha256: preview.sha256,
-      })
-    ).request;
-    const triaged = (
-      await send(page, "PUT", `${e3}/requests/${created.id}/triage`, {
-        requestKey: randomUUID(),
-        expectedVersion: created.version,
-        channel: "architecture",
-        risk: "low",
-        priority: 0,
-      })
-    ).request;
-    decision = E3RequestResponseSchema.parse(
-      await send(page, "PUT", `${e3}/requests/${created.id}/plan`, {
-        requestKey: randomUUID(),
-        expectedVersion: triaged.version,
-        plan: {
-          format: "e3-plan-v1",
-          tasks: [
-            {
-              key: "adr",
-              title: "Rédiger la décision",
-              deliverable: "Note d’architecture",
-              criteria: ["Décision argumentée"],
-              dependencies: [],
-            },
-          ],
-        },
-      }),
-    ).request;
-    const url = `${WEB}/api/e6/projects/${project}/requests/${created.id}/document`;
-    let current = await send(page, "GET", url);
-    const step = async (p: Page, data: object) => {
-      current = await send(p, "POST", url, {
-        requestKey: randomUUID(),
-        expectedVersion: current.version,
-        expectedRequestVersion: current.requestVersion,
-        ...data,
-      });
-    };
-    await step(page, {
-      kind: "draft",
+  // The accepted decision, through the API: an architecture request, its plan and its ADR.
+  await withAcceptedDecision(
+    page,
+    browser,
+    project,
+    {
+      title: "Barre d’outils en haut de l’écran",
       text: "La barre d’outils reste en haut de l’écran, sur ordinateur comme sur mobile.",
-      architecture: {
-        kind: "adr",
-        task: { requestId: created.id, planRevision: 1, taskKey: "adr" },
-        code: { commitSha: "b".repeat(40), path: "apps/web/src/main.tsx" },
-      },
-    });
-    await step(page, {
-      kind: "mandate",
-      reviewerId: f.identities.b.id,
-      acceptorId: f.identities.c.id,
-    });
-    const observed = () => ({ sha256: current.draft.sha256, basis: current.basis });
-    await step(b, { kind: "review", outcome: "approved", note: "", ...observed() });
-    await step(c, { kind: "accept", ...observed() });
-    expect(current.status).toBe("accepted");
-    const accepted = { draftVersion: current.draft.version, sha256: current.draft.sha256 };
-
-    // The team writes a plan; the request's title finds the decision, which a task retains.
-    let r = await createDirect(page, project, "Déplacer la barre d’outils");
-    r = await planThroughUi(page, project, r);
-    const article = view(page);
-    await article.getByRole("button", { name: "Modifier le plan", exact: true }).click();
-    const references = article.locator("details.plan-references");
-    const suggested = responseFor(page, "GET", `/api/e6/projects/${project}/references`);
-    await references.locator(":scope > summary").click();
-    expect(new URL((await suggested).url()).searchParams.get("q")).toBe(
-      "déplacer or barre or outils",
-    );
-    await expect(
-      references.getByText("1 décision acceptée partage des mots avec le titre de cette demande.", {
-        exact: true,
-      }),
-    ).toBeVisible();
-    const retain = references.getByRole("button", {
-      name: "Retenir « Barre d’outils en haut de l’écran » comme contrôle de la tâche choisie",
-      exact: true,
-    });
-    await retain.click();
-    await expect(retain).toBeDisabled();
-    await expect(retain).toHaveText("Déjà retenue");
-    const checks = article.getByRole("group", {
-      name: "Décisions retenues par la tâche 1",
-      exact: true,
-    });
-    const check = checks.getByRole("textbox", { name: "Contrôle 1", exact: true });
-    await expect(check).toHaveValue(
-      "La livraison respecte la décision « Barre d’outils en haut de l’écran ».",
-    );
-    await expect(
-      checks.getByRole("link", { name: "Barre d’outils en haut de l’écran", exact: true }),
-    ).toHaveAttribute("target", "_blank");
-    await privateFill(check, "La barre reste en haut sur mobile");
-    // Lot 3 box 2: the task also lets the agent add checks on its own, within limits; the plan
-    // records the project's test setting, read when the section opens and again at save.
-    const settingsPath = `/api/e1/projects/${project}/test-settings`;
-    const opened = responseFor(page, "GET", settingsPath);
-    await article.getByText("Vérifications supplémentaires de la tâche 1", { exact: true }).click();
-    const setting = await (await opened).json();
-    await article
-      .getByRole("checkbox", { name: "Autoriser l’agent à ajouter des vérifications à la tâche 1" })
-      .check();
-    await expect(
-      article.getByRole("checkbox", { name: "tests unitaires", exact: true }),
-    ).toBeDisabled();
-    await article.getByRole("checkbox", { name: "accessibilité", exact: true }).check();
-    await article
-      .getByRole("spinbutton", { name: "Nombre maximal de vérifications de la tâche 1" })
-      .fill("2");
-    // A cost in cents saves (it binds in cents, PR 23 review).
-    await article
-      .getByRole("spinbutton", { name: "Coût maximal total de la tâche 1, en euros" })
-      .fill("1.5");
-    const reread = responseFor(page, "GET", settingsPath);
-    const pending = responseFor(page, "PUT", `/api/e3/projects/${project}/requests/${r.id}/plan`);
-    await article.getByRole("button", { name: "Enregistrer le plan", exact: true }).click();
-    expect((await reread).status()).toBe(200);
-    r = E3RequestResponseSchema.parse(await (await pending).json()).request;
-    expect(r.plan?.revision).toBe(2);
-    expect(r.plan?.payload.tasks[0]?.references).toEqual([
-      { requestId: created.id, ...accepted, check: "La barre reste en haut sur mobile" },
-    ]);
-    expect(r.plan?.payload.tasks[0]?.extraChecks).toEqual({
-      families: ["unit", "accessibility"],
-      maxChecks: 2,
-      maxMinutes: 15,
-      maxCostEur: 1.5,
-    });
-    expect(r.plan?.payload.testSettings).toEqual({
-      mode: setting.mode,
-      revision: setting.revision,
-    });
-    // The saved plan reads them, and so does the plan card the approver decides on.
-    for (const shown of [
-      article.getByRole("region", { name: "Plan", exact: true }),
-      article.getByRole("list", { name: "Tâches du plan", exact: true }),
-    ]) {
+    },
+    async ({ pool, ...accepted }) => {
+      // The team writes a plan; the request's title finds the decision, which a task retains.
+      let r = await createDirect(page, project, "Déplacer la barre d’outils");
+      r = await planThroughUi(page, project, r);
+      const article = view(page);
+      await article.getByRole("button", { name: "Modifier le plan", exact: true }).click();
+      const references = article.locator("details.plan-references");
+      const suggested = responseFor(page, "GET", `/api/e6/projects/${project}/references`);
+      await references.locator(":scope > summary").click();
+      expect(new URL((await suggested).url()).searchParams.get("q")).toBe(
+        "déplacer or barre or outils",
+      );
       await expect(
-        shown.getByText("Contrôle : La barre reste en haut sur mobile", { exact: true }),
-      ).toBeVisible();
-      await expect(
-        shown.getByText(
-          /^Vérifications supplémentaires autorisées : tests unitaires et accessibilité · 2 au plus/,
+        references.getByText(
+          "1 décision acceptée partage des mots avec le titre de cette demande.",
+          {
+            exact: true,
+          },
         ),
       ).toBeVisible();
-    }
-    await expect(
-      article
-        .getByRole("region", { name: "Plan", exact: true })
-        .getByText(/^Réglage des tests lors du plan : /),
-    ).toBeVisible();
-    // A retained check is part of the plan the usual circuit approves: it starts no run.
-    const runs = await pool.query("SELECT 1 FROM workflow_runs WHERE request_id=$1", [r.id]);
-    expect(runs.rowCount).toBe(0);
-  } finally {
-    // The decision leaves the project's queues: no later test meets it.
-    if (decision)
-      await send(page, "POST", `${e3}/requests/${decision.id}/cancel`, {
-        requestKey: randomUUID(),
-        expectedVersion: (await detail(page, project, decision.id)).version,
+      const retain = references.getByRole("button", {
+        name: "Retenir « Barre d’outils en haut de l’écran » comme contrôle de la tâche choisie",
+        exact: true,
       });
-    for (const row of lent)
-      await pool.query(
-        "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
-        [project, row.user_id, row.capability],
+      await retain.click();
+      await expect(retain).toBeDisabled();
+      await expect(retain).toHaveText("Déjà retenue");
+      const checks = article.getByRole("group", {
+        name: "Décisions retenues par la tâche 1",
+        exact: true,
+      });
+      const check = checks.getByRole("textbox", { name: "Contrôle 1", exact: true });
+      await expect(check).toHaveValue(
+        "La livraison respecte la décision « Barre d’outils en haut de l’écran ».",
       );
-    await Promise.all([reviewer.close(), acceptor.close()]);
-    await pool.end();
-  }
+      await expect(
+        checks.getByRole("link", { name: "Barre d’outils en haut de l’écran", exact: true }),
+      ).toHaveAttribute("target", "_blank");
+      await privateFill(check, "La barre reste en haut sur mobile");
+      // Lot 3 box 2: the task also lets the agent add checks on its own, within limits; the plan
+      // records the project's test setting, read when the section opens and again at save.
+      const settingsPath = `/api/e1/projects/${project}/test-settings`;
+      const opened = responseFor(page, "GET", settingsPath);
+      await article
+        .getByText("Vérifications supplémentaires de la tâche 1", { exact: true })
+        .click();
+      const setting = await (await opened).json();
+      await article
+        .getByRole("checkbox", {
+          name: "Autoriser l’agent à ajouter des vérifications à la tâche 1",
+        })
+        .check();
+      await expect(
+        article.getByRole("checkbox", { name: "tests unitaires", exact: true }),
+      ).toBeDisabled();
+      await article.getByRole("checkbox", { name: "accessibilité", exact: true }).check();
+      await article
+        .getByRole("spinbutton", { name: "Nombre maximal de vérifications de la tâche 1" })
+        .fill("2");
+      // A cost in cents saves (it binds in cents, PR 23 review).
+      await article
+        .getByRole("spinbutton", { name: "Coût maximal total de la tâche 1, en euros" })
+        .fill("1.5");
+      const reread = responseFor(page, "GET", settingsPath);
+      const pending = responseFor(page, "PUT", `/api/e3/projects/${project}/requests/${r.id}/plan`);
+      await article.getByRole("button", { name: "Enregistrer le plan", exact: true }).click();
+      expect((await reread).status()).toBe(200);
+      r = E3RequestResponseSchema.parse(await (await pending).json()).request;
+      expect(r.plan?.revision).toBe(2);
+      expect(r.plan?.payload.tasks[0]?.references).toEqual([
+        { ...accepted, check: "La barre reste en haut sur mobile" },
+      ]);
+      expect(r.plan?.payload.tasks[0]?.extraChecks).toEqual({
+        families: ["unit", "accessibility"],
+        maxChecks: 2,
+        maxMinutes: 15,
+        maxCostEur: 1.5,
+      });
+      expect(r.plan?.payload.testSettings).toEqual({
+        mode: setting.mode,
+        revision: setting.revision,
+      });
+      // The saved plan reads them, and so does the plan card the approver decides on.
+      for (const shown of [
+        article.getByRole("region", { name: "Plan", exact: true }),
+        article.getByRole("list", { name: "Tâches du plan", exact: true }),
+      ]) {
+        await expect(
+          shown.getByText("Contrôle : La barre reste en haut sur mobile", { exact: true }),
+        ).toBeVisible();
+        await expect(
+          shown.getByText(
+            /^Vérifications supplémentaires autorisées : tests unitaires et accessibilité · 2 au plus/,
+          ),
+        ).toBeVisible();
+      }
+      await expect(
+        article
+          .getByRole("region", { name: "Plan", exact: true })
+          .getByText(/^Réglage des tests lors du plan : /),
+      ).toBeVisible();
+      // A retained check is part of the plan the usual circuit approves: it starts no run.
+      const runs = await pool.query("SELECT 1 FROM workflow_runs WHERE request_id=$1", [r.id]);
+      expect(runs.rowCount).toBe(0);
+    },
+  );
 });
 
 test("questions bornées, décision B indépendante, vraie file et reçu simulé, détail mobile/clavier", async ({

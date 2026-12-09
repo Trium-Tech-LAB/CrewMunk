@@ -4,10 +4,13 @@ import { basename, join } from "node:path";
 import {
   E3ErrorMessages,
   type E3RequestDto,
+  E3RequestResponseSchema,
   E3SubmissionPreviewResponseSchema,
   E5ResultResponseSchema,
   E5ScreenCatalogResponseSchema,
+  E6ReferenceSearchResponseSchema,
   E6RegistryResponseSchema,
+  ProjectTestSettingsSchema,
 } from "@crewmunk/contracts";
 import { type BrowserContext, type Page, expect, test } from "@playwright/test";
 import {
@@ -19,14 +22,21 @@ import {
   openAs,
   privateFill,
   responseFor,
+  ruleByAnotherManager,
   toArea,
   view,
+  withAcceptedDecision,
 } from "./helpers.js";
 
 const modern = { "x-crewmunk-project-representation": "3" };
 const legacy = { "x-crewmunk-project-representation": "2" };
 const previewOrigin = "http://localhost:4176";
 const hash = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
+
+const basis = (state: { expectedVersion: number; fingerprint: string }) => ({
+  expectedVersion: state.expectedVersion,
+  fingerprint: state.fingerprint,
+});
 
 async function submitScreen(page: Page, projectId: string, title: string) {
   await page
@@ -240,10 +250,6 @@ test("F30 · deux routes, correction séparée et relecture cohérente dans troi
     await expect(firstView.getByText("Consigne à revoir")).toBeVisible();
     const viewUrl = firstView.url();
 
-    const basis = (state: { expectedVersion: number; fingerprint: string }) => ({
-      expectedVersion: state.expectedVersion,
-      fingerprint: state.fingerprint,
-    });
     await mutate(
       a,
       `${helpRegistry}/mandates`,
@@ -419,4 +425,172 @@ test("F30 · deux routes, correction séparée et relecture cohérente dans troi
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
   }
+});
+
+// E10 lot 3: in propose mode, the suggested keyboard fix is only a suggestion until a task
+// retains it; the approved plan then fixes its text for the whole recette, and a proof made on
+// the first candidate is worth no acceptance for the corrected one.
+test("E10 · contrôle retenu sur la galerie, inchangé d’une candidate à l’autre", async ({
+  page,
+  browser,
+}) => {
+  const fixture = await openAs(page, "a");
+  const project = fixture.projects.a;
+  const e3 = base(project);
+  const settings = await page.request.get(`${WEB}/api/e1/projects/${project}/test-settings`);
+  expect(settings.status()).toBe(200);
+  // Read only: settings revisions are immutable and other recipes assume revision 1.
+  expect(ProjectTestSettingsSchema.parse(await settings.json()).mode).toBe("propose");
+  await withAcceptedDecision(
+    page,
+    browser,
+    project,
+    {
+      title: "Guide utilisable au clavier",
+      text: "Le guide de l’écran s’ouvre et se ferme au clavier, sans souris.",
+    },
+    async ({ pool, ...accepted }) => {
+      const screen = await submitScreen(page, project, "E10 Guide clavier");
+      const resultPath = `${WEB}/api/e5/projects/${project}/requests/${screen.id}`;
+      const registryPath = `${WEB}/api/e6/projects/${project}/requests/${screen.id}`;
+      const initial = await result(page, resultPath);
+      const write = async (path: string, body: object) =>
+        E3RequestResponseSchema.parse(
+          await (await mutate(page, `${e3}/requests/${screen.id}/${path}`, body, "PUT")).json(),
+        ).request;
+      let r = await write("triage", {
+        expectedVersion: screen.version,
+        channel: "application",
+        risk: "low",
+        priority: 0,
+      });
+      const task = {
+        key: "guide",
+        title: "Corriger le guide",
+        deliverable: "Guide accessible",
+        criteria: ["Guide visible"],
+        dependencies: [],
+      };
+      r = await write("plan", {
+        expectedVersion: r.version,
+        plan: { format: "e3-plan-v1", tasks: [task] },
+      });
+      // The register suggests the decision for this title; nothing is retained yet.
+      const found = await page.request.get(
+        `${WEB}/api/e6/projects/${project}/references?q=${encodeURIComponent("guide or clavier")}`,
+        { headers: modern },
+      );
+      expect(found.status()).toBe(200);
+      expect(
+        E6ReferenceSearchResponseSchema.parse(await found.json()).items.map((x) => x.requestId),
+      ).toContain(accepted.requestId);
+      await chooseRequest(page, screen.title);
+      await toArea(page, "review");
+      const recette = page.getByRole("region", { name: "Vérification indépendante", exact: true });
+      await expect(recette).toBeVisible();
+      const card = recette.getByRole("region", {
+        name: "Contrôles retenus dans le plan",
+        exact: true,
+      });
+      await expect(card).toHaveCount(0);
+      // The team retains it: the check becomes part of the plan the usual circuit approves.
+      const check = "Le guide s’ouvre et se ferme au clavier";
+      r = await write("plan", {
+        expectedVersion: r.version,
+        plan: {
+          format: "e3-plan-v1",
+          tasks: [{ ...task, references: [{ ...accepted, check }] }],
+        },
+      });
+      expect(r.plan?.revision).toBe(2);
+      r = await ruleByAnotherManager(page, browser, project, r, fixture.identities.b.id);
+      const reviewer = await browser.newContext({ locale: "fr-FR", serviceWorkers: "block" });
+      const decider = await browser.newContext({ locale: "fr-FR", serviceWorkers: "block" });
+      try {
+        const [b, c] = await Promise.all([reviewer.newPage(), decider.newPage()]);
+        await Promise.all([openAs(b, "b"), openAs(c, "c")]);
+        await chooseRequest(b, screen.title);
+        await toArea(b, "review");
+        const approving = responseFor(
+          b,
+          "POST",
+          `/api/e3/projects/${project}/requests/${r.id}/decisions`,
+        );
+        await view(b).getByRole("button", { name: "Approuver le plan", exact: true }).click();
+        expect((await approving).status()).toBe(201);
+        await page.reload();
+        await chooseRequest(page, screen.title);
+        await toArea(page, "review");
+        await expect(
+          card.getByRole("heading", { name: "Contrôles retenus dans le plan 2", exact: true }),
+        ).toBeVisible();
+        await expect(card).toContainText(`Corriger le guide · ${check}`);
+        await expect(card).toContainText("Le plan approuvé fixe ces contrôles");
+        await expect(card).toContainText(
+          `version ${accepted.draftVersion} examinée (empreinte ${accepted.sha256.slice(0, 12)})`,
+        );
+        await expect(
+          card.getByRole("link", { name: "Guide utilisable au clavier", exact: true }),
+        ).toBeVisible();
+        const approvedText = await card.innerText();
+
+        // A proof on the first candidate, then a correction: the proof stays with its candidate.
+        await mutate(
+          page,
+          `${registryPath}/mandates`,
+          {
+            ...basis(await registry(page, registryPath)),
+            reviewerId: fixture.identities.b.id,
+            deciderId: fixture.identities.c.id,
+          },
+          "PUT",
+        );
+        // Triage, plans and the vote moved the request on since the first capture.
+        await mutate(page, `${resultPath}/annotation`, {
+          expectedVersion: (await result(page, resultPath)).expectedVersion,
+          comment: "Le guide doit répondre au clavier.",
+          target: "instructions",
+        });
+        await mutate(b, `${resultPath}/review`, {
+          ...basis(await registry(b, registryPath)),
+          status: "passed",
+          notes: "Le guide s’ouvre au clavier sur cette candidate.",
+        });
+        expect(await result(c, resultPath)).toMatchObject({
+          candidate: initial.candidate,
+          proof: { status: "passed" },
+        });
+        await mutate(c, `${resultPath}/decision`, {
+          ...basis(await registry(c, registryPath)),
+          outcome: "correction_requested",
+          note: "Corriger aussi la fermeture.",
+        });
+        await mutate(page, `${registryPath}/candidate`, basis(await registry(page, registryPath)));
+        const corrected = await result(c, resultPath);
+        expect(corrected.candidate).not.toEqual(initial.candidate);
+        expect(corrected).toMatchObject({ proof: null, decision: null, canAccept: false });
+        expect(await registry(c, registryPath)).toMatchObject({
+          current: "corrected",
+          staleProof: { status: "passed" },
+        });
+        // The plan, its approval and the retained check are the same for the new candidate.
+        const read = await page.request.get(`${e3}/requests/${r.id}`, { headers: modern });
+        expect(read.status()).toBe(200);
+        const now = E3RequestResponseSchema.parse(await read.json()).request;
+        expect(now.plan?.revision).toBe(2);
+        expect(now.plan?.payload.tasks[0]?.references).toEqual([{ ...accepted, check }]);
+        expect(now.decision?.status).toBe("approved");
+        await page.reload();
+        await chooseRequest(page, screen.title);
+        await toArea(page, "review");
+        await expect(card).toBeVisible();
+        expect(await card.innerText()).toBe(approvedText);
+        // Retaining and approving a check starts no run in propose mode.
+        const runs = await pool.query("SELECT 1 FROM workflow_runs WHERE request_id=$1", [r.id]);
+        expect(runs.rowCount).toBe(0);
+      } finally {
+        await Promise.all([reviewer.close(), decider.close()]);
+      }
+    },
+  );
 });
