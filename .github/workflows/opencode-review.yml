@@ -56,7 +56,7 @@ jobs:
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
         (startsWith(github.event.comment.body, '/oc') || startsWith(github.event.comment.body, '/opencode')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       pull-requests: write
@@ -92,6 +92,13 @@ jobs:
           SHARE: "false"
           USE_GITHUB_TOKEN: "true"
           MENTIONS: /oc,/opencode
+          # Nobody answers a permission prompt here: a rule left at "ask" waits until the job
+          # times out (PR 21's first review hung 12 min on reading a test's temporary directory).
+          # Inline config is the highest source a pull request's own opencode.json cannot override.
+          OPENCODE_CONFIG_CONTENT: >-
+            {"permission":{"external_directory":"deny","question":"deny","doom_loop":"deny"},
+            "agent":{"plan":{"permission":{"external_directory":"deny","question":"deny",
+            "doom_loop":"deny"}}}}
           PROMPT: |
             Review this pull request as an independent reviewer who did not write it. Read the
             diff against the base branch and the surrounding code it relies on.
