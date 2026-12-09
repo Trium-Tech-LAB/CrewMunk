@@ -44,6 +44,11 @@ export const E6ArchitectureReferenceSchema = z.strictObject({
   }),
 });
 const architecture = E6ArchitectureReferenceSchema.optional();
+// E10 lot 2: an architecture draft adopted as a convention for a scope (a kind of screen, a
+// platform...). Its acceptor is the person mandated to adopt it; once accepted and current it is
+// in force for that scope. Representation 3 only: older clients see the ADR or contract alone.
+export const E6ConventionSchema = z.strictObject({ scope: plainText(100, true) });
+const convention = E6ConventionSchema.optional();
 const status = z.enum(["empty", "draft", "changes_requested", "reviewed", "accepted"]);
 export const E6ArchitectureRegistryPageSize = 10;
 export const E6ArchitectureRegistryQuerySchema = z.strictObject({ after: z.uuid().optional() });
@@ -58,6 +63,7 @@ export const E6ArchitectureRegistryResponseSchema = z.strictObject({
         draftVersion: revision,
         sha256,
         architecture: E6ArchitectureReferenceSchema,
+        convention,
       }),
     )
     .max(E6ArchitectureRegistryPageSize),
@@ -75,24 +81,42 @@ export const E6ReferenceSearchLimit = 10;
 export const E6ReferenceExcerptLength = 1000;
 export const E6ReferenceHighlight = { start: "\uE000", end: "\uE001" } as const;
 export const E6ReferenceSearchQuerySchema = z.strictObject({ q: plainText(200, true) });
+const acceptedReference = {
+  requestId: z.uuid(),
+  title: z.string().min(1).max(100),
+  status: z.enum(["accepted", "invalidated", "revision_pending", "archived"]),
+  draftVersion: revision,
+  requestRevision: revision,
+  sha256,
+  architecture: E6ArchitectureReferenceSchema,
+  convention,
+  acceptedAt: z.iso.datetime(),
+  acceptedBy: id,
+  withoutIndependentReview: z.literal(true).optional(),
+};
 export const E6ReferenceSearchResponseSchema = z.strictObject({
   items: z
     .array(
       z.strictObject({
-        requestId: z.uuid(),
-        title: z.string().min(1).max(100),
-        status: z.enum(["accepted", "invalidated", "revision_pending", "archived"]),
-        draftVersion: revision,
-        requestRevision: revision,
-        sha256,
-        architecture: E6ArchitectureReferenceSchema,
-        acceptedAt: z.iso.datetime(),
-        acceptedBy: id,
-        withoutIndependentReview: z.literal(true).optional(),
+        ...acceptedReference,
         excerpt: z.string().max(E6ReferenceExcerptLength),
       }),
     )
     .max(E6ReferenceSearchLimit),
+});
+// The conventions the register holds, each at its latest accepted draft: in force when `accepted`.
+// Two conventions in force for the same scope (compared case-, accent- and spacing-blind) conflict: each
+// names the other in `conflictsWith`, for its acceptor to settle by revising or withdrawing one.
+export const E6ConventionRegisterResponseSchema = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        ...acceptedReference,
+        convention: E6ConventionSchema,
+        conflictsWith: z.array(z.uuid()),
+      }),
+    )
+    .max(E3Limits.requestsPerProject),
 });
 
 const changes = {
@@ -118,6 +142,7 @@ export const E6DocumentCommandSchema = z.union([
     kind: z.literal("draft"),
     text: plainText(16_384, true),
     architecture,
+    convention,
   }),
   z.strictObject({ ...command, kind: z.literal("mandate"), ...mandate }),
   z.strictObject({ ...command, ...changes, sha256, basis: sha256 }),
@@ -136,6 +161,7 @@ export const E6DocumentEventDataSchema = z.union([
     requestVersion: revision,
     requestRevision: revision,
     architecture,
+    convention,
   }),
   z.strictObject({ kind: z.literal("mandate"), ...mandate }),
   z.strictObject({ ...changes, sha256, basis: sha256, ...alone }),
@@ -158,6 +184,7 @@ const draft = z.strictObject({
   requestVersion: revision,
   requestRevision: revision,
   architecture,
+  convention,
 });
 export const E6DocumentRevisionResponseSchema = z.strictObject({ draft });
 export const E6DocumentResponseSchema = z.strictObject({
@@ -186,6 +213,7 @@ export const E6DocumentResponseSchema = z.strictObject({
           requestVersion: revision,
           requestRevision: revision,
           architecture,
+          convention,
         }),
         z.strictObject({ ...event, kind: z.literal("mandate"), ...mandate }),
         z.strictObject({ ...event, ...changes, sha256, current: z.boolean(), ...alone }),

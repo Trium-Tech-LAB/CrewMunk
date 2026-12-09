@@ -14,7 +14,11 @@ import { expect, it } from "vitest";
 import type { z } from "zod";
 import { AccessControl, E1Error } from "../src/access.js";
 import type { ApplicationServices } from "../src/services.js";
-import { boundedExcerpt, registerWorkflowDocument } from "../src/workflow/document.js";
+import {
+  boundedExcerpt,
+  referenceItem,
+  registerWorkflowDocument,
+} from "../src/workflow/document.js";
 
 type Command = z.input<typeof E6DocumentCommandSchema>;
 type Mutation = Command extends infer C
@@ -407,4 +411,74 @@ it("E10-REF-02 bounds a reference excerpt in UTF-16 units without splitting a pa
     expect(cut.endsWith("…")).toBe(true);
     expect(cut.split(start).length).toBe(cut.split(end).length);
   }
+});
+
+it("E10-REF-04 gives the D37 mark of a lone acceptance to representation 3 only", async () => {
+  const projectId = randomUUID();
+  const requestId = randomUUID();
+  const text = "Une barre d’outils réinitialise sa sélection avec Échap.";
+  const sha256 = createHash("sha256").update(text).digest("hex");
+  const architecture = {
+    kind: "adr" as const,
+    task: { requestId, planRevision: 1, taskKey: "schema" },
+    code: { commitSha: "a".repeat(40), path: "apps/web/src/toolbar.tsx" },
+  };
+  const draft = {
+    kind: "draft",
+    text,
+    sha256,
+    requestVersion: 1,
+    requestRevision: 1,
+    architecture,
+    convention: { scope: "Barres d’outils" },
+  };
+  const basis = "b".repeat(64);
+  const alone = { withoutIndependentReview: true };
+  const entries = [
+    draft,
+    { kind: "mandate", reviewerId: "a", acceptorId: "a" },
+    { kind: "review", outcome: "approved", note: "", sha256, basis, ...alone },
+    { kind: "accept", sha256, basis, ...alone },
+  ].map((data, index) => ({
+    version: index + 1,
+    actor_id: "a",
+    created_at: new Date(),
+    request_key: randomUUID(),
+    fingerprint: "c".repeat(64),
+    data,
+  }));
+  // The one person of a solo project: every right, nobody else holds a step.
+  const client = {
+    async query(sql: string) {
+      if (sql.includes('FROM "user" u JOIN project_memberships')) return { rows: [], rowCount: 0 };
+      if (sql.includes("FROM workflow_document_events"))
+        return { rows: entries, rowCount: entries.length };
+      if (sql.includes("FROM project_memberships")) return { rows: [{}], rowCount: 1 };
+      if (sql.includes("SELECT grant_id")) return { rows: [{ grant_id: "g" }], rowCount: 1 };
+      if (sql.includes("FROM workflow_authority_versions"))
+        return { rows: [{ generation: 1n }], rowCount: 1 };
+      throw new Error("Requête SQL inattendue.");
+    },
+  };
+  const row = {
+    id: requestId,
+    title: "Barres d’outils",
+    author_id: "a",
+    revision: 1,
+    version: 1,
+    channel: "architecture",
+    cancelled_at: null,
+    accept_actor: "a",
+    accepted_at: new Date(),
+    accept: entries[3]?.data,
+    draft_version: 1,
+    draft,
+  };
+  const item = (shown: boolean) =>
+    referenceItem(client as never, projectId, "a", row as never, shown);
+  expect(await item(true)).toMatchObject({
+    withoutIndependentReview: true,
+    convention: { scope: "Barres d’outils" },
+  });
+  expect("withoutIndependentReview" in (await item(false))).toBe(false);
 });

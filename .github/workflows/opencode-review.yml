@@ -8,14 +8,14 @@
 #
 # Safety: a fork's pull request is never reviewed (the reviewer runs commands next to the secret
 # and the token): skipped on pull request events, refused by the first step on comment runs.
-# Dependabot and draft pull requests are skipped too, and a comment counts only from the owner, a
-# member or a collaborator. The token can read the code and write comments only; it cannot approve
-# (the repository forbids Actions to approve pull requests) and the review is not a required
-# check. What the comment says is up to the model: a pull request's own text could steer it, so
-# its comment is advice, never a verdict. The session is not shared. The opencode
-# CLI comes from npm at a pinned version (`opencode github run` is what the upstream action runs;
-# that action looks the version up through the unauthenticated GitHub API, which failed here, and
-# installs whatever is latest).
+# Pull requests opened by a bot (Dependabot...) and drafts are skipped too, and a comment counts
+# only from the owner, a member or a collaborator. The token can read the code and write comments
+# only; it cannot approve (the repository forbids Actions to approve pull requests) and the review
+# is not a required check. What the comment says is up to the model: a pull request's own text
+# could steer it, so its comment is advice, never a verdict. The session is not shared. The
+# opencode CLI comes from npm at a pinned version (`opencode github run` is what the upstream
+# action runs; that action looks the version up through the unauthenticated GitHub API, which
+# failed here, and installs whatever is latest).
 #
 # Needs the repository secret OPENCODE_API_KEY (the OpenCode Go API key).
 name: OpenCode review
@@ -30,8 +30,18 @@ on:
 permissions:
   contents: read
 
+# Every comment on a pull request starts a run of this workflow, even when the job is then skipped,
+# so only pull request events and the `/oc` comments the job accepts share the pull request's
+# group: any other comment (a bot's, an outsider's) gets a group of its own and cannot cancel a
+# review in progress.
 concurrency:
-  group: opencode-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: >-
+    ${{ (github.event_name == 'pull_request' ||
+    (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+    (startsWith(github.event.comment.body, '/oc') ||
+    startsWith(github.event.comment.body, '/opencode')))) &&
+    format('opencode-review-pr-{0}', github.event.pull_request.number || github.event.issue.number) ||
+    format('opencode-review-other-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
@@ -41,7 +51,7 @@ jobs:
       (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         github.event.pull_request.draft == false &&
-        github.actor != 'dependabot[bot]') ||
+        !endsWith(github.actor, '[bot]')) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
         (startsWith(github.event.comment.body, '/oc') || startsWith(github.event.comment.body, '/opencode')))

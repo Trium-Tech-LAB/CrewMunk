@@ -877,7 +877,32 @@ test("a key split across two frames is caught before the second half is forwarde
 
 test("concurrent pilot calls send one upstream request without closing the lot", async (t) => {
   const { send, seen, relay } = await setup(t);
-  const results = await Promise.all(Array.from({ length: 6 }, () => send()));
+  // The upstream holds its answer until the 5 other calls are answered: the lot allows calls one
+  // after another, so a fast answer let a late call start a second, sequential request. A second
+  // request while the first is held would be a real overlap: it releases the hold so the
+  // assertions fail instead of the test hanging.
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  let inFlight = 0;
+  let peak = 0;
+  seen.handler = async (res, req) => {
+    peak = Math.max(peak, ++inFlight);
+    if (inFlight > 1) release();
+    await held;
+    inFlight--;
+    success(res, req);
+  };
+  let answered = 0;
+  const results = await Promise.all(
+    Array.from({ length: 6 }, () =>
+      send().finally(() => {
+        if (++answered === 5) release();
+      }),
+    ),
+  );
+  assert.equal(peak, 1);
   assert.equal(results.filter(({ status }) => status === 200).length, 1);
   assert.equal(seen.requests.length, 1);
   assert.equal(relay.snapshot().calls.length, 1);
