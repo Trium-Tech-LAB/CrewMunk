@@ -277,7 +277,6 @@ export const SecondFactorBodySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("totp"), code: TotpCodeSchema }),
   z.strictObject({ kind: z.literal("recovery"), code: z.string().trim().min(1).max(64) }),
 ]);
-export const PasswordBodySchema = z.strictObject({ password: PasswordSchema });
 // M2: the operator's single-use enrolment code (not needed again within the same session).
 export const EnrolSecondFactorBodySchema = z.strictObject({
   password: PasswordSchema,
@@ -352,12 +351,9 @@ export const ErrorResponseSchema = z
   });
 
 export type Capability = z.infer<typeof CapabilitySchema>;
-export type UserDto = z.infer<typeof UserDtoSchema>;
 export type OrganizationDto = z.infer<typeof OrganizationDtoSchema>;
 export type ProjectDto = z.infer<typeof ProjectDtoSchema>;
 export type SessionResponse = z.infer<typeof SessionResponseSchema>;
-export type ProjectsResponse = z.infer<typeof ProjectsResponseSchema>;
-export type ProjectResponse = z.infer<typeof ProjectResponseSchema>;
 export type ProjectTestMode = z.infer<typeof ProjectTestModeSchema>;
 export type ProjectTestSettings = z.infer<typeof ProjectTestSettingsSchema>;
 export type MembersResponse = z.infer<typeof MembersResponseSchema>;
@@ -365,31 +361,13 @@ export type ProjectAccessAuditResponse = z.infer<typeof ProjectAccessAuditRespon
 export type AssignableCapability = z.infer<typeof AssignableCapabilitySchema>;
 export type CapabilityGrantsResponse = z.infer<typeof CapabilityGrantsResponseSchema>;
 export type ChangeCapabilityBody = z.infer<typeof ChangeCapabilityBodySchema>;
-export type ChangeCapabilityResponse = z.infer<typeof ChangeCapabilityResponseSchema>;
 export type ProjectPhase = z.infer<typeof ProjectPhaseSchema>;
 export type AccessLevel = z.infer<typeof AccessLevelSchema>;
 export type PeopleResponse = z.infer<typeof PeopleResponseSchema>;
 export type SetAccessLevelBody = z.infer<typeof SetAccessLevelBodySchema>;
-export type SetAccessLevelResponse = z.infer<typeof SetAccessLevelResponseSchema>;
-export type SetMemberLabelBody = z.infer<typeof SetMemberLabelBodySchema>;
-export type SetMemberLabelResponse = z.infer<typeof SetMemberLabelResponseSchema>;
-export type SetProjectPhaseBody = z.infer<typeof SetProjectPhaseBodySchema>;
 export type Harness = z.infer<typeof HarnessSchema>;
 export type SetProjectHarnessBody = z.infer<typeof SetProjectHarnessBodySchema>;
 export type ProjectHarnessResponse = z.infer<typeof ProjectHarnessResponseSchema>;
-export type SetFormalApprovalRolesBody = z.infer<typeof SetFormalApprovalRolesBodySchema>;
-export type SetFormalApprovalRolesResponse = z.infer<typeof SetFormalApprovalRolesResponseSchema>;
-export type InvitationDto = z.infer<typeof InvitationDtoSchema>;
 export type CreateInvitationResponse = z.infer<typeof CreateInvitationResponseSchema>;
-export type AcceptInvitationResponse = z.infer<typeof AcceptInvitationResponseSchema>;
-export type RemoveMembershipResponse = z.infer<typeof RemoveMembershipResponseSchema>;
-export type LogoutResponse = z.infer<typeof LogoutResponseSchema>;
-export type LoginBody = z.infer<typeof LoginBodySchema>;
-export type LoginResponse = z.infer<typeof LoginResponseSchema>;
 export type SecondFactorEnrolment = z.infer<typeof SecondFactorEnrolmentSchema>;
-export type CreateInvitationBody = z.infer<typeof CreateInvitationBodySchema>;
-export type AcceptInvitationBody = z.infer<typeof AcceptInvitationBodySchema>;
-export type ProjectIdParams = z.infer<typeof ProjectIdParamsSchema>;
-export type MemberParams = z.infer<typeof MemberParamsSchema>;
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
-export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;

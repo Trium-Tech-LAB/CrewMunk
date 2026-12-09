@@ -203,12 +203,7 @@ function readIntent(file: string, input: Input): Intent {
 }
 
 function claim(input: Input): { operation: "create" | "read"; sessionId: string } {
-  const dir = openSync(
-    input.stateDir,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    assertDirectory(input, dir);
+  return inStateDir(input, (dir) => {
     const file = join(input.stateDir, `opencode-${input.attemptId}.json`);
     let fd: number;
     try {
@@ -219,9 +214,7 @@ function claim(input: Input): { operation: "create" | "read"; sessionId: string 
       );
     } catch (error) {
       if (object(error)?.code !== "EEXIST") throw error;
-      const current = readIntent(file, input);
-      assertDirectory(input, dir);
-      return { operation: "read", sessionId: current.sessionId };
+      return { operation: "read", sessionId: readIntent(file, input).sessionId };
     }
     // An exclusive claim stays consumed even if writing or either sync fails.
     try {
@@ -239,14 +232,11 @@ function claim(input: Input): { operation: "create" | "read"; sessionId: string 
       if (readIntent(file, input).sessionId !== sessionId)
         throw new BrokerRefusal("state-conflict");
       assertFile(file, fd);
-      assertDirectory(input, dir);
       return { operation: "create", sessionId };
     } finally {
       closeSync(fd);
     }
-  } finally {
-    closeSync(dir);
-  }
+  });
 }
 
 function controlFor(input: Input) {
@@ -264,14 +254,7 @@ function controlFor(input: Input) {
 export async function openCodeSession(value: unknown) {
   const input = parseInput(value);
   const control = controlFor(input);
-  let claimed: ReturnType<typeof claim>;
-  try {
-    claimed = claim(input);
-  } catch (error) {
-    if (error instanceof BrokerRefusal) throw error;
-    throw new BrokerRefusal("state-unavailable");
-  }
-  const { operation, sessionId } = claimed;
+  const { operation, sessionId } = claim(input);
   const outcome =
     operation === "create"
       ? await control.createSession({ id: sessionId, title: input.title })

@@ -150,7 +150,6 @@ export type IdeaBriefContent = z.infer<typeof IdeaBriefContentSchema>;
 export const IdeaOrganizationsResponseSchema = z.strictObject({
   organizations: z.array(OrganizationDtoSchema),
 });
-export type IdeaOrganizationsResponse = z.infer<typeof IdeaOrganizationsResponseSchema>;
 export const CreateIdeaProjectBodySchema = z.strictObject({
   organizationId: id,
   name: title,
@@ -1050,7 +1049,6 @@ export const E3ErrorResponseSchema = z
 export type E3Capability = z.infer<typeof CapabilitySchema>;
 export type E3RoleId = z.infer<typeof E3RoleIdSchema>;
 export type E3Channel = z.infer<typeof E3ChannelSchema>;
-export type E3Risk = z.infer<typeof E3RiskSchema>;
 export type E3RequestState = z.infer<typeof E3RequestStateSchema>;
 export type E3AdmissionBlockReason = z.infer<typeof E3AdmissionBlockReasonSchema>;
 export type E3Target = z.infer<typeof E3TargetSchema>;
@@ -1074,8 +1072,6 @@ export function planForFingerprint({ budgetEur, tasks, ...plan }: E3PlanPayload)
 }
 export type E3Dependency = z.infer<typeof E3DependencySchema>;
 export type E3DecisionRule = z.infer<typeof E3DecisionRuleSchema>;
-export type E3DecisionEligibility = z.infer<typeof E3DecisionEligibilitySchema>;
-export type E3DecisionDto = z.infer<typeof E3DecisionDtoSchema>;
 export type E3QuestionDto = z.infer<typeof E3QuestionDtoSchema>;
 export type E3RunDto = z.infer<typeof E3RunDtoSchema>;
 export type E3SimulationReceipt = z.infer<typeof E3SimulationReceiptSchema>;

@@ -6,8 +6,6 @@ export const HealthResponseSchema = z.object({
   version: z.string().min(1),
 });
 
-export type HealthResponse = z.infer<typeof HealthResponseSchema>;
-
 export * from "./e1.js";
 
 export * from "./e2.js";
