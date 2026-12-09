@@ -6,13 +6,13 @@
 # when a member comments `/oc` or `/opencode` on one (a comment run uses the workflow on main).
 #
 # Safety: a fork's pull request gets no secret and this job skips it; Dependabot and draft pull
-# requests are skipped too, and a comment counts only from the owner, a member or a collaborator. The token can read the code and write
-# comments only. The session is not shared (`share` defaults to true on public repositories).
-# The action is pinned to a full commit SHA; note that it installs the latest opencode CLI with
-# `curl https://opencode.ai/install | bash` at run time.
+# requests are skipped too, and a comment counts only from the owner, a member or a collaborator.
+# The token can read the code and write comments only. The session is not shared. The opencode
+# CLI comes from npm at a pinned version (`opencode github run` is what the upstream action runs;
+# that action looks the version up through the unauthenticated GitHub API, which failed here, and
+# installs whatever is latest).
 #
-# Needs the repository secret OPENCODE_API_KEY (the OpenCode Go API key) and Actions permission
-# to run `anomalyco/opencode/github`.
+# Needs the repository secret OPENCODE_API_KEY (the OpenCode Go API key).
 name: OpenCode review
 
 on:
@@ -51,16 +51,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: anomalyco/opencode/github@17b79f4e0c16dcff200b0417567ed22aeb2d7166 # github-v1.2.28
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install opencode
+        run: npm install --global opencode-ai@1.19.6
+      - name: Review
+        run: opencode github run
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          model: opencode-go/glm-5.3
-          agent: plan
-          share: false
-          use_github_token: true
-          prompt: |
+          MODEL: opencode-go/glm-5.3
+          AGENT: plan
+          SHARE: "false"
+          USE_GITHUB_TOKEN: "true"
+          MENTIONS: /oc,/opencode
+          PROMPT: |
             Review this pull request as an independent reviewer who did not write it. Read the
             diff against the base branch and the surrounding code it relies on.
             Report only real problems you can point to in the code: correctness bugs, security
