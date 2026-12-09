@@ -1058,15 +1058,59 @@ test("décision retenue : une décision acceptée devient un contrôle de tâche
       checks.getByRole("link", { name: "Barre d’outils en haut de l’écran", exact: true }),
     ).toHaveAttribute("target", "_blank");
     await privateFill(check, "La barre reste en haut sur mobile");
+    // Lot 3 box 2: the task also lets the agent add checks on its own, within limits; the plan
+    // records the project's test setting, read when the section opens and again at save.
+    const settingsPath = `/api/e1/projects/${project}/test-settings`;
+    const opened = responseFor(page, "GET", settingsPath);
+    await article.getByText("Vérifications supplémentaires de la tâche 1", { exact: true }).click();
+    const setting = await (await opened).json();
+    await article
+      .getByRole("checkbox", { name: "Autoriser l’agent à ajouter des vérifications à la tâche 1" })
+      .check();
+    await expect(
+      article.getByRole("checkbox", { name: "tests unitaires", exact: true }),
+    ).toBeDisabled();
+    await article.getByRole("checkbox", { name: "accessibilité", exact: true }).check();
+    await article
+      .getByRole("spinbutton", { name: "Nombre maximal de vérifications de la tâche 1" })
+      .fill("2");
+    const reread = responseFor(page, "GET", settingsPath);
     const pending = responseFor(page, "PUT", `/api/e3/projects/${project}/requests/${r.id}/plan`);
     await article.getByRole("button", { name: "Enregistrer le plan", exact: true }).click();
+    expect((await reread).status()).toBe(200);
     r = E3RequestResponseSchema.parse(await (await pending).json()).request;
     expect(r.plan?.revision).toBe(2);
     expect(r.plan?.payload.tasks[0]?.references).toEqual([
       { requestId: created.id, ...accepted, check: "La barre reste en haut sur mobile" },
     ]);
+    expect(r.plan?.payload.tasks[0]?.extraChecks).toEqual({
+      families: ["unit", "accessibility"],
+      maxChecks: 2,
+      maxMinutes: 15,
+      maxCostEur: null,
+    });
+    expect(r.plan?.payload.testSettings).toEqual({
+      mode: setting.mode,
+      revision: setting.revision,
+    });
+    // The saved plan reads them, and so does the plan card the approver decides on.
+    for (const shown of [
+      article.getByRole("region", { name: "Plan", exact: true }),
+      article.getByRole("list", { name: "Tâches du plan", exact: true }),
+    ]) {
+      await expect(
+        shown.getByText("Contrôle : La barre reste en haut sur mobile", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        shown.getByText(
+          /^Vérifications supplémentaires autorisées : tests unitaires et accessibilité · 2 au plus/,
+        ),
+      ).toBeVisible();
+    }
     await expect(
-      article.getByText("Contrôle : La barre reste en haut sur mobile", { exact: true }),
+      article
+        .getByRole("region", { name: "Plan", exact: true })
+        .getByText(/^Réglage des tests lors du plan : /),
     ).toBeVisible();
     // A retained check is part of the plan the usual circuit approves: it starts no run.
     const runs = await pool.query("SELECT 1 FROM workflow_runs WHERE request_id=$1", [r.id]);

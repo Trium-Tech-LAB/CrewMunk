@@ -39,6 +39,7 @@ import {
   E6MandatesBodySchema,
   E6ReferenceSearchResponseSchema,
   E6RegistryResponseSchema,
+  ProjectTestSettingsSchema,
   tolerant,
 } from "@crewmunk/contracts";
 import { ApiError, requestJson, requestResponse } from "./api";
@@ -223,6 +224,11 @@ export function createWorkflowClient(projectId: string, signal: AbortSignal) {
           .items,
       conventions: async () =>
         (await json(`${e6}/conventions`, E6ConventionRegisterResponseSchema)).items,
+      testSettings: () =>
+        json(
+          `/api/e1/projects/${encodeURIComponent(projectId)}/test-settings`,
+          ProjectTestSettingsSchema,
+        ),
     },
     document: {
       current: (id: string) => documentState(id),

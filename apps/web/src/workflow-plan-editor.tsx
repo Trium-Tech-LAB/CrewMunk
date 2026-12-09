@@ -1,5 +1,6 @@
 import {
   type E3Dependency,
+  type E3ExtraChecks,
   E3IrisPlanBodySchema,
   E3PlanBodySchema,
   type E3PlanPayload,
@@ -13,6 +14,12 @@ import {
 import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { fmt, t } from "./i18n";
 import type { WorkflowMutation } from "./workflow-decision-panel";
+import {
+  ExtraChecksField,
+  ExtraChecksSummary,
+  TestSettingsNote,
+  type TestSettingsState,
+} from "./workflow-plan-extra-checks";
 import {
   type PlanReferenceSource,
   PlanReferences,
@@ -180,6 +187,29 @@ export function WorkflowPlanEditor({
       ]);
     },
   };
+  // Lot 3 box 2: a plan authorizing extra checks records the project's test setting.
+  const [settings, setSettings] = useState<TestSettingsState>("closed");
+  async function loadSettings() {
+    setSettings("loading");
+    setSettings((await references?.testSettings?.()) ?? "failed");
+  }
+  const changeExtraChecks = (index: number, next: E3ExtraChecks | undefined) => {
+    const tasks: E3PlanPayload["tasks"] = plan.tasks.map((task, i) => {
+      if (i !== index) return task;
+      const { extraChecks: _, ...rest } = task;
+      return next ? { ...rest, extraChecks: next } : rest;
+    });
+    const { testSettings, ...rest } = plan;
+    const recorded =
+      typeof settings === "object"
+        ? { mode: settings.mode, revision: settings.revision }
+        : testSettings;
+    update(
+      tasks.some((task) => task.extraChecks) && recorded
+        ? { ...rest, tasks, testSettings: recorded }
+        : { ...rest, tasks },
+    );
+  };
   const dependencyOptions =
     dependencyRequest === "local" ? plan.tasks : (external?.plan?.payload.tasks ?? []);
   function addTask() {
@@ -214,9 +244,19 @@ export function WorkflowPlanEditor({
     });
   }
   async function save() {
+    // The plan records the project's test setting exactly when a task authorizes extra checks,
+    // read again at save: the one in force when it is written.
+    const { testSettings: _, ...written } = plan;
+    let recorded: E3PlanPayload = written;
+    if (plan.tasks.some((task) => task.extraChecks)) {
+      const current = await references?.testSettings?.();
+      if (!current) return;
+      setSettings(current);
+      recorded = { ...written, testSettings: { mode: current.mode, revision: current.revision } };
+    }
     const body = {
       expectedVersion: basis,
-      plan: planForSave(plan, detail.id, (detail.plan?.revision ?? 0) + 1),
+      plan: planForSave(recorded, detail.id, (detail.plan?.revision ?? 0) + 1),
     };
     const changed = await onAction(t("planEditor.saving"), (client) =>
       client.savePlan(
@@ -282,9 +322,11 @@ export function WorkflowPlanEditor({
                     references={task.references}
                     titleOf={titleOf}
                   />
+                  <ExtraChecksSummary task={task} />
                 </li>
               ))}
             </ol>
+            <TestSettingsNote settings={detail.plan.payload.testSettings} />
             {amounts(["limit", "available"])}
             <details>
               <summary aria-label={t("planEditor.detailsLabel")}>{t("planEditor.details")}</summary>
@@ -472,6 +514,15 @@ export function WorkflowPlanEditor({
                 titleOf={titleOf}
                 onChange={(next) => changeReferences(index, next)}
               />
+              {references?.testSettings && (
+                <ExtraChecksField
+                  number={index + 1}
+                  task={task}
+                  settings={settings}
+                  onOpen={() => void loadSettings()}
+                  onChange={(next) => changeExtraChecks(index, next)}
+                />
+              )}
               <ul>
                 {task.dependencies.map((edge, i) => (
                   <li

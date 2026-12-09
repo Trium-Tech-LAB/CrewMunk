@@ -990,6 +990,8 @@ export function WorkflowWorkspace({
       perform(t("workspace.searchingReferences"), (client) => client.references.search(q)),
     conventions: () =>
       perform(t("workspace.readingConventions"), (client) => client.references.conventions()),
+    testSettings: () =>
+      perform(t("workspace.readingTestSettings"), (client) => client.references.testSettings()),
   };
   function change(field: keyof EditValues, value: string) {
     setPreview(null);

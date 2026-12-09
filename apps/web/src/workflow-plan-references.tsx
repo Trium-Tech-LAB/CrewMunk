@@ -5,6 +5,7 @@ import {
   E6ReferenceHighlight,
   E6ReferenceSearchQuerySchema,
   type E6ReferenceSearchResponseSchema,
+  type ProjectTestSettings,
 } from "@crewmunk/contracts";
 import { useEffect, useId, useRef, useState } from "react";
 import { fmt, t } from "./i18n";
@@ -24,6 +25,8 @@ export type PlanReferenceSource = {
   projectId: string;
   search: (q: string) => Promise<ReferenceItem[] | undefined>;
   conventions: () => Promise<ConventionItem[] | undefined>;
+  /** Lot 3 box 2: the project's test setting, which a plan authorizing extra checks records. */
+  testSettings?: () => Promise<ProjectTestSettings | undefined>;
 };
 
 /** Splits an excerpt at the server's highlight marks; a mark left open ends with the text. */
