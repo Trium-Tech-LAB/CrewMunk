@@ -55,7 +55,7 @@ export function e2RuntimeConfigFromEnvironment(
     simulationOnly: true,
   });
 }
-async function privateFile(path: string) {
+export async function privateFile(path: string) {
   const info = await lstat(path);
   if (
     !info.isFile() ||

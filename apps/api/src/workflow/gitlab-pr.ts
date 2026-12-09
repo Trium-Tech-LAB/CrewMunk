@@ -13,7 +13,9 @@ import {
   type PrVersion,
   checkPatch,
   checkVersion,
+  filename,
   prPatchLimits,
+  validText,
 } from "./github-pr.js";
 import { gitlabDenied, gitlabRequest, readGitlabJson } from "./gitlab-api.js";
 
@@ -72,11 +74,6 @@ export const gitlabMr = z.object({
 });
 const diffRefs = z.object({ start_sha: liveSha, base_sha: liveSha, head_sha: liveSha });
 const details = gitlabMr.extend({ diff_refs: diffRefs, changes_count: z.string() });
-const filename = z
-  .string()
-  .min(1)
-  .max(prPatchLimits.filenameChars)
-  .regex(/^[^\p{Cc}\p{Cs}]+$/u);
 const mode = z.enum(["0", "000000", "100644", "100755", "120000", "160000"]);
 const diff = z.object({
   old_path: filename,
@@ -88,10 +85,7 @@ const diff = z.object({
   renamed_file: z.boolean(),
   collapsed: z.literal(false),
   too_large: z.literal(false),
-  diff: z
-    .string()
-    .min(1)
-    .refine((s) => !s.includes("\0") && !/\p{Cs}/u.test(s)),
+  diff: z.string().min(1).refine(validText),
 });
 const note = z.object({
   id: nativeId,

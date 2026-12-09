@@ -163,7 +163,8 @@ class OversizeResponse extends GitReaderError {
   }
 }
 
-export async function readGithubJson(response: Response, limit = maxResponse) {
+/** A forge response body, refused past `limit` bytes. */
+export async function readGithubBytes(response: Response, limit = maxResponse) {
   if (!response.body) throw new GitReaderError("UNAVAILABLE");
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -178,7 +179,12 @@ export async function readGithubJson(response: Response, limit = maxResponse) {
     }
     chunks.push(value);
   }
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size)));
+  return Buffer.concat(chunks, size);
+}
+
+export async function readGithubJson(response: Response, limit = maxResponse) {
+  const bytes = await readGithubBytes(response, limit);
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
 
 export function createGitHubReader(

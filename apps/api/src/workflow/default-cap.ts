@@ -118,6 +118,64 @@ const soloNow = async (c: PoolClient) =>
 // Caps are set in whole cents; a stray fraction of a cent is dropped, as on the Usage view.
 const capCents = (micros: bigint | null) => (micros === null ? null : Number(micros / 10_000n));
 
+/**
+ * A project's first binding (budget-binding.js bind, go-bridge.js go-provision): its project cap
+ * unless one is kept, then the binding. organization_cap_id is left out: the trigger (0061, 0062)
+ * takes the organisation's cap or creates it from the setting, audited here as
+ * `organization.default_cap_set`. Returns whether the organisation's cap was created.
+ */
+export async function bindNewProject(
+  c: PoolClient,
+  project: { id: string; organizationId: string; capId: string | undefined },
+  limitMicros: string,
+  accountCapId: string,
+  actorId: string,
+) {
+  const projectCapId = project.capId ?? randomUUID();
+  if (!project.capId)
+    await c.query(
+      "INSERT INTO workflow_budget_caps(id,scope,scope_id,limit_micros) VALUES($1,'project',$2,$3)",
+      [projectCapId, project.id, limitMicros],
+    );
+  const created = !(
+    await c.query("SELECT 1 FROM workflow_budget_caps WHERE scope='organization' AND scope_id=$1", [
+      project.organizationId,
+    ])
+  ).rowCount;
+  const {
+    rows: [binding],
+  } = await c.query<{ organization_cap_id: string }>(
+    `INSERT INTO workflow_budget_bindings(id,project_id,project_cap_id,account_cap_id)
+     VALUES($1,$2,$3,$4) RETURNING organization_cap_id`,
+    [randomUUID(), project.id, projectCapId, accountCapId],
+  );
+  if (created && binding) {
+    // The trigger read the setting under the organisation row's share lock, still held.
+    const {
+      rows: [setting],
+    } = await c.query<{ default_cap_cents: number; cents: string }>(
+      `SELECT o.default_cap_cents, (cap.limit_micros/10000)::text AS cents
+       FROM organizations o, workflow_budget_caps cap WHERE o.id=$1 AND cap.id=$2`,
+      [project.organizationId, binding.organization_cap_id],
+    );
+    if (!setting) throw new Error("organisation cap not created");
+    await outbox(
+      c,
+      project.id,
+      actorId,
+      "organization.default_cap_set",
+      binding.organization_cap_id,
+      {
+        organizationId: project.organizationId,
+        previous: String(setting.default_cap_cents),
+        value: String(setting.default_cap_cents),
+        organizationCap: { id: binding.organization_cap_id, previous: null, value: setting.cents },
+      },
+    );
+  }
+  return created;
+}
+
 export function registerDefaultCapRoutes(app: FastifyInstance, s: ApplicationServices) {
   app.get(path, { onRequest: s.access.gate() }, async (r) => {
     const { projectId } = parseE3(params, r.params);

@@ -16,7 +16,7 @@ import {
   runHostCommand,
   withClient,
 } from "./host-operator.js";
-import { outbox } from "./workflow/data.js";
+import { bindNewProject } from "./workflow/default-cap.js";
 
 const usage =
   "usage: budget-binding.js account-cap <cents> | bind <project id> <project cap cents> <account cap id> <actor email>";
@@ -121,54 +121,13 @@ async function bind(
   } else {
     if (projectCap && !sameProjectCap)
       throw new Refusal("PROJECT_CAP_EXISTS: the project already has a cap of another amount.");
-    const projectCapId = projectCap?.id ?? randomUUID();
-    if (!projectCap)
-      await c.query(
-        "INSERT INTO workflow_budget_caps(id,scope,scope_id,limit_micros) VALUES($1,'project',$2,$3)",
-        [projectCapId, projectId, limit.toString()],
-      );
-    created = !(
-      await c.query(
-        "SELECT 1 FROM workflow_budget_caps WHERE scope='organization' AND scope_id=$1",
-        [project.organization_id],
-      )
-    ).rowCount;
-    // organization_cap_id left out: the trigger takes or creates the organisation's cap.
-    const {
-      rows: [binding],
-    } = await c.query<{ organization_cap_id: string }>(
-      `INSERT INTO workflow_budget_bindings(id,project_id,project_cap_id,account_cap_id)
-       VALUES($1,$2,$3,$4) RETURNING organization_cap_id`,
-      [randomUUID(), projectId, projectCapId, accountCapId],
+    created = await bindNewProject(
+      c,
+      { id: projectId, organizationId: project.organization_id, capId: projectCap?.id },
+      limit.toString(),
+      accountCapId,
+      actor.id,
     );
-    if (created && binding) {
-      // The trigger read the setting under the organisation row's share lock, still held.
-      const {
-        rows: [setting],
-      } = await c.query<{ default_cap_cents: number; cents: string }>(
-        `SELECT o.default_cap_cents, (cap.limit_micros/10000)::text AS cents
-         FROM organizations o, workflow_budget_caps cap WHERE o.id=$1 AND cap.id=$2`,
-        [project.organization_id, binding.organization_cap_id],
-      );
-      if (!setting) throw new Error("organisation cap not created");
-      await outbox(
-        c,
-        projectId,
-        actor.id,
-        "organization.default_cap_set",
-        binding.organization_cap_id,
-        {
-          organizationId: project.organization_id,
-          previous: String(setting.default_cap_cents),
-          value: String(setting.default_cap_cents),
-          organizationCap: {
-            id: binding.organization_cap_id,
-            previous: null,
-            value: setting.cents,
-          },
-        },
-      );
-    }
   }
   const {
     rows: [row],

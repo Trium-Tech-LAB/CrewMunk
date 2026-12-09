@@ -6,7 +6,6 @@ import {
   InferenceManifestSchema,
   type PrepareInferenceBody,
   PrepareInferenceBodySchema,
-  type PrepareShareBody,
   PrepareShareBodySchema,
   type PreviewDto,
   PreviewDtoSchema,
