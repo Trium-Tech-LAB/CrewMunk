@@ -905,6 +905,10 @@ it("E10-REF-03 lists conventions in force with their same-scope conflicts, for r
     const legacy = await ok("e", "GET", url, undefined, {});
     expect(legacy.draft.convention).toBeUndefined();
     expect(JSON.stringify(legacy.history)).not.toContain("convention");
+    const draftVersion = mine.find((item) => item.requestId === toolbar.id)?.draftVersion;
+    const revision = `${url}/revisions/${draftVersion}`;
+    expect((await ok("e", "GET", revision)).draft.convention).toEqual({ scope: "Barres d’outils" });
+    expect((await ok("e", "GET", revision, undefined, {})).draft.convention).toBeUndefined();
     // The rival's request is revised: no longer in force, the conflict is gone.
     await ok("a", "PUT", `${e3}/requests/${rival.id}/revision`, {
       requestKey: randomUUID(),

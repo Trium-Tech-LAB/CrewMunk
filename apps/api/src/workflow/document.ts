@@ -585,7 +585,10 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
         "draft",
       );
       if (!entry) throw new E1Error("NOT_FOUND");
-      return E6DocumentRevisionResponseSchema.parse({ draft: draftDto(entry) });
+      const draft = draftDto(entry);
+      return E6DocumentRevisionResponseSchema.parse({
+        draft: supportsScreenRoutes(req) ? draft : withoutConvention(draft),
+      });
     });
   });
 
