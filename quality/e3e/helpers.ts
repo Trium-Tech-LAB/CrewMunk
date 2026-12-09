@@ -6,7 +6,13 @@ import {
   E3SubmissionPreviewResponseSchema,
   ProjectResponseSchema,
 } from "@crewmunk/contracts";
-import { type Browser, type Locator, type Page, expect } from "@playwright/test";
+import {
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  expect,
+} from "@playwright/test";
 export { privateFill, signIn, heldResponse, committedFrame } from "../e2e/workshop-helpers.js";
 import { createDatabase } from "../../packages/db/dist/index.js";
 import { openProjectRequests } from "../e2e/project-rail.mjs";
@@ -287,15 +293,37 @@ export async function withAcceptedDecision<T>(
       [projectId, f.identities.b.id, f.identities.c.id],
     )
   ).rows;
-  const reviewer = await browser.newContext({ locale: "fr-FR" });
-  const acceptor = await browser.newContext({ locale: "fr-FR" });
+  let reviewer: BrowserContext | undefined;
+  let acceptor: BrowserContext | undefined;
   let requestId: string | undefined;
   const send = async (p: Page, method: string, url: string, data?: object) => {
     const response = await p.request.fetch(url, { method, data, headers: mutationHeaders });
     expect(response.status(), await response.text()).toBeLessThan(300);
     return response.json();
   };
+  // The decision is cancelled and the lent rights are always taken back: one recipe serves the
+  // whole spec run.
+  const release = async () => {
+    try {
+      if (requestId)
+        await send(page, "POST", `${e3}/requests/${requestId}/cancel`, {
+          requestKey: randomUUID(),
+          expectedVersion: (await detail(page, projectId, requestId)).version,
+        });
+    } finally {
+      for (const row of lent)
+        await pool.query(
+          "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
+          [projectId, row.user_id, row.capability],
+        );
+      await Promise.all([reviewer?.close(), acceptor?.close()]);
+      await pool.end();
+    }
+  };
+  let value: T;
   try {
+    reviewer = await browser.newContext({ locale: "fr-FR" });
+    acceptor = await browser.newContext({ locale: "fr-FR" });
     const b = await reviewer.newPage();
     const c = await acceptor.newPage();
     await signIn(b, f.identities.b);
@@ -376,24 +404,17 @@ export async function withAcceptedDecision<T>(
     await step(b, { kind: "review", outcome: "approved", note: "", ...observed() });
     await step(c, { kind: "accept", ...observed() });
     expect(current.status).toBe("accepted");
-    return await body({
+    value = await body({
       requestId: created.id,
       draftVersion: current.draft.version,
       sha256: current.draft.sha256,
       pool,
     });
-  } finally {
-    if (requestId)
-      await send(page, "POST", `${e3}/requests/${requestId}/cancel`, {
-        requestKey: randomUUID(),
-        expectedVersion: (await detail(page, projectId, requestId)).version,
-      });
-    for (const row of lent)
-      await pool.query(
-        "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
-        [projectId, row.user_id, row.capability],
-      );
-    await Promise.all([reviewer.close(), acceptor.close()]);
-    await pool.end();
+  } catch (error) {
+    // A failed release never hides the test's own error.
+    await release().catch(() => undefined);
+    throw error;
   }
+  await release();
+  return value;
 }
