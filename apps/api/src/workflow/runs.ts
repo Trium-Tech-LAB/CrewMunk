@@ -69,8 +69,13 @@ export function registerRunRoutes(
     return transaction(s, r, p, undefined, async (c) => {
       await requestRow(c, p, id);
       const run = uuidShape.test(runId)
-        ? (await c.query("SELECT * FROM workflow_runs WHERE id=$1 AND request_id=$2", [runId, id]))
-            .rows[0]
+        ? // E10 lot 4: an extra check's run is read with its check, never as a task run.
+          (
+            await c.query(
+              "SELECT * FROM workflow_runs WHERE id=$1 AND request_id=$2 AND extra_check_id IS NULL",
+              [runId, id],
+            )
+          ).rows[0]
         : undefined;
       if (!run) throw new E1Error("NOT_FOUND");
       return E3RunResponseSchema.parse({ run: runDto(run) });
@@ -88,7 +93,7 @@ export function registerRunRoutes(
       let run = uuidShape.test(runId)
         ? (
             await c.query(
-              "SELECT x.*,r.project_id FROM workflow_runs x JOIN workflow_requests r ON r.id=x.request_id WHERE x.id=$1 AND x.request_id=$2 FOR UPDATE OF x",
+              "SELECT x.*,r.project_id FROM workflow_runs x JOIN workflow_requests r ON r.id=x.request_id WHERE x.id=$1 AND x.request_id=$2 AND x.extra_check_id IS NULL FOR UPDATE OF x",
               [runId, id],
             )
           ).rows[0]

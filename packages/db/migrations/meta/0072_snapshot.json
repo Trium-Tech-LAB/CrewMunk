@@ -7123,7 +7123,7 @@
       "checkConstraints": {
         "workflow_extra_check_shape": {
           "name": "workflow_extra_check_shape",
-          "value": "\"workflow_extra_checks\".\"ordinal\" between 1 and 10\n        and \"workflow_extra_checks\".\"family\" in ('unit','integration','browser','accessibility')\n        and char_length(\"workflow_extra_checks\".\"title\") between 1 and 200\n        and (\"workflow_extra_checks\".\"test_sha256\" is null or \"workflow_extra_checks\".\"test_sha256\" ~ '^[0-9a-f]{64}$')"
+          "value": "\"workflow_extra_checks\".\"ordinal\" between 1 and 10\n        and \"workflow_extra_checks\".\"family\" in ('unit','integration','browser','accessibility')\n        and octet_length(\"workflow_extra_checks\".\"title\") between 1 and 200\n        and (\"workflow_extra_checks\".\"test_sha256\" is null or \"workflow_extra_checks\".\"test_sha256\" ~ '^[0-9a-f]{64}$')"
         },
         "workflow_extra_check_decision": {
           "name": "workflow_extra_check_decision",

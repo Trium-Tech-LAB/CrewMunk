@@ -90,6 +90,8 @@ const MAX_REFUSED_WAIT_MS = 64_000;
 export class WorkflowAdmissions {
   // Per plan revision; one the scheduler has not tried for a full wait past its own is forgotten.
   private readonly refused = new Map<string, { until: number; wait: number }>();
+  // E10 lot 4: pending extra checks whose decision failed unexpectedly, until when to skip them.
+  private readonly stuckChecks = new Map<string, number>();
   constructor(
     private readonly s: ApplicationServices,
     private readonly store: SnapshotStore,
@@ -246,8 +248,11 @@ export class WorkflowAdmissions {
   // E10 lot 4: each suggested extra check is decided once, in its own transaction; one that must
   // wait (a lock, the slot, a drain) stays pending for a later sweep.
   private async decideExtraChecks(c: PoolClient, assertHealthy: () => void) {
+    const now = Date.now();
+    for (const [id, until] of this.stuckChecks) if (until < now) this.stuckChecks.delete(id);
     for (const pending of await pendingExtraChecks(c)) {
       assertHealthy();
+      if (this.stuckChecks.has(pending.id)) continue;
       await c.query("BEGIN");
       try {
         await c.query("SET LOCAL lock_timeout='500ms'; SET LOCAL statement_timeout='500ms'");
@@ -262,15 +267,13 @@ export class WorkflowAdmissions {
         await c.query("COMMIT");
       } catch (error) {
         await c.query("ROLLBACK");
-        if (!(error instanceof WorkflowError || error instanceof E1Error)) {
-          // A lock or statement timeout leaves the check pending for the next sweep.
-          if (
-            (error as { code?: string }).code === "55P03" ||
-            (error as { code?: string }).code === "57014"
-          )
-            continue;
-          throw error;
-        }
+        assertHealthy();
+        // A lock or statement timeout leaves the check pending for the next sweep. Any other
+        // failure sets this one check aside for a while, so it never starves the plan sweep
+        // that follows (PR 25 review); it stays pending, never decided by an error.
+        const code = (error as { code?: string }).code;
+        if (code !== "55P03" && code !== "57014")
+          this.stuckChecks.set(pending.id, Date.now() + MAX_REFUSED_WAIT_MS);
       }
     }
   }

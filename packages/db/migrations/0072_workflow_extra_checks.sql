@@ -15,7 +15,7 @@ CREATE TABLE "workflow_extra_checks" (
 	"decided_at" timestamp with time zone,
 	CONSTRAINT "workflow_extra_check_shape" CHECK ("workflow_extra_checks"."ordinal" between 1 and 10
         and "workflow_extra_checks"."family" in ('unit','integration','browser','accessibility')
-        and char_length("workflow_extra_checks"."title") between 1 and 200
+        and octet_length("workflow_extra_checks"."title") between 1 and 200
         and ("workflow_extra_checks"."test_sha256" is null or "workflow_extra_checks"."test_sha256" ~ '^[0-9a-f]{64}$')),
 	CONSTRAINT "workflow_extra_check_decision" CHECK (("workflow_extra_checks"."decision" is null and "workflow_extra_checks"."reason" is null and "workflow_extra_checks"."settings_revision" is null and "workflow_extra_checks"."decided_at" is null)
         or ("workflow_extra_checks"."decision"='admitted' and "workflow_extra_checks"."reason" is null and "workflow_extra_checks"."settings_revision">0 and "workflow_extra_checks"."decided_at" is not null)

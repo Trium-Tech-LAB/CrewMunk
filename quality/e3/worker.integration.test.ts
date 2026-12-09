@@ -5528,3 +5528,90 @@ it("E10-EXTRA-04 two checks compete for the plan's last credit: one runs, the ot
     .poll(async () => (await extraChecks(x)).budget, { timeout: 15000 })
     .toEqual({ limitEur: 1.5, spentEur: 1.5, reservedEur: 0, availableEur: 0 });
 }, 45000);
+
+it("E10-EXTRA-05 bounds the envelope per task across attempts, hides a check's run from the run routes, refuses a stale plan", async () => {
+  const run = vi.fn<RecipeExecutor["run"]>(async (input) => ({
+    text: input.task.deliverable,
+    costCents: isCheck(input) ? 20 : 50,
+    extraChecks: isCheck(input) ? [] : suggestions.slice(0, 2),
+  }));
+  await start({ protocol: RECIPE_EXECUTOR_PROTOCOL, run });
+  const settings = await testMode(await login(), "auto_within_budget");
+  const x = await prepared(extraCheckPlan(settings), fixture.projects.a, modern);
+  const decisions = async () =>
+    (await extraChecks(x)).extraChecks.map((c: { decision: string; reason: string | null }) => [
+      c.decision,
+      c.reason,
+    ]);
+  const settled = async () =>
+    (
+      await pool.query(
+        "SELECT 1 FROM workflow_runs WHERE request_id=$1 AND state IN ('queued','running')",
+        [x.r.id],
+      )
+    ).rowCount === 0;
+  await expect
+    .poll(async () => [await decisions(), await settled()], { timeout: 25000 })
+    .toEqual([
+      [
+        ["admitted", null],
+        ["admitted", null],
+      ],
+      true,
+    ]);
+  // The run routes answer for task runs only: a check's run is read and stopped with its check.
+  const child = (await extraChecks(x)).extraChecks[0].run.id;
+  expect((await call(x.a, "GET", `${x.R}/runs/${child}`)).status).toBe(404);
+  expect(
+    (await call(x.a, "POST", `${x.R}/runs/${child}/cancel`, { requestKey: randomUUID() })).status,
+  ).toBe(404);
+  // A second attempt of the task suggests two more: the task's envelope is already spent.
+  const view = await extraChecks(x);
+  const again = await call(
+    x.a,
+    "POST",
+    `${x.R}/tasks/source/runs`,
+    { ...x.admitBody, requestKey: randomUUID(), expectedVersion: view.version },
+    undefined,
+    modern,
+  );
+  expect(again.status).toBe(202);
+  await expect
+    .poll(async () => [await decisions(), await settled()], { timeout: 25000 })
+    .toEqual([
+      [
+        ["admitted", null],
+        ["admitted", null],
+        ["proposed", "SCOPE_EXCEEDED"],
+        ["proposed", "SCOPE_EXCEEDED"],
+      ],
+      true,
+    ]);
+  // A new plan revision voids the approval the task run ran under: a late suggestion is refused.
+  const current = await extraChecks(x);
+  const revised = await call(
+    x.a,
+    "PUT",
+    `${x.R}/plan`,
+    {
+      requestKey: randomUUID(),
+      expectedVersion: current.version,
+      plan: (() => {
+        const plan = extraCheckPlan(settings)();
+        return { ...plan, tasks: [{ ...plan.tasks[0], title: "Source révisée" }] };
+      })(),
+    },
+    undefined,
+    modern,
+  );
+  expect(revised.status).toBe(200);
+  expect((await revised.json()).request.plan.revision).toBe(2);
+  await pool.query(
+    `INSERT INTO workflow_extra_checks(id,parent_run_id,ordinal,family,title)
+     VALUES($1,$2,9,'unit','Suggestion tardive')`,
+    [randomUUID(), current.runs[0].id],
+  );
+  await expect
+    .poll(async () => (await decisions()).at(-1), { timeout: 15000 })
+    .toEqual(["proposed", "REVISION_CONFLICT"]);
+}, 60000);

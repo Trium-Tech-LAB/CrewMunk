@@ -482,12 +482,7 @@ export class WorkflowWorker {
     if (!check || check.parent_state !== "simulated") throw new WorkflowError("REVISION_CONFLICT");
     const task = payload.tasks.find((t) => t.key === check.parent_task_key);
     const envelope = task?.extraChecks;
-    if (
-      !task ||
-      !envelope ||
-      !envelope.families.includes(check.family) ||
-      check.ordinal > envelope.maxChecks
-    )
+    if (!task || !envelope || !envelope.families.includes(check.family))
       throw new WorkflowError("PLAN_INVALID");
     if (
       r.budget_spent_cents !== null ||

@@ -961,7 +961,7 @@ export const workflowExtraChecks = pgTable(
       "workflow_extra_check_shape",
       sql`${t.ordinal} between 1 and 10
         and ${t.family} in ('unit','integration','browser','accessibility')
-        and char_length(${t.title}) between 1 and 200
+        and octet_length(${t.title}) between 1 and 200
         and (${t.testSha256} is null or ${t.testSha256} ~ '^[0-9a-f]{64}$')`,
     ),
     check(

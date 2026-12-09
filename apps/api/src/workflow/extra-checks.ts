@@ -28,7 +28,8 @@ import type { SnapshotStore } from "./storage.js";
 // never holds "~"), so the task's views, handovers and proofs never take it for a task attempt.
 export const extraCheckTaskKey = (taskKey: string, ordinal: number) => `${taskKey}~${ordinal}`;
 
-// Each check holds an equal share of the task's extra-check maximum, so all of them fit in it.
+// Each check holds an equal share of the task's extra-check maximum; with at most maxChecks
+// admitted per task and plan revision, whatever the attempts, all of them fit in it.
 export function extraCheckHoldCents(
   envelope: NonNullable<E3PlanPayload["tasks"][number]["extraChecks"]>,
 ) {
@@ -83,7 +84,13 @@ type Admission = {
   metered: boolean;
 };
 const known = new Set<string>(E3ExtraCheckReasonSchema.options);
-const transient = new Set(["CAPACITY_BUSY", "MAINTENANCE_DRAINING", "RESTORE_QUARANTINED"]);
+const transient = new Set([
+  "CAPACITY_BUSY",
+  "MAINTENANCE_DRAINING",
+  "RESTORE_QUARANTINED",
+  // A deployment throttle, as it is for a task admission: the check waits instead.
+  "SIMULATION_ADMISSION_LIMIT",
+]);
 const refusal = (code: string): E3ExtraCheckReason =>
   known.has(code) ? (code as E3ExtraCheckReason) : "UNAVAILABLE";
 class Proposal extends Error {
@@ -188,13 +195,15 @@ async function admit(
   const plan = E3PlanPayloadSchema.parse(current.payload);
   const task = plan.tasks.find((item) => item.key === check.parent_task_key);
   const envelope = task?.extraChecks;
-  if (
-    !task ||
-    !envelope ||
-    !envelope.families.includes(check.family as never) ||
-    Number(check.ordinal) > envelope.maxChecks
-  )
+  if (!task || !envelope || !envelope.families.includes(check.family as never))
     throw new Proposal("SCOPE_EXCEEDED");
+  // The envelope is the task's, across all its attempts under this plan revision (PR 25 review).
+  const admitted = await c.query(
+    `SELECT 1 FROM workflow_extra_checks ec JOIN workflow_runs p ON p.id=ec.parent_run_id
+     WHERE p.request_id=$1 AND p.plan_revision=$2 AND p.task_key=$3 AND ec.decision='admitted'`,
+    [requestId, check.plan_revision, check.parent_task_key],
+  );
+  if ((admitted.rowCount ?? 0) >= envelope.maxChecks) throw new Proposal("SCOPE_EXCEEDED");
   const hold = extraCheckHoldCents(envelope);
   if (hold === null) throw new Proposal("COST_UNKNOWN");
   if (
