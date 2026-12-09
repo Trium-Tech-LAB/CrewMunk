@@ -1,6 +1,6 @@
 # @crewmunk/domain
 
-The workflow domain shared by the API and the worker:
+The workflow domain the API uses:
 
 - `core.ts`: workflow errors, canonical hashing, dependency checks (`assertAcyclic`), decision
   votes and their status, and the rules that let a question block a task;

@@ -2,8 +2,8 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runRecipe } from "../e3/run.mjs";
 
-export function runE5Local({ ephemeral = false } = {}) {
-  return runRecipe("local", { e5Local: true, ephemeral });
+export function runE5Local() {
+  return runRecipe("local", { e5Local: true });
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
