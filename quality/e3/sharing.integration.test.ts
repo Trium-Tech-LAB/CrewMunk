@@ -1142,10 +1142,17 @@ it("E10-PLAN-02 an approved plan may authorize extra checks, under the project's
     const over = await put(body({ tasks: [task] }, saved), legacy);
     expect(over.status).toBe(409);
     expect(await code(over)).toBe("REVISION_CONFLICT");
+    // A cost in cents binds as cents (canonical JSON takes integers only).
+    const centsBody = body({
+      testSettings: recorded,
+      tasks: [{ ...task, extraChecks: { ...extraChecks, maxCostEur: 12.34 } }],
+    });
+    const { request: cents } = await ok("a", "PUT", planUrl, body(centsBody.plan, saved));
+    expect(cents.plan.payload.tasks[0].extraChecks.maxCostEur).toBe(12.34);
     // Dropping the authorization drops the recorded setting with it.
-    const { request: plain } = await ok("a", "PUT", planUrl, body({ tasks: [task] }, saved));
+    const { request: plain } = await ok("a", "PUT", planUrl, body({ tasks: [task] }, cents));
     expect(plain.plan.payload.testSettings).toBeUndefined();
-    expect(plain.plan.revision).toBe(saved.plan.revision + 1);
+    expect(plain.plan.revision).toBe(saved.plan.revision + 2);
   } finally {
     await kit.cleanup();
   }

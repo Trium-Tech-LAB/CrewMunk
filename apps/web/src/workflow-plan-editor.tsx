@@ -191,7 +191,7 @@ export function WorkflowPlanEditor({
   const [settings, setSettings] = useState<TestSettingsState>("closed");
   async function loadSettings() {
     setSettings("loading");
-    setSettings((await references?.testSettings?.()) ?? "failed");
+    setSettings((await references?.testSettings()) ?? "failed");
   }
   const changeExtraChecks = (index: number, next: E3ExtraChecks | undefined) => {
     const tasks: E3PlanPayload["tasks"] = plan.tasks.map((task, i) => {
@@ -249,9 +249,16 @@ export function WorkflowPlanEditor({
     const { testSettings: _, ...written } = plan;
     let recorded: E3PlanPayload = written;
     if (plan.tasks.some((task) => task.extraChecks)) {
-      const current = await references?.testSettings?.();
+      // Without a workspace to read it (tests), the recorded setting is sent as it is. A failed
+      // read is shown by the workspace, and nothing is saved.
+      let current = plan.testSettings;
+      if (references) {
+        const read = await references.testSettings();
+        if (!read) return;
+        setSettings(read);
+        current = read;
+      }
       if (!current) return;
-      setSettings(current);
       recorded = { ...written, testSettings: { mode: current.mode, revision: current.revision } };
     }
     const body = {
@@ -514,7 +521,7 @@ export function WorkflowPlanEditor({
                 titleOf={titleOf}
                 onChange={(next) => changeReferences(index, next)}
               />
-              {references?.testSettings && (
+              {references && (
                 <ExtraChecksField
                   number={index + 1}
                   task={task}

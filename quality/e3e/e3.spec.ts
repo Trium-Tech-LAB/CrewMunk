@@ -1074,6 +1074,10 @@ test("décision retenue : une décision acceptée devient un contrôle de tâche
     await article
       .getByRole("spinbutton", { name: "Nombre maximal de vérifications de la tâche 1" })
       .fill("2");
+    // A cost in cents saves (it binds in cents, PR 23 review).
+    await article
+      .getByRole("spinbutton", { name: "Coût maximal total de la tâche 1, en euros" })
+      .fill("1.5");
     const reread = responseFor(page, "GET", settingsPath);
     const pending = responseFor(page, "PUT", `/api/e3/projects/${project}/requests/${r.id}/plan`);
     await article.getByRole("button", { name: "Enregistrer le plan", exact: true }).click();
@@ -1087,7 +1091,7 @@ test("décision retenue : une décision acceptée devient un contrôle de tâche
       families: ["unit", "accessibility"],
       maxChecks: 2,
       maxMinutes: 15,
-      maxCostEur: null,
+      maxCostEur: 1.5,
     });
     expect(r.plan?.payload.testSettings).toEqual({
       mode: setting.mode,

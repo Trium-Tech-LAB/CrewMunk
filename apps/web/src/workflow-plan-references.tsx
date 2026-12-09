@@ -26,7 +26,7 @@ export type PlanReferenceSource = {
   search: (q: string) => Promise<ReferenceItem[] | undefined>;
   conventions: () => Promise<ConventionItem[] | undefined>;
   /** Lot 3 box 2: the project's test setting, which a plan authorizing extra checks records. */
-  testSettings?: () => Promise<ProjectTestSettings | undefined>;
+  testSettings: () => Promise<ProjectTestSettings | undefined>;
 };
 
 /** Splits an excerpt at the server's highlight marks; a mark left open ends with the text. */

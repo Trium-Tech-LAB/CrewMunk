@@ -109,9 +109,6 @@ test("E10-UI-11 the writer sets the limits per task, once the project's setting 
   const fresh = editor({ ...detail, plan: null }, true);
   expect(fresh).toContain("Vérifications supplémentaires de la tâche 1</summary>");
   expect(fresh).toMatch(/type="checkbox" disabled=""[^>]*\/>Autoriser l’agent/);
-  // A workspace that cannot read the setting offers no authorization.
-  const { testSettings: _, ...without } = source();
-  expect(editor(authorized, true, without)).not.toContain("Autoriser l’agent");
 });
 
 test("E10-UI-12 the plan card shows what the approval binds beyond the criteria", () => {

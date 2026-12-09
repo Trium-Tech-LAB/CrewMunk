@@ -379,12 +379,10 @@ export const E3PlanPayloadSchema = z
     (p) => (p.testSettings !== undefined) === p.tasks.some((task) => task.extraChecks),
     "Réglage des tests absent ou sans autorisation.",
   )
-  .refine(
-    (p) =>
-      p.budgetEur === undefined ||
-      p.tasks.every((task) => (task.extraChecks?.maxCostEur ?? 0) <= (p.budgetEur ?? 0)),
-    "Les vérifications supplémentaires dépassent le plafond du plan.",
-  )
+  .refine(({ budgetEur: cap, tasks }) => {
+    if (cap === undefined) return true;
+    return tasks.every((task) => (task.extraChecks?.maxCostEur ?? 0) <= cap);
+  }, "Les vérifications supplémentaires dépassent le plafond du plan.")
   .refine(
     (p) => p.budgetEur === undefined || p.tasks.every((task) => task.maxCostEur !== undefined),
     "Sous plafond, indiquez le coût maximal de chaque tâche ou laissez-le explicitement inconnu.",
@@ -1122,14 +1120,20 @@ export function planForFingerprint({ budgetEur, tasks, ...plan }: E3PlanPayload)
   return {
     ...plan,
     ...(budgetEur === undefined ? {} : { budgetCents: Math.round(budgetEur * 100) }),
-    tasks: tasks.map(({ maxCostEur, ...task }) => ({
+    tasks: tasks.map(({ maxCostEur, extraChecks, ...task }) => ({
       ...task,
-      ...(maxCostEur === undefined
-        ? {}
-        : { maxCostCents: maxCostEur === null ? null : Math.round(maxCostEur * 100) }),
+      ...(maxCostEur === undefined ? {} : { maxCostCents: costCents(maxCostEur) }),
+      // E10 lot 3: canonical JSON takes integers only, so the extra checks' cost binds in cents too.
+      ...(extraChecks && {
+        extraChecks: (({ maxCostEur: cost, ...limits }) => ({
+          ...limits,
+          maxCostCents: costCents(cost),
+        }))(extraChecks),
+      }),
     })),
   };
 }
+const costCents = (eur: number | null) => (eur === null ? null : Math.round(eur * 100));
 export type E3Dependency = z.infer<typeof E3DependencySchema>;
 export type E3DecisionRule = z.infer<typeof E3DecisionRuleSchema>;
 export type E3QuestionDto = z.infer<typeof E3QuestionDtoSchema>;

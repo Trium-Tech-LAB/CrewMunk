@@ -136,7 +136,7 @@ test("E10-UI-03 shows the conventions in force only, and names each same-scope r
 
 test("E10-UI-04 the editor offers the references beside the plan, outside the plan's form", () => {
   lang("fr");
-  const source = { projectId, search: vi.fn(), conventions: vi.fn() };
+  const source = { projectId, search: vi.fn(), conventions: vi.fn(), testSettings: vi.fn() };
   const html = renderToStaticMarkup(
     <WorkflowPlanEditor
       detail={detail}
@@ -310,7 +310,7 @@ test("E10-UI-08 the plan shows its retained checks, read and while editing", () 
       payload: { ...plan, tasks: [{ ...plan.tasks[0], references: retained }] },
     },
   };
-  const source = { projectId, search: vi.fn(), conventions: vi.fn() };
+  const source = { projectId, search: vi.fn(), conventions: vi.fn(), testSettings: vi.fn() };
   const props = {
     detail: saved,
     requests: [architecture],
