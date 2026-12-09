@@ -32,10 +32,12 @@ import {
   E5ScreenCatalogResponseSchema,
   type E6ArchitectureReferenceSchema,
   E6ArchitectureRegistryResponseSchema,
+  E6ConventionRegisterResponseSchema,
   type E6DocumentCommandSchema,
   E6DocumentResponseSchema,
   E6DocumentRevisionResponseSchema,
   E6MandatesBodySchema,
+  E6ReferenceSearchResponseSchema,
   E6RegistryResponseSchema,
   tolerant,
 } from "@crewmunk/contracts";
@@ -213,6 +215,15 @@ export function createWorkflowClient(projectId: string, signal: AbortSignal) {
         `${e6}/architecture-register${after ? `?after=${encodeURIComponent(after)}` : ""}`,
         E6ArchitectureRegistryResponseSchema,
       ),
+    // E10 lot 2: the accepted decisions a plan can lean on, found by French text search, and the
+    // conventions the register holds with their same-scope conflicts.
+    references: {
+      search: async (q: string) =>
+        (await json(`${e6}/references?q=${encodeURIComponent(q)}`, E6ReferenceSearchResponseSchema))
+          .items,
+      conventions: async () =>
+        (await json(`${e6}/conventions`, E6ConventionRegisterResponseSchema)).items,
+    },
     document: {
       current: (id: string) => documentState(id),
       execute: (id: string, command: ReturnType<typeof E6DocumentCommandSchema.parse>) =>

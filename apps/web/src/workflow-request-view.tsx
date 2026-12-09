@@ -24,6 +24,7 @@ import { type StepAction, SubjectStatus, stepState } from "./subject-status";
 import { WorkflowDecisionPanel, type WorkflowMutation } from "./workflow-decision-panel";
 import { planActionLabels, requestStateLabel } from "./workflow-labels";
 import { WorkflowPlanEditor } from "./workflow-plan-editor";
+import type { PlanReferenceSource } from "./workflow-plan-references";
 import { WorkflowRunPanel, WorkflowScreenTarget } from "./workflow-presentation";
 import { suggestRequestChannel } from "./workflow-triage";
 import { commandKey, editorReducer, initialEditor } from "./workflow-values";
@@ -50,6 +51,7 @@ type Props = {
   planActionsBlocked: boolean;
   onAction: WorkflowMutation;
   readRequest: (id: string) => Promise<E3RequestDto | undefined>;
+  references?: PlanReferenceSource;
   onRun: (action: "admit" | "cancel", id: string) => Promise<void>;
   onRefresh: () => Promise<void>;
   onHistory: (kind: "revision" | "plan", revision: number) => Promise<void>;
@@ -78,6 +80,7 @@ export function WorkflowRequestView({
   planActionsBlocked,
   onAction,
   readRequest,
+  references,
   onRun,
   onRefresh,
   onHistory,
@@ -341,6 +344,7 @@ export function WorkflowRequestView({
           }
           onAction={onAction}
           readRequest={readRequest}
+          references={references}
           editing={planOpen}
           onEditingChange={setPlanOpen}
         />

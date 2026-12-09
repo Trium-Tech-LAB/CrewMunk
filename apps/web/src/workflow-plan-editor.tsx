@@ -11,6 +11,7 @@ import {
 import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { fmt, t } from "./i18n";
 import type { WorkflowMutation } from "./workflow-decision-panel";
+import { type PlanReferenceSource, PlanReferences } from "./workflow-plan-references";
 import { commandKey, nextPlanTask, planForSave, templatePlan } from "./workflow-values";
 type Props = {
   detail: E3RequestDto;
@@ -21,6 +22,8 @@ type Props = {
   canAskIris?: boolean;
   onAction: WorkflowMutation;
   readRequest: (id: string) => Promise<E3RequestDto | undefined>;
+  /** E10 lot 2: accepted decisions and conventions in force, shown beside the plan being written. */
+  references?: PlanReferenceSource;
   /** The editor starts open; otherwise the plan reads first (UI-FLOW U2). */
   editing?: boolean;
   /** Makes `editing` controlled: the request view's step card opens a first plan (UI-FLOW U3). */
@@ -91,6 +94,7 @@ export function WorkflowPlanEditor({
   canAskIris = false,
   onAction,
   readRequest,
+  references,
   editing: open = false,
   onEditingChange,
 }: Props) {
@@ -303,6 +307,7 @@ export function WorkflowPlanEditor({
           </button>
         </div>
       )}
+      {references && <PlanReferences source={references} />}
       <form
         onSubmit={(event) => {
           event.preventDefault();

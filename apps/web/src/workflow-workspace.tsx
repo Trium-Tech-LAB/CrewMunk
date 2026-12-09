@@ -49,6 +49,7 @@ import { WorkflowDocument } from "./workflow-document";
 import { type E5Config, WorkflowE5Panel } from "./workflow-e5";
 import { WorkflowHandover } from "./workflow-handover";
 import { planActionLabels } from "./workflow-labels";
+import type { PlanReferenceSource } from "./workflow-plan-references";
 import { WorkflowRolePanel } from "./workflow-presentation";
 import { type RequestView, WorkflowRequestIndex } from "./workflow-request-index";
 import { WorkflowRequestView } from "./workflow-request-view";
@@ -983,6 +984,13 @@ export function WorkflowWorkspace({
     );
     return response?.request;
   };
+  const references: PlanReferenceSource = {
+    projectId,
+    search: (q) =>
+      perform(t("workspace.searchingReferences"), (client) => client.references.search(q)),
+    conventions: () =>
+      perform(t("workspace.readingConventions"), (client) => client.references.conventions()),
+  };
   function change(field: keyof EditValues, value: string) {
     setPreview(null);
     setValues((old) => ({ ...old, [field]: field === "criteria" ? value.split(/\r?\n/) : value }));
@@ -1420,6 +1428,7 @@ export function WorkflowWorkspace({
                 onClose={area === "work" ? closeRequest : undefined}
                 onAction={action}
                 readRequest={readRequest}
+                references={references}
                 onRun={runCommand}
                 onRefresh={refresh}
                 onHistory={historyRead}

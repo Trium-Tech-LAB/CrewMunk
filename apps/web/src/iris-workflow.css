@@ -850,3 +850,32 @@
   width: 14px;
   height: 14px;
 }
+
+/* E10 lot 2: decisions and conventions beside the plan being written. */
+.plan-references {
+  margin-block: .75rem;
+}
+.plan-references-list {
+  display: grid;
+  gap: .6rem;
+  padding-inline-start: 1.2rem;
+}
+.plan-reference-status {
+  border-radius: var(--r-tile);
+  padding: .05rem .4rem;
+  background: var(--subtle);
+  color: var(--text);
+}
+.plan-reference-status.accepted {
+  background: var(--success-soft);
+}
+.plan-reference-status.invalidated {
+  background: var(--warning-soft);
+}
+.plan-reference-excerpt {
+  margin-block: .3rem;
+}
+.plan-reference-excerpt mark {
+  color: var(--text);
+  background: var(--accent-soft);
+}
