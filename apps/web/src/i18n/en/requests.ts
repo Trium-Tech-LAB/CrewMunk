@@ -774,8 +774,15 @@ export const requests = {
   "recetteChecks.version": "version {version} examined (digest {digest})",
   "suggestedChecks.title": "Checks suggested by the agent",
   "suggestedChecks.pending": "Awaiting decision",
-  "suggestedChecks.admitted": "Started within the approved plan's envelope: {state}",
+  "suggestedChecks.admitted": "Admitted within the approved plan's envelope: {state}",
   "suggestedChecks.proposed": "Left to the team: {reason}",
+  "suggestedChecks.run.queued": "waiting to run",
+  "suggestedChecks.run.running": "running",
+  "suggestedChecks.run.simulated": "finished (simulation)",
+  "suggestedChecks.run.completed": "finished",
+  "suggestedChecks.run.failed": "failed",
+  "suggestedChecks.run.cancelled": "stopped",
+  "suggestedChecks.run.uncertain": "outcome unknown",
   "suggestedChecks.howTo":
     "To run a check left to the team, add it to the plan: the new plan version goes through the usual approval.",
   "suggestedChecks.reason.MODE_PROPOSE":

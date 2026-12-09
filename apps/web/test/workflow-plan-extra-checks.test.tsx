@@ -13,6 +13,7 @@ import {
   extraChecksText,
 } from "../src/workflow-plan-extra-checks";
 import { RecetteChecks } from "../src/workflow-plan-references";
+import { WorkflowRunPanel } from "../src/workflow-presentation";
 import { detail, plan, preview, projectId, rule, user } from "./workflow-fixtures";
 
 const lang = (value: Locale) => vi.stubGlobal("document", { documentElement: { lang: value } });
@@ -232,7 +233,7 @@ test("E10-UI-14 the run panel shows each suggested check, its decision and why i
   expect(html).toContain("Vérifications proposées par l’agent");
   expect(html).toContain(`<strong>${plan.tasks[0].title}</strong> · Le bouton répond au clavier`);
   expect(html).toContain("(tests unitaires)");
-  expect(html).toContain("Lancée dans l’enveloppe du plan approuvé : Terminée (simulation)");
+  expect(html).toContain("Admise dans l’enveloppe du plan approuvé : terminée (simulation)");
   expect(html).toContain(
     "Laissée à l’équipe : le plan n’autorise pas ce type de vérification, ou leur nombre maximal est atteint",
   );
@@ -246,6 +247,26 @@ test("E10-UI-14 the run panel shows each suggested check, its decision and why i
   ).toContain(`<strong>${plan.tasks[0].key}</strong>`);
   expect(renderToStaticMarkup(<SuggestedChecks checks={[]} plan={authorized.plan} />)).toBe("");
   expect(renderToStaticMarkup(<SuggestedChecks checks={undefined} plan={null} />)).toBe("");
+  // A cancelled request takes no new plan version: no hint to amend it.
+  const cancelled = renderToStaticMarkup(
+    <SuggestedChecks
+      checks={[check({ decision: "proposed", reason: "REQUEST_CANCELLED", settingsRevision: 2 })]}
+      plan={authorized.plan}
+    />,
+  );
+  expect(cancelled).toContain("Laissée à l’équipe : la demande a été annulée");
+  expect(cancelled).not.toContain("repasse par l’approbation");
+  // The run panel shows them under the request's runs.
+  expect(
+    renderToStaticMarkup(
+      <WorkflowRunPanel
+        detail={{ ...authorized, extraChecks: checks }}
+        busy={false}
+        onAdmit={async () => {}}
+        onCancel={async () => {}}
+      />,
+    ),
+  ).toContain("Vérifications proposées par l’agent");
   lang("en");
   expect(
     renderToStaticMarkup(<SuggestedChecks checks={checks} plan={authorized.plan} />),

@@ -212,7 +212,10 @@ export function SuggestedChecks({
     (check.planRevision === plan?.revision &&
       plan.payload.tasks.find((task) => task.key === check.taskKey)?.title) ||
     check.taskKey;
-  const proposed = checks.some((check) => check.decision === "proposed");
+  // A cancelled request takes no new plan version: the hint is for the others only.
+  const amendable = checks.some(
+    (check) => check.decision === "proposed" && check.reason !== "REQUEST_CANCELLED",
+  );
   return (
     <section className="plan-retained-recette" aria-label={t("suggestedChecks.title")}>
       <h5>{t("suggestedChecks.title")}</h5>
@@ -230,13 +233,13 @@ export function SuggestedChecks({
                       reason: t(`suggestedChecks.reason.${check.reason ?? "UNAVAILABLE"}`),
                     })
                   : t("suggestedChecks.admitted", {
-                      state: t(`state.${check.run?.state ?? "queued"}`),
+                      state: t(`suggestedChecks.run.${check.run?.state ?? "queued"}`),
                     })}
             </span>
           </li>
         ))}
       </ul>
-      {proposed && <p className="hint">{t("suggestedChecks.howTo")}</p>}
+      {amendable && <p className="hint">{t("suggestedChecks.howTo")}</p>}
     </section>
   );
 }
