@@ -772,6 +772,28 @@ export const requests = {
   "recetteChecks.notApproved": "This plan is not approved yet: these checks apply only once it is.",
   "recetteChecks.origin": "From",
   "recetteChecks.version": "version {version} examined (digest {digest})",
+  "suggestedChecks.title": "Checks suggested by the agent",
+  "suggestedChecks.pending": "Awaiting decision",
+  "suggestedChecks.admitted": "Started within the approved plan's envelope: {state}",
+  "suggestedChecks.proposed": "Left to the team: {reason}",
+  "suggestedChecks.howTo":
+    "To run a check left to the team, add it to the plan: the new plan version goes through the usual approval.",
+  "suggestedChecks.reason.MODE_PROPOSE":
+    "the project proposes tests without running them on its own",
+  "suggestedChecks.reason.REVISION_CONFLICT": "the plan or the task changed since",
+  "suggestedChecks.reason.DECISION_REQUIRED": "the plan's approval no longer holds",
+  "suggestedChecks.reason.REQUEST_CANCELLED": "the request was cancelled",
+  "suggestedChecks.reason.QUESTION_BLOCKED": "a blocking question is open on the task",
+  "suggestedChecks.reason.AUTHORIZATION_CHANGED":
+    "the rights of the person who started the task changed",
+  "suggestedChecks.reason.SCOPE_EXCEEDED":
+    "the plan does not allow this kind of check, or their maximum is reached",
+  "suggestedChecks.reason.COST_UNKNOWN": "the plan sets no maximum cost",
+  "suggestedChecks.reason.BUDGET_EXHAUSTED": "the plan's budget is spent",
+  "suggestedChecks.reason.PROFILE_UNAVAILABLE":
+    "the planned execution environment is not available",
+  "suggestedChecks.reason.LIMIT_EXCEEDED": "the request reached its maximum number of runs",
+  "suggestedChecks.reason.UNAVAILABLE": "it could not be started",
   "planEditor.newTask": "Task {number}",
   "planEditor.template.title": "Check the local acceptance run",
   "planEditor.template.deliverable": "Receipt explicitly marked as a simulation",
