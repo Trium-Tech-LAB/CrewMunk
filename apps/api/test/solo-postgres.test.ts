@@ -152,10 +152,9 @@ async function asSuperuser<T>(
 const posix = process.platform !== "win32";
 // Undoes the newest migration so that the next start has one to apply. It must be the newest:
 // Drizzle applies only migrations after the last one recorded, and the history must stay a prefix
-// of the code's. Every new migration therefore needs its revert written here. 0070 is reverted
-// exactly: it drops the Go settled-cost function and puts back 0042's reconciliation guard (read
-// from its file), nothing else, as read from its own file.
-const NEWEST_MIGRATION = "0070_go_reconciled_cost";
+// of the code's. Every new migration therefore needs its revert written here. 0071 is reverted
+// exactly: it drops the document events' project index, nothing else, as read from its own file.
+const NEWEST_MIGRATION = "0071_document_event_project";
 const migrations = new URL("../../../packages/db/migrations/", import.meta.url);
 const statements = async (name: string) =>
   (await readFile(new URL(`${name}.sql`, migrations), "utf8")).split("--> statement-breakpoint");
@@ -173,16 +172,8 @@ const undoLastMigration = (data: string) =>
         ?.slice(1)
         .join(" "),
     );
-    expect(changed).toEqual([
-      "FUNCTION workflow_run_go_cost_settled",
-      "FUNCTION guard_workflow_run_budget_reconciliation",
-    ]);
-    const guard = (await statements("0042_workflow_vote_generation")).find((statement) =>
-      statement.includes("CREATE OR REPLACE FUNCTION guard_workflow_run_budget_reconciliation()"),
-    );
-    expect(guard).toBeDefined();
-    await pool.query(`${guard};
-      DROP FUNCTION workflow_run_go_cost_settled(uuid,text,text);
+    expect(changed).toEqual(["INDEX workflow_document_event_project"]);
+    await pool.query(`DROP INDEX workflow_document_event_project;
       DELETE FROM drizzle.__drizzle_migrations WHERE id=(SELECT max(id) FROM drizzle.__drizzle_migrations)`);
   });
 const newestApplied = (data: string) =>
@@ -191,7 +182,7 @@ const newestApplied = (data: string) =>
     async (pool) =>
       (
         await pool.query(
-          "SELECT to_regprocedure('workflow_run_go_cost_settled(uuid,text,text)') IS NOT NULL AS applied",
+          "SELECT to_regclass('workflow_document_event_project') IS NOT NULL AS applied",
         )
       ).rows[0]?.applied,
   );

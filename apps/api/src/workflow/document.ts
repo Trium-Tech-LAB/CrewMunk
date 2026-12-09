@@ -5,6 +5,7 @@ import {
   E6ArchitectureRegistryPageSize,
   E6ArchitectureRegistryQuerySchema,
   E6ArchitectureRegistryResponseSchema,
+  E6ConventionRegisterResponseSchema,
   E6DocumentCommandSchema,
   E6DocumentEventDataSchema,
   E6DocumentResponseSchema,
@@ -180,6 +181,7 @@ async function readState(
         requestRevision: request.revision,
         document: [draft.version, draft.sha256],
         ...(draft.architecture && { architecture: draft.architecture }),
+        ...(draft.convention && { convention: draft.convention }),
         mandate,
         authorGeneration: await generation(client, projectId, author),
         reviewer,
@@ -266,6 +268,7 @@ async function readState(
             requestVersion: data.requestVersion,
             requestRevision: data.requestRevision,
             ...(data.architecture && { architecture: data.architecture }),
+            ...(data.convention && { convention: data.convention }),
           };
         case "mandate":
           return { ...metadata(entry), ...data };
@@ -298,25 +301,35 @@ function exposeDocument(
   response: z.infer<typeof E6DocumentResponseSchema>,
 ): z.infer<typeof E6DocumentResponseSchema> {
   if (supportsScreenRoutes(req)) return response;
-  const { approvers: _approvers, ...legacy } = response;
+  const { approvers: _approvers, draft, ...legacy } = response;
   return {
     ...legacy,
+    draft: draft && withoutConvention(draft),
     history: legacy.history.map((entry) => {
+      if ("convention" in entry) return withoutConvention(entry);
       if (!("withoutIndependentReview" in entry)) return entry;
       const { withoutIndependentReview: _alone, ...rest } = entry;
       return rest;
     }),
   };
 }
+// E10 lot 2, representation 3 only: an older client sees the ADR or contract alone. A draft it
+// writes over a convention carries none, and goes through review and acceptance as an ADR.
+function withoutConvention<T extends { convention?: unknown }>(value: T) {
+  const { convention: _convention, ...rest } = value;
+  return rest;
+}
 
 // French elision ("l’archivage") splits at an ASCII apostrophe whatever the database's LC_CTYPE:
 // under the C locale every non-ASCII character counts as a letter, so the typographic apostrophes
 // become ASCII ones in the indexed text, the excerpt and the query.
-const elided = "’ʼ";
+const elided = "’ʼ‘ʻ＇";
+const asciiApostrophes = "'".repeat(elided.length);
+const elidedPattern = new RegExp(`[${elided}]`, "g");
 // The excerpt's highlight marks are private-use characters, deleted from the text beforehand (a
 // draft may hold them; the excerpt then lacks them), so a client can tell them from the French
-// quotation marks a document uses. The bound counts UTF-16
-// units, as the contract does, and never splits a surrogate pair or leaves a mark open.
+// quotation marks a document uses. The bound counts UTF-16 units, as the contract does, and never
+// splits a surrogate pair or leaves a mark open.
 const { start: mark, end: unmark } = E6ReferenceHighlight;
 export function boundedExcerpt(text: string) {
   if (text.length <= E6ReferenceExcerptLength) return text;
@@ -326,6 +339,89 @@ export function boundedExcerpt(text: string) {
   return `${cut}…`;
 }
 
+// E10 lot 2: each request's latest accepted architecture draft, with the request as it is now.
+// The draft an acceptance accepted is the latest draft before it (an accept names the current
+// draft's SHA-256); an acceptance of a plain draft, after the request left the architecture
+// channel, never hides the ADR or contract accepted before it. Withdrawn requests and drafts never
+// accepted are left out, so they reveal neither title nor text; the reader is any project reader,
+// as for the register. The title is the one the accepted draft was written under.
+const acceptedReferences = `WITH accepted AS (
+    SELECT DISTINCT ON (a.request_id) a.request_id,a.actor_id AS accept_actor,
+      a.created_at AS accepted_at,a.data AS accept,d.version AS draft_version,d.data AS draft
+    FROM workflow_document_events a
+    CROSS JOIN LATERAL (
+      SELECT version,data FROM workflow_document_events d
+      WHERE d.project_id=a.project_id AND d.request_id=a.request_id
+        AND d.version<a.version AND d.data->>'kind'='draft'
+      ORDER BY d.version DESC LIMIT 1
+    ) d
+    WHERE a.project_id=$1 AND a.data->>'kind'='accept'
+      AND d.data ? 'architecture' AND d.data->>'sha256'=a.data->>'sha256'
+    ORDER BY a.request_id,a.version DESC
+  ), accepted_references AS (
+    SELECT x.accept_actor,x.accepted_at,x.accept,x.draft_version,x.draft,
+      r.id,av.title,r.author_id,r.revision,r.version,r.channel,r.cancelled_at
+    FROM accepted x
+    JOIN workflow_requests r ON r.id=x.request_id AND r.project_id=$1
+    JOIN workflow_request_revisions av ON av.request_id=r.id
+      AND av.revision=(x.draft->>'requestRevision')::int
+    WHERE r.cancelled_at IS NULL
+  )`;
+export type ReferenceRow = RequestContext & {
+  accept_actor: string;
+  accepted_at: Date;
+  accept: unknown;
+  draft_version: number;
+  draft: unknown;
+};
+// The accepted draft as the register keeps it, and its status now: still accepted, no longer
+// accepted as is (`invalidated`), followed by a newer draft (`revision_pending`), or the request
+// left the architecture channel (`archived`, as in the register).
+export async function referenceItem(
+  client: PoolClient,
+  projectId: string,
+  actorId: string,
+  row: ReferenceRow,
+  shown: boolean,
+) {
+  const draft = E6DocumentEventDataSchema.parse(row.draft);
+  const accept = E6DocumentEventDataSchema.parse(row.accept);
+  if (
+    draft.kind !== "draft" ||
+    !draft.architecture ||
+    accept.kind !== "accept" ||
+    draft.sha256 !== sha256(draft.text)
+  )
+    throw new WorkflowError("CONTENT_UNAVAILABLE");
+  const { response } = await readState(client, projectId, row, actorId);
+  const status: "accepted" | "invalidated" | "revision_pending" | "archived" =
+    row.channel !== "architecture"
+      ? "archived"
+      : response.draft?.version !== row.draft_version
+        ? "revision_pending"
+        : response.status === "accepted"
+          ? "accepted"
+          : "invalidated";
+  return {
+    requestId: row.id,
+    title: row.title,
+    status,
+    draftVersion: row.draft_version,
+    requestRevision: draft.requestRevision,
+    sha256: draft.sha256,
+    architecture: draft.architecture,
+    convention: draft.convention,
+    acceptedAt: iso(row.accepted_at),
+    acceptedBy: row.accept_actor,
+    // N/N-1 (contract 2.11): representation 2 does not know the D37 mark.
+    ...(accept.withoutIndependentReview && shown && { withoutIndependentReview: true as const }),
+  };
+}
+// Two scopes are the same when they differ only by case, accents or spacing.
+const scopeKey = (scope: string) =>
+  scope.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+const sameScope = (a: string, b: string) => scopeKey(a) === scopeKey(b);
+
 export function registerWorkflowDocument(app: FastifyInstance, services: ApplicationServices) {
   const projectPath = "/api/e6/projects/:projectId";
   app.get(
@@ -334,6 +430,7 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
     async (req) => {
       const { projectId } = ProjectIdParamsSchema.parse(req.params);
       const { after } = E6ArchitectureRegistryQuerySchema.parse(req.query);
+      const shown = supportsScreenRoutes(req);
       return transaction(services, req, projectId, undefined, async (client, actorId) => {
         const { rows } = await client.query<RequestContext>(
           `SELECT r.id,v.title,r.author_id,r.revision,r.version,r.channel,r.cancelled_at
@@ -375,6 +472,7 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
             draftVersion: draft.version,
             sha256: draft.sha256,
             architecture: draft.architecture,
+            ...(draft.convention && shown && { convention: draft.convention }),
           });
         }
         return E6ArchitectureRegistryResponseSchema.parse({
@@ -386,102 +484,81 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
     },
   );
 
-  // E10 lot 2: French text search over each request's latest accepted architecture draft, ranked
-  // title first. The draft an acceptance accepted is the latest draft before it (an accept names
-  // the current draft's SHA-256); an acceptance of a plain draft, after the request left the
-  // architecture channel, never hides the ADR or contract accepted before it. Withdrawn requests and drafts never accepted are not searched,
-  // so they reveal neither title nor text; the reader is any project reader, as for the register.
+  // E10 lot 2: French text search over the register, and its conventions.
   app.get(`${projectPath}/references`, { onRequest: services.access.gate() }, async (req) => {
     const { projectId } = ProjectIdParamsSchema.parse(req.params);
-    const q = E6ReferenceSearchQuerySchema.parse(req.query).q.replace(/[’ʼ]/g, "'");
+    const q = E6ReferenceSearchQuerySchema.parse(req.query).q.replace(elidedPattern, "'");
     const shown = supportsScreenRoutes(req);
     return readTransaction(services, req, projectId, async (client, actorId) => {
-      const { rows } = await client.query<
-        RequestContext & {
-          accept_actor: string;
-          accepted_at: Date;
-          accept: unknown;
-          draft_version: number;
-          draft: unknown;
-          excerpt: string;
-        }
-      >(
-        `WITH accepted AS (
-           SELECT DISTINCT ON (a.request_id) a.request_id,a.actor_id AS accept_actor,
-             a.created_at AS accepted_at,a.data AS accept,d.version AS draft_version,d.data AS draft
-           FROM workflow_document_events a
-           CROSS JOIN LATERAL (
-             SELECT version,data FROM workflow_document_events d
-             WHERE d.project_id=a.project_id AND d.request_id=a.request_id
-               AND d.version<a.version AND d.data->>'kind'='draft'
-             ORDER BY d.version DESC LIMIT 1
-           ) d
-           WHERE a.project_id=$1 AND a.data->>'kind'='accept'
-             AND d.data ? 'architecture' AND d.data->>'sha256'=a.data->>'sha256'
-           ORDER BY a.request_id,a.version DESC
-         ), found AS (
-           SELECT x.accept_actor,x.accepted_at,x.accept,x.draft_version,x.draft,
-             r.id,av.title,r.author_id,r.revision,r.version,r.channel,r.cancelled_at,
-             ts_rank(doc,query) AS rank,query
-           FROM accepted x
-           JOIN workflow_requests r ON r.id=x.request_id AND r.project_id=$1
-           JOIN workflow_request_revisions av ON av.request_id=r.id
-             AND av.revision=(x.draft->>'requestRevision')::int
+      const { rows } = await client.query<ReferenceRow & { excerpt: string }>(
+        `${acceptedReferences},
+         found AS (
+           SELECT x.*,ts_rank(doc,query) AS rank,query
+           FROM accepted_references x
            CROSS JOIN websearch_to_tsquery('french',$2) query
            CROSS JOIN LATERAL (
-             SELECT setweight(to_tsvector('french',translate(av.title,$6,$7)),'A')
-               || setweight(to_tsvector('french',translate(x.draft->>'text',$6,$7)),'B') AS doc
+             SELECT setweight(to_tsvector('french',translate(x.title,$3,$4)),'A')
+               || setweight(to_tsvector('french',translate(x.draft->>'text',$3,$4)),'B') AS doc
            ) t
-           WHERE r.cancelled_at IS NULL AND doc @@ query
-           ORDER BY rank DESC,r.id LIMIT $3
+           WHERE doc @@ query
+           ORDER BY rank DESC,x.id LIMIT $5
          )
-         SELECT *,ts_headline('french',translate(draft->>'text',$6||$4,$7),query,$5) AS excerpt
+         SELECT *,ts_headline('french',translate(draft->>'text',$3||$6,$4),query,$7) AS excerpt
          FROM found ORDER BY rank DESC,id`,
         [
           projectId,
           q,
+          elided,
+          asciiApostrophes,
           E6ReferenceSearchLimit,
           mark + unmark,
           `StartSel=${mark},StopSel=${unmark},MaxWords=30,MinWords=12,MaxFragments=2,FragmentDelimiter=" … "`,
-          elided,
-          "''",
         ],
       );
       const items = [];
       for (const row of rows) {
-        const draft = E6DocumentEventDataSchema.parse(row.draft);
-        const accept = E6DocumentEventDataSchema.parse(row.accept);
-        if (
-          draft.kind !== "draft" ||
-          !draft.architecture ||
-          accept.kind !== "accept" ||
-          draft.sha256 !== sha256(draft.text)
-        )
-          throw new WorkflowError("CONTENT_UNAVAILABLE");
-        const { response } = await readState(client, projectId, row, actorId);
+        const { convention, ...item } = await referenceItem(client, projectId, actorId, row, shown);
         items.push({
-          requestId: row.id,
-          title: row.title,
-          status:
-            row.channel !== "architecture"
-              ? "archived"
-              : response.draft?.version !== row.draft_version
-                ? "revision_pending"
-                : response.status === "accepted"
-                  ? "accepted"
-                  : "invalidated",
-          draftVersion: row.draft_version,
-          requestRevision: draft.requestRevision,
-          sha256: draft.sha256,
-          architecture: draft.architecture,
-          acceptedAt: iso(row.accepted_at),
-          acceptedBy: row.accept_actor,
-          // N/N-1 (contract 2.11): representation 2 does not know the D37 mark.
-          ...(accept.withoutIndependentReview && shown && { withoutIndependentReview: true }),
+          ...item,
+          ...(convention && shown && { convention }),
           excerpt: boundedExcerpt(row.excerpt),
         });
       }
       return E6ReferenceSearchResponseSchema.parse({ items });
+    });
+  });
+  // The conventions in the register, whatever a search finds, so that a plan always meets the ones
+  // in force for its scope.
+  app.get(`${projectPath}/conventions`, { onRequest: services.access.gate() }, async (req) => {
+    const { projectId } = ProjectIdParamsSchema.parse(req.params);
+    const shown = supportsScreenRoutes(req);
+    return readTransaction(services, req, projectId, async (client, actorId) => {
+      const { rows } = await client.query<ReferenceRow>(
+        `${acceptedReferences}
+         SELECT * FROM accepted_references WHERE draft ? 'convention' ORDER BY title,id`,
+        [projectId],
+      );
+      const items = [];
+      for (const row of rows) {
+        const item = await referenceItem(client, projectId, actorId, row, shown);
+        if (item.convention) items.push({ ...item, convention: item.convention });
+      }
+      const inForce = items.filter((item) => item.status === "accepted");
+      return E6ConventionRegisterResponseSchema.parse({
+        items: items.map((item) => ({
+          ...item,
+          conflictsWith:
+            item.status === "accepted"
+              ? inForce
+                  .filter(
+                    (other) =>
+                      other.requestId !== item.requestId &&
+                      sameScope(other.convention.scope, item.convention.scope),
+                  )
+                  .map((other) => other.requestId)
+              : [],
+        })),
+      });
     });
   });
 
@@ -562,8 +639,12 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
       let data: EventData;
       switch (body.kind) {
         case "draft": {
-          const architecture = body.architecture;
-          if (Boolean(architecture) !== (request.channel === "architecture"))
+          const { architecture, convention } = body;
+          // E10 lot 2: only an architecture draft is adopted as a convention.
+          if (
+            Boolean(architecture) !== (request.channel === "architecture") ||
+            (convention && !architecture)
+          )
             throw new E1Error("VALIDATION_ERROR");
           if (architecture) {
             const { task } = architecture;
@@ -580,6 +661,7 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
             kind: body.kind,
             text: body.text,
             ...(architecture && { architecture }),
+            ...(convention && { convention }),
             sha256: sha256(body.text),
             requestVersion: request.version,
             requestRevision: request.revision,

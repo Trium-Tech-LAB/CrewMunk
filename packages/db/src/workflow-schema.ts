@@ -1435,6 +1435,8 @@ export const workflowDocumentEvents = pgTable(
   (t) => [
     primaryKey({ columns: [t.requestId, t.version] }),
     uniqueIndex("workflow_document_event_key").on(t.requestId, t.actorId, t.requestKey),
+    // E10 lot 2: the reference search reads one project's events.
+    index("workflow_document_event_project").on(t.projectId, t.requestId, t.version),
     foreignKey({
       columns: [t.requestId, t.projectId],
       foreignColumns: [workflowRequests.id, workflowRequests.projectId],

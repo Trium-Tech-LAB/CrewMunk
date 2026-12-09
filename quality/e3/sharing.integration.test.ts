@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildApp } from "../../apps/api/dist/app.js";
 import { createFixtureBootstrap } from "../../apps/api/dist/fixture.js";
 import {
+  E6ConventionRegisterResponseSchema,
   E6ReferenceExcerptLength,
   E6ReferenceHighlight,
   E6ReferenceSearchResponseSchema,
@@ -28,13 +29,20 @@ afterAll(async () => {
   await app.close();
   await pool.end();
 });
-async function call(cookie: string, method: string, url: string, body?: unknown) {
+async function call(
+  cookie: string,
+  method: string,
+  url: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+) {
   return fetch(origin + url, {
     method,
     headers: {
       cookie,
       origin: context.webOrigin,
       "x-crewmunk-csrf": "1",
+      ...headers,
       ...(body ? { "content-type": "application/json" } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -557,7 +565,10 @@ it("copied snapshot corruption refuses both current and historical reads without
   expect(body).not.toContain("CORRUPTION PUBLIQUE");
   expect(JSON.parse(body).request).toMatchObject({ packetAvailable: false, packet: null });
 });
-it("E10-REF-01 finds accepted architecture references in French with their status, never withdrawn or unaccepted text", async () => {
+// E10 lot 2: people, rights and helpers to write and accept architecture documents in project a.
+// Rights the fixture lacks are added for the test and removed by `cleanup`.
+const screens = { "x-crewmunk-project-representation": "3" };
+async function referenceKit() {
   const { b, c } = fixture.identities;
   const projectId = fixture.projects.a;
   const people = {
@@ -569,22 +580,35 @@ it("E10-REF-01 finds accepted architecture references in French with their statu
   };
   const e3 = `/api/e3/projects/${projectId}`;
   const references = (project: string) => `/api/e6/projects/${project}/references`;
-  async function ok(who: keyof typeof people, method: string, url: string, body?: unknown) {
-    const response = await call(people[who], method, url, body);
+  async function ok(
+    who: keyof typeof people,
+    method: string,
+    url: string,
+    body?: unknown,
+    headers: Record<string, string> = screens,
+  ) {
+    const response = await call(people[who], method, url, body, headers);
     expect(response.status, `${method} ${url}`).toBeLessThan(300);
     return response.json();
   }
-  async function search(q: string, who: keyof typeof people = "e", project = projectId) {
+  async function search(
+    q: string,
+    who: keyof typeof people = "e",
+    project = projectId,
+    headers: Record<string, string> = {},
+  ) {
     const response = await call(
       people[who],
       "GET",
       `${references(project)}?q=${encodeURIComponent(q)}`,
+      undefined,
+      headers,
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     return E6ReferenceSearchResponseSchema.parse(await response.json()).items;
   }
-  async function submit(title: string) {
+  async function submit(title: string, channel = "architecture") {
     const { preview } = await ok("a", "POST", `${e3}/submission-previews`, {
       requestKey: randomUUID(),
       source: {
@@ -609,7 +633,7 @@ it("E10-REF-01 finds accepted architecture references in French with their statu
       await ok("a", "PUT", `${e3}/requests/${request.id}/triage`, {
         requestKey: randomUUID(),
         expectedVersion: request.version,
-        channel: "architecture",
+        channel,
         risk: "low",
         priority: 0,
       })
@@ -623,56 +647,92 @@ it("E10-REF-01 finds accepted architecture references in French with their statu
       [projectId, b.id, c.id],
     )
   ).rows;
-  try {
-    const decision = await submit("Paiements récurrents");
-    const { request: planned } = await ok("a", "PUT", `${e3}/requests/${decision.id}/plan`, {
-      requestKey: randomUUID(),
-      expectedVersion: decision.version,
-      plan: {
-        format: "e3-plan-v1",
-        tasks: [
-          {
-            key: "schema",
-            title: "Présenter le schéma",
-            deliverable: "Note d’architecture",
-            criteria: ["Décision argumentée"],
-            dependencies: [],
-          },
-        ],
-      },
-    });
-    const architecture = {
-      kind: "adr",
-      task: { requestId: decision.id, planRevision: planned.plan.revision, taskKey: "schema" },
-      code: { commitSha: "b".repeat(40), path: "apps/api/src/workflow/document.ts" },
+  async function cleanup() {
+    for (const row of added)
+      await pool.query(
+        "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
+        [projectId, row.user_id, row.capability],
+      );
+  }
+  const decision = await submit("Paiements récurrents");
+  const { request: planned } = await ok("a", "PUT", `${e3}/requests/${decision.id}/plan`, {
+    requestKey: randomUUID(),
+    expectedVersion: decision.version,
+    plan: {
+      format: "e3-plan-v1",
+      tasks: [
+        {
+          key: "schema",
+          title: "Présenter le schéma",
+          deliverable: "Note d’architecture",
+          criteria: ["Décision argumentée"],
+          dependencies: [],
+        },
+      ],
+    },
+  });
+  const architecture = {
+    kind: "adr",
+    task: { requestId: decision.id, planRevision: planned.plan.revision, taskKey: "schema" },
+    code: { commitSha: "b".repeat(40), path: "apps/api/src/workflow/document.ts" },
+  };
+  // Drafts (and, unless told otherwise, mandates, reviews and accepts) one document version.
+  async function document(
+    requestId: string,
+    text: string,
+    {
+      accept = true,
+      adr = true,
+      convention,
+    }: { accept?: boolean; adr?: boolean; convention?: { scope: string } } = {},
+  ) {
+    const url = `/api/e6/projects/${projectId}/requests/${requestId}/document`;
+    let current = await ok("a", "GET", url);
+    const step = async (who: keyof typeof people, data: object) => {
+      current = await ok(who, "POST", url, {
+        requestKey: randomUUID(),
+        expectedVersion: current.version,
+        expectedRequestVersion: current.requestVersion,
+        ...data,
+      });
     };
-    // Drafts (and, unless told otherwise, mandates, reviews and accepts) one document version.
-    async function document(
-      requestId: string,
-      text: string,
-      { accept = true, adr = true }: { accept?: boolean; adr?: boolean } = {},
-    ) {
-      const url = `/api/e6/projects/${projectId}/requests/${requestId}/document`;
-      let current = await ok("a", "GET", url);
-      const step = async (who: keyof typeof people, data: object) => {
-        current = await ok(who, "POST", url, {
-          requestKey: randomUUID(),
-          expectedVersion: current.version,
-          expectedRequestVersion: current.requestVersion,
-          ...data,
-        });
-      };
-      await step("a", { kind: "draft", text, ...(adr && { architecture }) });
-      if (!accept) return current;
-      await step("a", { kind: "mandate", reviewerId: b.id, acceptorId: c.id });
-      const observed = () => ({ sha256: current.draft.sha256, basis: current.basis });
-      await step("b", { kind: "review", outcome: "approved", note: "", ...observed() });
-      await step("c", { kind: "accept", ...observed() });
-      expect(current.status).toBe("accepted");
-      return current;
-    }
-    const version = async (id: string) =>
-      (await ok("a", "GET", `${e3}/requests/${id}`)).request.version;
+    await step("a", {
+      kind: "draft",
+      text,
+      ...(adr && { architecture }),
+      ...(convention && { convention }),
+    });
+    if (!accept) return current;
+    await step("a", { kind: "mandate", reviewerId: b.id, acceptorId: c.id });
+    const observed = () => ({ sha256: current.draft.sha256, basis: current.basis });
+    await step("b", { kind: "review", outcome: "approved", note: "", ...observed() });
+    await step("c", { kind: "accept", ...observed() });
+    expect(current.status).toBe("accepted");
+    return current;
+  }
+  const version = async (id: string) =>
+    (await ok("a", "GET", `${e3}/requests/${id}`)).request.version;
+  return {
+    people,
+    projectId,
+    e3,
+    references,
+    ok,
+    search,
+    submit,
+    cleanup,
+    decision,
+    architecture,
+    document,
+    version,
+  };
+}
+it("E10-REF-01 finds accepted architecture references in French with their status, never withdrawn or unaccepted text", async () => {
+  const kit = await referenceKit();
+  const { people, projectId, e3, references, ok, search, submit, decision, architecture } = kit;
+  const { document, version } = kit;
+  const { c } = fixture.identities;
+  try {
     const paid = await document(
       decision.id,
       "Les paiements récurrents passent par une file idempotente, distincte de l’archivage.",
@@ -746,6 +806,10 @@ it("E10-REF-01 finds accepted architecture references in French with their statu
     expect(archiveHits[1]?.excerpt).toContain(
       `l'${E6ReferenceHighlight.start}archivage${E6ReferenceHighlight.end}`,
     );
+    expect(await search("l‘archivage")).toMatchObject([
+      { requestId: archive.id },
+      { requestId: decision.id },
+    ]);
     expect(await search("l’archivage")).toMatchObject([
       { requestId: archive.id },
       { requestId: decision.id },
@@ -785,11 +849,100 @@ it("E10-REF-01 finds accepted architecture references in French with their statu
         (await call(people.e, "GET", `${references(projectId)}?q=${encodeURIComponent(q)}`)).status,
       ).toBe(400);
   } finally {
-    for (const row of added)
-      await pool.query(
-        "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
-        [projectId, row.user_id, row.capability],
-      );
+    await kit.cleanup();
+  }
+});
+it("E10-REF-03 lists conventions in force with their same-scope conflicts, for representation 3 only", async () => {
+  const kit = await referenceKit();
+  const { people, projectId, e3, ok, search, submit, document, version } = kit;
+  const { c } = fixture.identities;
+  const conventions = `/api/e6/projects/${projectId}/conventions`;
+  const register = async (who: keyof typeof people = "e") =>
+    E6ConventionRegisterResponseSchema.parse(await ok(who, "GET", conventions)).items;
+  try {
+    const toolbar = await submit("Barres d’outils au clavier");
+    await document(toolbar.id, "Une barre d’outils réinitialise sa sélection avec Échap.", {
+      convention: { scope: "Barres d’outils" },
+    });
+    // The same scope up to case, accents and spacing: the two conventions conflict.
+    const rival = await submit("Barres d’outils à la souris");
+    await document(rival.id, "Une barre d’outils garde sa sélection jusqu’au clic suivant.", {
+      convention: { scope: "  BARRES  D’OUTILS " },
+    });
+    const mobile = await submit("Écrans mobiles");
+    await document(mobile.id, "Un écran mobile place ses actions en bas.", {
+      convention: { scope: "Écrans mobiles" },
+    });
+    // Never accepted: not a convention yet.
+    const pending = await submit("Formulaires");
+    await document(pending.id, "Un formulaire valide à la sortie du champ.", {
+      accept: false,
+      convention: { scope: "Formulaires" },
+    });
+    const listed = await register();
+    const mine = listed.filter((item) =>
+      [toolbar.id, rival.id, mobile.id, pending.id].includes(item.requestId),
+    );
+    expect(mine.map((item) => item.requestId).sort()).toEqual(
+      [toolbar.id, rival.id, mobile.id].sort(),
+    );
+    expect(mine.find((item) => item.requestId === toolbar.id)).toMatchObject({
+      status: "accepted",
+      convention: { scope: "Barres d’outils" },
+      acceptedBy: c.id,
+      conflictsWith: [rival.id],
+    });
+    expect(mine.find((item) => item.requestId === rival.id)?.conflictsWith).toEqual([toolbar.id]);
+    expect(mine.find((item) => item.requestId === mobile.id)?.conflictsWith).toEqual([]);
+    // Representation 3 sees the scope in the search; an older client sees the ADR alone.
+    expect(await search("sélection", "e", projectId, screens)).toMatchObject([
+      { convention: { scope: expect.any(String) } },
+      { convention: { scope: expect.any(String) } },
+    ]);
+    for (const item of await search("sélection")) expect(item.convention).toBeUndefined();
+    const url = `/api/e6/projects/${projectId}/requests/${toolbar.id}/document`;
+    expect((await ok("e", "GET", url)).draft.convention).toEqual({ scope: "Barres d’outils" });
+    const legacy = await ok("e", "GET", url, undefined, {});
+    expect(legacy.draft.convention).toBeUndefined();
+    expect(JSON.stringify(legacy.history)).not.toContain("convention");
+    // The rival's request is revised: no longer in force, the conflict is gone.
+    await ok("a", "PUT", `${e3}/requests/${rival.id}/revision`, {
+      requestKey: randomUUID(),
+      expectedVersion: await version(rival.id),
+      title: "Barres d’outils à la souris",
+      objective: "Revoir la sélection",
+      result: "Décision acceptée",
+      criteria: ["Décision argumentée"],
+      impacts: "",
+    });
+    const settled = await register();
+    expect(settled.find((item) => item.requestId === rival.id)).toMatchObject({
+      status: "invalidated",
+      conflictsWith: [],
+    });
+    expect(settled.find((item) => item.requestId === toolbar.id)?.conflictsWith).toEqual([]);
+    // Only an architecture draft is adopted as a convention; an outsider reads nothing.
+    const note = await submit("Note de service", "documentation");
+    const noteUrl = `/api/e6/projects/${projectId}/requests/${note.id}/document`;
+    const current = await ok("a", "GET", noteUrl);
+    const refused = await call(
+      people.a,
+      "POST",
+      noteUrl,
+      {
+        requestKey: randomUUID(),
+        expectedVersion: current.version,
+        expectedRequestVersion: current.requestVersion,
+        kind: "draft",
+        text: "Une note.",
+        convention: { scope: "Notes" },
+      },
+      screens,
+    );
+    expect(refused.status).toBe(400);
+    expect((await call(people.d, "GET", conventions)).status).toBe(404);
+  } finally {
+    await kit.cleanup();
   }
 });
 it("transmitted submission previews no longer consume the active precommit allowance", async () => {
