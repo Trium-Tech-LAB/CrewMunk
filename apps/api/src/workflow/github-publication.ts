@@ -4,8 +4,18 @@ import {
   GitlabRepositoryIdSchema,
 } from "@crewmunk/contracts";
 import { z } from "zod";
-import { GitReaderError, githubNumericId, readGithubJson } from "./git-reader.js";
+import { GitReaderError, githubNumericId, readGithubBytes } from "./git-reader.js";
+import {
+  changed,
+  denied,
+  discard,
+  embedded,
+  matchesRepo,
+  exchange as send,
+  unavailable,
+} from "./github-integration.js";
 import type { PrTarget } from "./github-pr.js";
+import { readGitlabJson as json } from "./gitlab-api.js";
 
 export type PublicationSpec = z.infer<typeof specSchema>;
 export type PublicationWriter = z.infer<typeof writerSchema>;
@@ -48,13 +58,7 @@ const gitlabBinding = binding.extend({
     fullName: ForgeRepositoryPathSchema,
   }),
 });
-const embeddedRepo = z.object({
-  id: githubNumericId,
-  full_name: repository,
-  private: z.boolean(),
-  visibility: visibility.optional(),
-});
-const repo = embeddedRepo.extend({
+const repo = embedded.extend({
   visibility,
   permissions: z.object({ push: z.boolean() }),
   archived: z.boolean(),
@@ -62,7 +66,7 @@ const repo = embeddedRepo.extend({
 });
 const actor = z.object({ id: githubNumericId });
 const ref = z.object({ ref: z.string(), object: z.object({ type: z.literal("commit"), sha }) });
-const tip = z.object({ ref: branch, sha, repo: embeddedRepo });
+const tip = z.object({ ref: branch, sha, repo: embedded });
 const pull = z.object({
   number: z.number().int().positive(),
   user: actor,
@@ -92,16 +96,6 @@ const capability = z.object({
   }),
 });
 
-function changed(): never {
-  throw new GitReaderError("BRANCH_CHANGED");
-}
-function denied(): never {
-  throw new GitReaderError("DENIED");
-}
-function unavailable(): never {
-  throw new GitReaderError("UNAVAILABLE");
-}
-
 export function bindPublication(
   target: PrTarget,
   proposal: PublicationSpec,
@@ -129,15 +123,6 @@ export function bindPublication(
   return checked.data;
 }
 
-function sameRepo(data: z.infer<typeof embeddedRepo>, target: PrTarget) {
-  return (
-    data.id === target.id &&
-    data.full_name === target.fullName &&
-    data.private === (target.visibility === "private") &&
-    (data.visibility === undefined || data.visibility === target.visibility)
-  );
-}
-
 function matches(
   p: z.infer<typeof pull>,
   target: PrTarget,
@@ -151,8 +136,8 @@ function matches(
     p.user.id === writer.authorId &&
     p.title === spec.title &&
     p.body === spec.body &&
-    sameRepo(p.base.repo, target) &&
-    sameRepo(p.head.repo, target) &&
+    matchesRepo(p.base.repo, target) &&
+    matchesRepo(p.head.repo, target) &&
     p.base.ref === spec.baseRef &&
     p.base.sha === spec.baseSha &&
     p.head.ref === spec.branch &&
@@ -160,35 +145,10 @@ function matches(
   );
 }
 
-async function json<T extends z.ZodType>(response: Response, schema: T): Promise<z.output<T>> {
-  try {
-    return schema.parse(await readGithubJson(response));
-  } catch {
-    return unavailable();
-  }
-}
-
-function discard(response: Response) {
-  return response.body?.cancel().catch(() => undefined);
-}
-
 async function packets(response: Response, limit: number): Promise<(string | null)[]> {
   try {
-    if (!response.body) return unavailable();
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) {
-        await reader.cancel();
-        return unavailable();
-      }
-      chunks.push(value);
-    }
-    const bytes = Buffer.concat(chunks, size);
+    const bytes = await readGithubBytes(response, limit);
+    const size = bytes.length;
     const frames: (string | null)[] = [];
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     for (let i = 0; i < size; ) {
@@ -255,21 +215,7 @@ async function exchange(
   status: number,
   optional = false,
 ) {
-  let response: Response;
-  try {
-    response = await transport(url, {
-      ...init,
-      redirect: "error",
-      credentials: "omit",
-      cache: "no-store",
-    });
-  } catch {
-    return unavailable();
-  }
-  if (response.redirected || (response.url && response.url !== url)) {
-    await discard(response);
-    return unavailable();
-  }
+  const response = await send(transport, url, init);
   if (response.status === status || (optional && response.status === 404)) return response;
   await discard(response);
   const limited =
@@ -383,7 +329,7 @@ export function createGithubPublication(transport: typeof fetch = fetch) {
     const [owner, name] = target.fullName.split("/");
     if ((await json(await api("/user", writer, signal), actor)).id !== writer.authorId) denied();
     const info = await json(await api(path, writer, signal), repo);
-    if (!sameRepo(info, target) || !info.permissions.push || info.archived || info.disabled)
+    if (!matchesRepo(info, target) || !info.permissions.push || info.archived || info.disabled)
       denied();
     const graph = await json(
       await api("/graphql", writer, signal, {

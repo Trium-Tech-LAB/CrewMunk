@@ -11,8 +11,10 @@ import {
 } from "@crewmunk/contracts";
 import { hashCanonical } from "@crewmunk/domain";
 import { z } from "zod";
-import { GitReaderError, githubNumericId, readGithubJson } from "./git-reader.js";
+import { GitReaderError, githubNumericId } from "./git-reader.js";
 import type { PrTarget } from "./github-pr.js";
+import { readGitlabJson as json } from "./gitlab-api.js";
+import { usableMergeGate } from "./tracked-pull.js";
 
 const { visibility, branch: ref } = ProjectRepositorySchema.shape;
 const { repositoryId: id, repository: fullName } = GitOriginSchema.shape;
@@ -73,7 +75,7 @@ const gateSchema = z.strictObject({
 });
 export type MergeGate = z.infer<typeof gateSchema>;
 
-const embedded = z.object({
+export const embedded = z.object({
   id: githubNumericId,
   full_name: fullName,
   private: z.boolean(),
@@ -142,13 +144,13 @@ const outcome = z.discriminatedUnion("outcome", [
 /** The authenticated guard definitively recorded this exact operation as rejected without a write. */
 export class MergeRejected extends GitReaderError {}
 
-function unavailable(): never {
+export function unavailable(): never {
   throw new GitReaderError("UNAVAILABLE");
 }
-function denied(): never {
+export function denied(): never {
   throw new GitReaderError("DENIED");
 }
-function changed(): never {
+export function changed(): never {
   throw new GitReaderError("BRANCH_CHANGED");
 }
 
@@ -221,7 +223,7 @@ function matchesChallenge(data: z.infer<typeof echo>, nonce: string, target: Bou
   );
 }
 
-function matchesRepo(actual: z.infer<typeof embedded>, expected: PrTarget) {
+export function matchesRepo(actual: z.infer<typeof embedded>, expected: PrTarget) {
   return (
     actual.id === expected.id &&
     actual.full_name === expected.fullName &&
@@ -230,27 +232,12 @@ function matchesRepo(actual: z.infer<typeof embedded>, expected: PrTarget) {
   );
 }
 
-function permitted(gate: MergeGate) {
-  return gate.checksPassed && gate.reviewsApproved && gate.protected && gate.independent;
-}
-
-function discard(response: Response) {
+export function discard(response: Response) {
   return response.body?.cancel().catch(() => undefined);
 }
 
-async function json<T extends z.ZodType>(
-  response: Response,
-  schema: T,
-  limit: number,
-): Promise<z.output<T>> {
-  try {
-    return schema.parse(await readGithubJson(response, limit));
-  } catch {
-    return unavailable();
-  }
-}
-
-async function exchange(transport: typeof fetch, url: string, init: RequestInit) {
+/** One GitHub call: no redirect, no cookie, no cache, and the final URL must be the one asked. */
+export async function exchange(transport: typeof fetch, url: string, init: RequestInit) {
   let response: Response;
   try {
     response = await transport(url, {
@@ -494,12 +481,13 @@ export function createMergeGuard(forge: Forge, transport: typeof fetch) {
         typeof beforeSend !== "function"
       )
         return denied();
-      if (input.pull.state !== "open" || !permitted(gate.data)) return changed();
+      if (input.pull.state !== "open" || !usableMergeGate(gate.data)) return changed();
       const config = guardConfig(forge);
       if (!config) return unavailable();
       const current = await qualifyBound(config, target);
       if (!current) return unavailable();
-      if (!permitted(current) || current.ruleDigest !== gate.data.ruleDigest) return changed();
+      if (!usableMergeGate(current) || current.ruleDigest !== gate.data.ruleDigest)
+        return changed();
       await beforeSend();
       // This PUT delegates the comparison and independent controls at the instant of the write.
       return (

@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { WorkCard } from "./decision-card";
 import { fmt, t } from "./i18n";
 import { type WorkflowOperation, createWorkflowClient } from "./workflow-api";
-import { commandKey, invalidReturn } from "./workflow-values";
+import { commandKey } from "./workflow-values";
 
 export function WorkflowHandover({
   projectId,
@@ -153,7 +153,6 @@ export function WorkflowHandover({
           action,
           async (client) => {
             const { request } = await client.request(requestId);
-            if (request.id !== requestId) throw invalidReturn();
             return request;
           },
           onAdopt,

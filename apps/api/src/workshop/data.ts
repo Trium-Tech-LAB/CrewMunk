@@ -360,16 +360,7 @@ export function registerDataRoutes(
           const row = (
             await client.query(
               "INSERT INTO workshop_messages(id,conversation_id,sequence,role,text,created_at,request_key,request_payload_hash) VALUES($1,$2,$3,'user',$4,clock_timestamp(),$5,$6) RETURNING *",
-              [
-                randomUUID(),
-                conversationId,
-                sequence,
-                body.text,
-                body.requestKey,
-                hashText(
-                  canonicalJson({ expectedRevision: body.expectedRevision, text: body.text }),
-                ),
-              ],
+              [randomUUID(), conversationId, sequence, body.text, body.requestKey, fingerprint],
             )
           ).rows[0];
           await client.query(
@@ -526,17 +517,7 @@ export function registerDataRoutes(
                 ],
               )
             ).rows[0];
-            return AttachmentResponseSchema.parse({
-              attachment: {
-                id: row.id,
-                name: row.name,
-                mediaType: row.media_type,
-                byteLength: row.byte_length,
-                sha256: row.sha256,
-                createdAt: row.created_at.toISOString(),
-                revoked: false,
-              },
-            });
+            return AttachmentResponseSchema.parse({ attachment: attachmentDto(row) });
           },
           () => {
             // The row may be committed even if the acknowledgement is lost. Startup reconciles the file.

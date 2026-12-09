@@ -109,17 +109,8 @@ export const shell = {
   "project.workflowUnavailable": "Requests are not available on this server.",
   "project.originUnavailable":
     "The starting repository cannot be read. You can continue this project's brief.",
-  "access.membersTitle": "Project access",
-  "access.noMembers": "The service returned no membership.",
-  "access.you": " · you",
-  "access.manage": "Access management",
-  "access.contribute": "Request contribution",
-  "access.read": "Read",
   "access.removeLabel": "Remove access for {name}",
   "access.remove": "Remove access",
-  "access.scopeTitle": "Your access scope",
-  "access.scopeHint":
-    "Managing members and invitations is not allowed for your identity on this project.",
   "access.removing": "Removing access…",
   "access.removed": "Access was removed and pending invitations were cancelled.",
   "access.nothingToRemove": "No active access or pending invitation to remove.",

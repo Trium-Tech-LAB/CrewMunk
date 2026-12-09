@@ -658,10 +658,6 @@ export class WorkflowWorker {
     }
   }
 
-  private async authorityHolds(c: PoolClient, r: Record<string, unknown>) {
-    return !(await this.lostAuthority(c, r));
-  }
-
   private async stopIfRevoked(c: PoolClient, r: Record<string, unknown>, cost?: number) {
     const reason = await this.lostAuthority(c, r);
     if (!reason) return false;
@@ -684,7 +680,7 @@ export class WorkflowWorker {
         const current =
           (await this.tx(
             id,
-            async (c, r) => this.ownsClaim(r, token) && (await this.authorityHolds(c, r)),
+            async (c, r) => this.ownsClaim(r, token) && !(await this.lostAuthority(c, r)),
             true,
             false,
           )) ||

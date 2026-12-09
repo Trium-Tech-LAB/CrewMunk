@@ -93,10 +93,6 @@
   font-size: 16px;
   font-weight: 650;
 }
-.pane .project-team {
-  padding: 0;
-  border: 0;
-}
 /* The layer heads each section, so the section's own block loses its rule and padding. */
 .pane > .work-section {
   padding-block: 0;

@@ -291,7 +291,11 @@ export function createWorkflowClient(projectId: string, signal: AbortSignal) {
       ),
     submit: (body: E3SubmitRequestBody) => json(`${base}/requests`, RequestResponse, "POST", body),
     requests: () => json(`${base}/requests`, RequestsResponse),
-    request: (id: string) => json(requestPath(id), RequestResponse),
+    request: async (id: string) => {
+      const response = await json(requestPath(id), RequestResponse);
+      if (response.request.id !== id) throw invalidReturn();
+      return response;
+    },
     // TASK-KANBAN K2: one card per task of the project's open plans, read without a lock.
     taskBoard: () => json(`${base}/task-board`, TaskBoardResponse),
     revision: (id: string, revision: number) =>

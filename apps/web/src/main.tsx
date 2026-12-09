@@ -1,14 +1,12 @@
 import "./style.css";
-import {
-  type CreateInvitationResponse,
-  E3RequestsResponseSchema,
-  type IdeaBriefResponse,
-  type MembersResponse,
-  type OrganizationDto,
-  type ProjectDto,
-  type SecondFactorEnrolment as SecondFactorSetup,
-  type SessionResponse,
-  tolerant,
+import type {
+  CreateInvitationResponse,
+  IdeaBriefResponse,
+  MembersResponse,
+  OrganizationDto,
+  ProjectDto,
+  SecondFactorEnrolment as SecondFactorSetup,
+  SessionResponse,
 } from "@crewmunk/contracts";
 import {
   type FormEvent,
@@ -21,7 +19,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { ApiError, api, requestJson } from "./api";
+import { ApiError, api } from "./api";
 import { ChatScreen } from "./chat";
 import { ComingSoon } from "./coming-soon";
 import { type MessageKey, compare, getLocale, setLocale, subscribeLocale, t } from "./i18n";
@@ -882,14 +880,12 @@ function App() {
   useEffect(() => {
     if (!projectId || workflowOpen) return;
     const reading = new AbortController();
-    requestJson(
-      `/api/e3/projects/${encodeURIComponent(projectId)}/requests`,
-      tolerant(E3RequestsResponseSchema),
-      reading.signal,
-    ).then(
-      ({ requests }) => setCounted({ projectId, count: needsYouCount(requests) }),
-      () => {},
-    );
+    createWorkflowClient(projectId, reading.signal)
+      .requests()
+      .then(
+        ({ requests }) => setCounted({ projectId, count: needsYouCount(requests) }),
+        () => {},
+      );
     return () => reading.abort();
   }, [projectId, workflowOpen]);
 

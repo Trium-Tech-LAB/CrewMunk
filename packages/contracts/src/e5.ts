@@ -114,4 +114,3 @@ export const E5PreviewBodySchema = z.strictObject({ build: z.enum(["base", "cand
 export const E5PreviewResponseSchema = z.object({
   url: z.string().regex(/^\/api\/e5\/preview\/open\/[\w-]{43}$/),
 });
-export type E5ResultResponse = z.infer<typeof E5ResultResponseSchema>;

@@ -21,7 +21,6 @@ import {
 import { fmt, t } from "./i18n";
 import type { SubjectFacts } from "./next-action";
 import { type StepAction, SubjectStatus, stepState } from "./subject-status";
-import type { WorkflowClient } from "./workflow-api";
 import { WorkflowDecisionPanel, type WorkflowMutation } from "./workflow-decision-panel";
 import { planActionLabels, requestStateLabel } from "./workflow-labels";
 import { WorkflowPlanEditor } from "./workflow-plan-editor";

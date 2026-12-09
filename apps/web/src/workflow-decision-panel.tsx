@@ -642,13 +642,7 @@ export function WorkflowDecisionPanel({
                 <select
                   value={rule.mode}
                   onChange={(event) =>
-                    setRule({
-                      mode: event.target.value as E3DecisionRule["mode"],
-                      reviewerIds: [],
-                      businessReviewerIds: [],
-                      technicalReviewerIds: [],
-                      independent: true,
-                    })
+                    setRule({ ...emptyRule, mode: event.target.value as E3DecisionRule["mode"] })
                   }
                 >
                   {(["named", "one_of", "two_distinct", "business_and_technical"] as const).map(

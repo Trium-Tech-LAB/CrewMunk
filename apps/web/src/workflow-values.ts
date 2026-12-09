@@ -1,7 +1,6 @@
 import {
   type E3PlanPayload,
   type E3RequestDto,
-  type E3RunDto,
   type E3SubmissionPreviewDto,
   canonicalJson,
 } from "@crewmunk/contracts";
@@ -81,17 +80,6 @@ export function commandKey(
   const key = crypto.randomUUID();
   keys.set(slot, { payload: serialized, key });
   return key;
-}
-export function mergeWorkflowRun(old: E3RunDto, received: E3RunDto) {
-  if (
-    old.id !== received.id ||
-    old.taskKey !== received.taskKey ||
-    old.planRevision !== received.planRevision
-  )
-    throw invalidReturn();
-  if (!["queued", "running"].includes(old.state)) return old;
-  if (old.state === "running" && received.state === "queued") return old;
-  return received;
 }
 export function mergeWorkflowRequest(old: E3RequestDto, received: E3RequestDto) {
   if (old.id !== received.id) throw invalidReturn();

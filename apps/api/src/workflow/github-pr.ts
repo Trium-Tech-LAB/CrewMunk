@@ -49,7 +49,7 @@ const pull = z.object({
   additions: count,
   deletions: count,
 });
-const filename = z
+export const filename = z
   .string()
   .min(1)
   .max(prPatchLimits.filenameChars)
@@ -80,7 +80,7 @@ const githubAccount = z.object({ id: githubNumericId });
 const reviewMarker =
   /<!-- crewmunk-review:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12} -->$/;
 
-function validText(value: string) {
+export function validText(value: string) {
   return !value.includes("\0") && !/\p{Cs}/u.test(value);
 }
 

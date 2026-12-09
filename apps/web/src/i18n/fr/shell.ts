@@ -115,17 +115,8 @@ export const shell = {
   "project.workflowUnavailable": "Les demandes ne sont pas disponibles sur ce serveur.",
   "project.originUnavailable":
     "La lecture du dépôt de départ est indisponible. Vous pouvez continuer le cadrage de ce projet.",
-  "access.membersTitle": "Accès au projet",
-  "access.noMembers": "Aucune appartenance n’a été renvoyée par le service.",
-  "access.you": " · vous",
-  "access.manage": "Gestion des accès",
-  "access.contribute": "Contribution aux demandes",
-  "access.read": "Lecture",
   "access.removeLabel": "Retirer l’accès de {name}",
   "access.remove": "Retirer l’accès",
-  "access.scopeTitle": "Périmètre de votre accès",
-  "access.scopeHint":
-    "La gestion des membres et des invitations n’est pas autorisée pour votre identité sur ce projet.",
   "access.removing": "Retrait de l’accès…",
   "access.removed": "L’accès a été retiré et les invitations en attente ont été annulées.",
   "access.nothingToRemove": "Aucun accès actif ou invitation en attente à retirer.",

@@ -108,7 +108,6 @@ export const E2ErrorResponseSchema = z
     "Message d’erreur non contractuel.",
   );
 export type E2ErrorCode = z.infer<typeof E2ErrorCodeSchema>;
-export type E2ErrorResponse = z.infer<typeof E2ErrorResponseSchema>;
 export type CreateConversationBody = z.infer<typeof CreateConversationBodySchema>;
 export type AddMessageBody = z.infer<typeof AddMessageBodySchema>;
 export type SaveDraftBody = z.infer<typeof SaveDraftBodySchema>;
@@ -312,17 +311,8 @@ export const DraftResponseSchema = z.strictObject({
   conversationRevision: RevisionSchema,
 });
 export const AttemptResponseSchema = z.strictObject({ attempt: AttemptDtoSchema });
-export type SimulationProvenance = z.infer<typeof SimulationProvenanceSchema>;
-export type MessageDto = z.infer<typeof MessageDtoSchema>;
 export type AttemptDto = z.infer<typeof AttemptDtoSchema>;
 export type DraftDto = z.infer<typeof DraftDtoSchema>;
-export type ProfilesResponse = z.infer<typeof ProfilesResponseSchema>;
-export type ConversationsResponse = z.infer<typeof ConversationsResponseSchema>;
-export type SourcesResponse = z.infer<typeof SourcesResponseSchema>;
-export type AttachmentResponse = z.infer<typeof AttachmentResponseSchema>;
-export type MessageResponse = z.infer<typeof MessageResponseSchema>;
-export type DraftResponse = z.infer<typeof DraftResponseSchema>;
-export type AttemptResponse = z.infer<typeof AttemptResponseSchema>;
 
 /** canonical-json-v1: pure JSON bytes, with hashing left to the server. */
 export function canonicalJson(value: unknown): string {
@@ -521,12 +511,5 @@ export const ConversationResponseSchema = z.strictObject({
 export type InferenceManifest = z.infer<typeof InferenceManifestSchema>;
 export type ShareManifest = z.infer<typeof ShareManifestSchema>;
 export type PreviewDto = z.infer<typeof PreviewDtoSchema>;
-export type PreviewResponse = z.infer<typeof PreviewResponseSchema>;
 export type ConversationResponse = z.infer<typeof ConversationResponseSchema>;
-export type AccessGeneration = z.infer<typeof AccessGenerationSchema>;
 export type ConfirmPreviewBody = z.infer<typeof ConfirmPreviewBodySchema>;
-export type CancelAttemptBody = z.infer<typeof CancelAttemptBodySchema>;
-export type ConversationParams = z.infer<typeof ConversationParamsSchema>;
-export type AttachmentParams = z.infer<typeof AttachmentParamsSchema>;
-export type PreviewParams = z.infer<typeof PreviewParamsSchema>;
-export type AttemptParams = z.infer<typeof AttemptParamsSchema>;

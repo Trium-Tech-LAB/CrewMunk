@@ -1,10 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { lstat, mkdir, open, realpath } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { type Pool, assertDatabaseMigrationsCurrent, createDatabase } from "@crewmunk/db";
 import {
   type E2RuntimeConfig,
   createFixtureE2,
+  privateFile,
   validateArtifactRoot,
   validateE2RuntimeConfig,
 } from "./fixture-e2.js";
@@ -161,16 +163,7 @@ export async function assertE3FixtureIdentity(pool: Pool, instanceId: string): P
 
 export async function validateExistingFixtureE3(config: E3RuntimeConfig): Promise<void> {
   await validateArtifactRoot(config.artifactRoot);
-  const { readFile } = await import("node:fs/promises");
-  const stat = await lstat(config.fixturePath);
-  if (
-    !stat.isFile() ||
-    stat.isSymbolicLink() ||
-    (stat.mode & 0o777) !== 0o600 ||
-    stat.uid !== process.getuid?.()
-  )
-    throw new Error("Fixture privée E3 invalide.");
-  const fixture = JSON.parse(await readFile(config.fixturePath, "utf8")) as E3Fixture;
+  const fixture = JSON.parse(await privateFile(config.fixturePath)) as E3Fixture;
   const marker = JSON.parse(await readFile(join(config.artifactRoot, ".owner.json"), "utf8"));
   if (
     fixture.fixtureVersion !== 3 ||
@@ -205,8 +198,6 @@ export async function validateExistingFixtureE3(config: E3RuntimeConfig): Promis
 
 export async function readE3RuntimeConfig(file: string | undefined): Promise<E3RuntimeConfig> {
   if (!file) throw new Error("Contexte E3 privé requis.");
-  const { readFile } = await import("node:fs/promises");
-  const { fileURLToPath } = await import("node:url");
   const stat = await lstat(file);
   if (
     !stat.isFile() ||

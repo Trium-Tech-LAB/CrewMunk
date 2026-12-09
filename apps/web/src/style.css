@@ -970,15 +970,6 @@ textarea {
   margin-top: .4rem;
   color: var(--muted);
 }
-.project-overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(13rem, 23%);
-  gap: clamp(1.35rem, 3vw, 3rem);
-  align-items: start;
-}
-.overview-work {
-  min-width: 0;
-}
 .work-section {
   padding-block: 1.5rem;
   border-bottom: 1px solid var(--line);
@@ -1003,23 +994,6 @@ textarea {
   flex-wrap: wrap;
   margin-bottom: 1rem;
 }
-.project-team {
-  padding-left: 1.5rem;
-  border-left: 1px solid var(--line);
-  min-width: 0;
-}
-.project-team .section-heading {
-  align-items: center;
-  justify-content: space-between;
-}
-.project-team .member-row {
-  display: grid;
-  grid-template-columns: 1.85rem minmax(0, 1fr);
-  align-items: start;
-  gap: .45rem .65rem;
-  padding-block: .95rem;
-  border-top: 1px solid var(--line);
-}
 .initial {
   display: grid;
   place-items: center;
@@ -1042,27 +1016,6 @@ textarea {
   color: var(--muted);
   overflow-wrap: anywhere;
   font-size: .78rem;
-}
-/* The rights list has no initial: its single block spans the row instead of falling into the
-   1.85rem initial cell, where names and buttons went one letter per line. */
-.project-team .member-row > :only-child {
-  grid-column: 1 / -1;
-}
-.project-team .member-row li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 8px;
-  padding-block: 4px;
-  overflow-wrap: break-word;
-}
-.project-team .member-row .danger {
-  grid-column: 2;
-  justify-self: start;
-  min-height: 32px;
-  padding: .25rem .5rem;
-  font-size: .76rem;
 }
 .invite-form,
 .invitation-form {
@@ -1141,21 +1094,6 @@ textarea {
   gap: .65rem;
   flex-wrap: wrap;
   margin-top: 1rem;
-}
-@media (max-width: 1050px) {
-  .project-overview {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .project-team {
-    padding: 1rem 0;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-  .project-team .members {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-    column-gap: 1rem;
-  }
 }
 /* The sign-in page's top bar holds the mark, the place and two switches: under 1000 px they wrap. */
 @media (max-width: 1000px) {

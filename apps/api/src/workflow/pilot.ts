@@ -16,13 +16,12 @@ import { requireOpenAdmissions } from "../execution-maintenance.js";
 import type { ApplicationServices } from "../services.js";
 import { authority, generation, transaction } from "./data.js";
 import type { GitReader } from "./git-reader.js";
-import { type Authorize, currentGrants } from "./git-recipes.js";
+import { type Authorize, currentGrants, sendCandidateHtml } from "./git-recipes.js";
 import {
   type Observation,
   type PilotConfig,
   observePilot,
   pageDigest,
-  pilotPolicy,
   readPilotConfig,
   switchPilot,
 } from "./pilot-target.js";
@@ -324,17 +323,12 @@ export function registerPilot(
       };
     });
     await authorize(req, p);
-    return reply
-      .header("Cache-Control", "private, no-store")
+    reply
       .header("X-Pilot-Commit", page.sha)
       .header("X-Pilot-Build", page.build)
       .header("X-Pilot-Operation", page.operation)
-      .header("X-Pilot-Sha256", page.sha256)
-      .header("Content-Security-Policy", pilotPolicy)
-      .header("X-Content-Type-Options", "nosniff")
-      .header("Referrer-Policy", "no-referrer")
-      .type("text/html; charset=utf-8")
-      .send(page.html);
+      .header("X-Pilot-Sha256", page.sha256);
+    return sendCandidateHtml(reply, page.html);
   });
   app.post(`${route}/proposals`, { onRequest: s.access.gate(true) }, async (req, reply) => {
     const { projectId: p } = ProjectIdParamsSchema.parse(req.params);

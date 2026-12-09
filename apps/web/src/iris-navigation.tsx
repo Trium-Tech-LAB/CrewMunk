@@ -1,7 +1,6 @@
 import type { ProjectDto } from "@crewmunk/contracts";
 import {
   ArrowLeft,
-  Blocks,
   Brain,
   ChartColumn,
   ChevronRight,
@@ -25,15 +24,12 @@ import {
   type LucideIcon,
   MessagesSquare,
   Palette,
-  PanelLeft,
   Plus,
-  RadioTower,
   Rocket,
   ShieldCheck,
   SlidersHorizontal,
   TriangleAlert,
   Users,
-  Vault,
 } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { isolate } from "./chat-layout";
@@ -44,20 +40,15 @@ import { type Area, type Locator, chatLocator, formatLocator } from "./locator";
 // call sites stable; each maps to the icon DIRECTION names for that use.
 const icons = {
   chat: MessagesSquare,
-  board: Inbox,
   inbox: Inbox,
   work: GitBranch,
   branches: GitFork,
   language: Languages,
   review: ListChecks,
-  menu: PanelLeft,
   folder: Folder,
   team: Users,
   settings: SlidersHorizontal,
-  apps: Blocks,
-  channels: RadioTower,
   usage: ChartColumn,
-  vault: Vault,
   appearance: Palette,
   expert: FlaskConical,
   memory: Brain,

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "@crewmunk/db";
 import { WorkflowError } from "@crewmunk/domain";
-import { lockAttributedBudget } from "./plan-budget.js";
+import { lockAttributedBudget, validObservedCost } from "./plan-budget.js";
 
 export type EffectEnvelope = {
   id: string;
@@ -45,10 +45,6 @@ type Observation =
 const maxStoredCents = 2_147_483_647;
 const keyPattern = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,79}$/;
 const digestPattern = /^[a-f0-9]{64}$/;
-
-function validCents(value: number) {
-  return Number.isInteger(value) && value >= 0 && value <= maxStoredCents;
-}
 
 // Callers start the transaction and take the project lock before consulting this ledger.
 // The worker separately checks the current actor, exact subject, shared caps and resource owner.
@@ -143,7 +139,7 @@ export async function reserveEffectEnvelope(
   generation: string,
   { parentId = null, key, maxCents }: EnvelopeInput,
 ) {
-  if (!keyPattern.test(key) || !validCents(maxCents) || maxCents === 0)
+  if (!keyPattern.test(key) || !validObservedCost(maxCents) || maxCents === 0)
     throw new WorkflowError("REQUEST_CONFLICT");
   const budget = await lockRunningEnvelope(c, runId, generation);
   const {
@@ -180,7 +176,7 @@ export async function prepareEffectIntent(
     // Migration 0047 also binds the kind to the run's execution mode.
     !["append_fixture_marker", "go_pilot_call"].includes(kind) ||
     ![targetHash, scopeHash, inputHash].every((hash) => digestPattern.test(hash)) ||
-    !validCents(maxCents) ||
+    !validObservedCost(maxCents) ||
     maxCents === 0
   )
     throw new WorkflowError("REQUEST_CONFLICT");
@@ -287,7 +283,7 @@ export async function observeEffectIntent(
 ) {
   if (
     !digestPattern.test(observationHash) ||
-    (costCents !== undefined && (state !== "observed" || !validCents(costCents)))
+    (costCents !== undefined && (state !== "observed" || !validObservedCost(costCents)))
   )
     throw new WorkflowError("REQUEST_CONFLICT");
   const run = await lockRun(c, runId);

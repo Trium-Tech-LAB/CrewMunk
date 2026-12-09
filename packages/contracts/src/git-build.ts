@@ -93,7 +93,6 @@ export const DesignateGitValidatorBodySchema = z.strictObject({
   validatorId: actor,
   expectedRevision: z.int().nonnegative(),
 });
-export type DesignateGitValidatorBody = z.infer<typeof DesignateGitValidatorBodySchema>;
 export const AssessGitBuildBodySchema = z.strictObject({
   kind: z.enum(["technical", "accept"]),
   buildId: z.uuid(),

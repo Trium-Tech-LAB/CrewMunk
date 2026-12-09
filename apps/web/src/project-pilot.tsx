@@ -7,7 +7,7 @@ import {
   type PilotState,
   PilotStateSchema,
 } from "@crewmunk/contracts";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, requestJson } from "./api";
 import { Actions, DecisionCard, Digest, type Outcome } from "./decision-card";
 import { fmt, t } from "./i18n";

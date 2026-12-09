@@ -29,6 +29,7 @@ import {
   packetCurrent,
   questionHash,
   readTransaction,
+  requestHasUnresolvedRun,
   requestHasUnresolvedRunSql,
   requestRow,
   revisionNumber,
@@ -331,6 +332,19 @@ export function registerWorkflowRoutes(
     return false;
   }
   // A command acts on the request as its caller read it, still open, with no run in flight.
+  // Who may amend or cancel a request: a workflow manager, or its author with the submit right.
+  async function requireAmend(
+    c: PoolClient,
+    row: Awaited<ReturnType<typeof requestRow>>,
+    u: string,
+  ) {
+    const p = String(row.project_id);
+    if (
+      !(await authority(c, p, u, "project.manage_workflow")) &&
+      !(row.author_id === u && (await authority(c, p, u, "project.submit_requests")))
+    )
+      throw new E1Error("FORBIDDEN");
+  }
   async function assertOpen(
     c: PoolClient,
     row: Awaited<ReturnType<typeof requestRow>>,
@@ -417,14 +431,7 @@ export function registerWorkflowRoutes(
     },
   );
   mutator("revision", "PUT", C.E3RevisionBodySchema, undefined, async (c, row, u, b) => {
-    if (
-      !(await authority(c, String(row.project_id), u, "project.manage_workflow")) &&
-      !(
-        row.author_id === u &&
-        (await authority(c, String(row.project_id), u, "project.submit_requests"))
-      )
-    )
-      throw new E1Error("FORBIDDEN");
+    await requireAmend(c, row, u);
     if (Number(row.revision) >= C.E3Limits.requestRevisions)
       throw new WorkflowError("LIMIT_EXCEEDED", "requestRevisions");
     const old = (
@@ -944,20 +951,10 @@ export function registerWorkflowRoutes(
     true,
   );
   mutator("cancel", "POST", C.E3CancelRequestBodySchema, undefined, async (c, row, u) => {
-    if (
-      !(await authority(c, String(row.project_id), u, "project.manage_workflow")) &&
-      !(
-        row.author_id === u &&
-        (await authority(c, String(row.project_id), u, "project.submit_requests"))
-      )
-    )
-      throw new E1Error("FORBIDDEN");
+    await requireAmend(c, row, u);
     // Cancellation would hide a live process, unknown effect or unsettled cost; reconcile first.
-    const held = await c.query<{ unresolved: boolean }>(
-      `SELECT ${requestHasUnresolvedRunSql} AS unresolved FROM workflow_requests r WHERE r.id=$1`,
-      [row.id],
-    );
-    if (held.rows[0]?.unresolved) throw new WorkflowError("CAPACITY_BUSY");
+    if (await requestHasUnresolvedRun(c, String(row.project_id), String(row.id)))
+      throw new WorkflowError("CAPACITY_BUSY");
     await c.query(
       "UPDATE workflow_requests SET state='cancelled',cancelled_at=clock_timestamp() WHERE id=$1",
       [row.id],

@@ -18,6 +18,7 @@ import { E1Error } from "../access.js";
 import type { ApplicationServices } from "../services.js";
 import { accessAdministrator, authority, generation, transaction } from "./data.js";
 import { type GitReader, GitReaderError } from "./git-reader.js";
+import { pilotPolicy } from "./pilot-target.js";
 
 export const buildFields =
   "b.id,b.sha,b.created_at,b.status,b.reason,b.exit_code,b.sha256,b.correction_request_id";
@@ -491,10 +492,7 @@ export function sendCandidateHtml(reply: FastifyReply, html: string) {
     .header("Cache-Control", "private, no-store")
     .header("X-Content-Type-Options", "nosniff")
     .header("Referrer-Policy", "no-referrer")
-    .header(
-      "Content-Security-Policy",
-      "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
-    )
+    .header("Content-Security-Policy", pilotPolicy)
     .type("text/html; charset=utf-8")
     .send(html);
 }
