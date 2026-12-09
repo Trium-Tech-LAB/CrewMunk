@@ -5,6 +5,8 @@ import {
   E6DocumentCommandSchema,
   E6DocumentResponseSchema,
   E6DocumentRevisionResponseSchema,
+  E6ReferenceExcerptLength,
+  E6ReferenceHighlight,
 } from "@crewmunk/contracts";
 import { WorkflowError } from "@crewmunk/domain";
 import Fastify, { type FastifyRequest } from "fastify";
@@ -12,7 +14,7 @@ import { expect, it } from "vitest";
 import type { z } from "zod";
 import { AccessControl, E1Error } from "../src/access.js";
 import type { ApplicationServices } from "../src/services.js";
-import { registerWorkflowDocument } from "../src/workflow/document.js";
+import { boundedExcerpt, registerWorkflowDocument } from "../src/workflow/document.js";
 
 type Command = z.input<typeof E6DocumentCommandSchema>;
 type Mutation = Command extends infer C
@@ -384,5 +386,25 @@ it("valide le texte brut par taille UTF-8 et préserve ses octets", () => {
   expect(E6DocumentCommandSchema.parse({ ...command, text })).toMatchObject({ text });
   for (const invalid of ["", " \n\t ", "x\0", "x\ud800", "🚀".repeat(4097)]) {
     expect(E6DocumentCommandSchema.safeParse({ ...command, text: invalid }).success).toBe(false);
+  }
+});
+
+it("E10-REF-02 bounds a reference excerpt in UTF-16 units without splitting a pair or a mark", () => {
+  const { start, end } = E6ReferenceHighlight;
+  expect(boundedExcerpt("court")).toBe("court");
+  const exact = "a".repeat(E6ReferenceExcerptLength);
+  expect(boundedExcerpt(exact)).toBe(exact);
+  // A pair straddles the cut: it is dropped whole.
+  const pair = boundedExcerpt(`${"a".repeat(E6ReferenceExcerptLength - 3)}🚀🚀`);
+  expect(pair).toBe(`${"a".repeat(E6ReferenceExcerptLength - 3)}…`);
+  for (const text of [
+    "🚀".repeat(E6ReferenceExcerptLength),
+    `${"a".repeat(E6ReferenceExcerptLength - 5)}${start}${"b".repeat(50)}${end}`,
+  ]) {
+    const cut = boundedExcerpt(text);
+    expect(cut.length).toBeLessThanOrEqual(E6ReferenceExcerptLength);
+    expect(cut).not.toMatch(/\p{Cs}/u);
+    expect(cut.endsWith("…")).toBe(true);
+    expect(cut.split(start).length).toBe(cut.split(end).length);
   }
 });

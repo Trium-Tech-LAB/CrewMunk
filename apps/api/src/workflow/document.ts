@@ -9,6 +9,8 @@ import {
   E6DocumentEventDataSchema,
   E6DocumentResponseSchema,
   E6DocumentRevisionResponseSchema,
+  E6ReferenceExcerptLength,
+  E6ReferenceHighlight,
   E6ReferenceSearchLimit,
   E6ReferenceSearchQuerySchema,
   E6ReferenceSearchResponseSchema,
@@ -307,6 +309,22 @@ function exposeDocument(
   };
 }
 
+// French elision ("l’archivage") splits at an ASCII apostrophe whatever the database's LC_CTYPE:
+// under the C locale every non-ASCII character counts as a letter, so the typographic apostrophes
+// become ASCII ones in the indexed text, the excerpt and the query.
+const elided = "’ʼ";
+// The excerpt's highlight marks are private-use characters, removed from the text beforehand, so a
+// client can tell them from the French quotation marks a document uses. The bound counts UTF-16
+// units, as the contract does, and never splits a surrogate pair or leaves a mark open.
+const { start: mark, end: unmark } = E6ReferenceHighlight;
+export function boundedExcerpt(text: string) {
+  if (text.length <= E6ReferenceExcerptLength) return text;
+  let cut = text.slice(0, E6ReferenceExcerptLength - 2);
+  if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
+  if (cut.lastIndexOf(mark) > cut.lastIndexOf(unmark)) cut += unmark;
+  return `${cut}…`;
+}
+
 export function registerWorkflowDocument(app: FastifyInstance, services: ApplicationServices) {
   const projectPath = "/api/e6/projects/:projectId";
   app.get(
@@ -369,11 +387,12 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
 
   // E10 lot 2: French text search over each request's latest accepted architecture draft, ranked
   // title first. The draft an acceptance accepted is the latest draft before it (an accept names
-  // the current draft's SHA-256). Withdrawn requests and drafts never accepted are not searched,
+  // the current draft's SHA-256); an acceptance of a plain draft, after the request left the
+  // architecture channel, never hides the ADR or contract accepted before it. Withdrawn requests and drafts never accepted are not searched,
   // so they reveal neither title nor text; the reader is any project reader, as for the register.
   app.get(`${projectPath}/references`, { onRequest: services.access.gate() }, async (req) => {
     const { projectId } = ProjectIdParamsSchema.parse(req.params);
-    const { q } = E6ReferenceSearchQuerySchema.parse(req.query);
+    const q = E6ReferenceSearchQuerySchema.parse(req.query).q.replace(/[’ʼ]/g, "'");
     return readTransaction(services, req, projectId, async (client, actorId) => {
       const { rows } = await client.query<
         RequestContext & {
@@ -397,6 +416,7 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
              ORDER BY d.version DESC LIMIT 1
            ) d
            WHERE a.project_id=$1 AND a.data->>'kind'='accept'
+             AND d.data ? 'architecture' AND d.data->>'sha256'=a.data->>'sha256'
            ORDER BY a.request_id,a.version DESC
          ), found AS (
            SELECT x.accept_actor,x.accepted_at,x.accept,x.draft_version,x.draft,
@@ -409,18 +429,23 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
              AND av.revision=(x.draft->>'requestRevision')::int
            CROSS JOIN websearch_to_tsquery('french',$2) query
            CROSS JOIN LATERAL (
-             SELECT setweight(to_tsvector('french',av.title),'A')
-               || setweight(to_tsvector('french',x.draft->>'text'),'B') AS doc
+             SELECT setweight(to_tsvector('french',translate(av.title,$6,$7)),'A')
+               || setweight(to_tsvector('french',translate(x.draft->>'text',$6,$7)),'B') AS doc
            ) t
-           WHERE r.cancelled_at IS NULL AND x.draft ? 'architecture'
-             AND x.draft->>'sha256'=x.accept->>'sha256' AND doc @@ query
+           WHERE r.cancelled_at IS NULL AND doc @@ query
            ORDER BY rank DESC,r.id LIMIT $3
          )
-         SELECT *,ts_headline('french',draft->>'text',query,
-           'StartSel=«,StopSel=»,MaxWords=30,MinWords=12,MaxFragments=2,FragmentDelimiter=" … "')
-           AS excerpt
+         SELECT *,ts_headline('french',translate(draft->>'text',$6||$4,$7),query,$5) AS excerpt
          FROM found ORDER BY rank DESC,id`,
-        [projectId, q, E6ReferenceSearchLimit],
+        [
+          projectId,
+          q,
+          E6ReferenceSearchLimit,
+          mark + unmark,
+          `StartSel=${mark},StopSel=${unmark},MaxWords=30,MinWords=12,MaxFragments=2,FragmentDelimiter=" … "`,
+          elided,
+          "''",
+        ],
       );
       const items = [];
       for (const row of rows) {
@@ -434,16 +459,17 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
         )
           throw new WorkflowError("CONTENT_UNAVAILABLE");
         const { response } = await readState(client, projectId, row, actorId);
-        const excerpt = [...row.excerpt];
         items.push({
           requestId: row.id,
           title: row.accepted_title,
           status:
-            response.draft?.version !== row.draft_version
-              ? "revision_pending"
-              : response.status === "accepted"
-                ? "accepted"
-                : "invalidated",
+            row.channel !== "architecture"
+              ? "archived"
+              : response.draft?.version !== row.draft_version
+                ? "revision_pending"
+                : response.status === "accepted"
+                  ? "accepted"
+                  : "invalidated",
           draftVersion: row.draft_version,
           requestRevision: draft.requestRevision,
           sha256: draft.sha256,
@@ -451,7 +477,7 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
           acceptedAt: iso(row.accepted_at),
           acceptedBy: row.accept_actor,
           ...(accept.withoutIndependentReview && { withoutIndependentReview: true }),
-          excerpt: excerpt.length > 1000 ? `${excerpt.slice(0, 999).join("")}…` : row.excerpt,
+          excerpt: boundedExcerpt(row.excerpt),
         });
       }
       return E6ReferenceSearchResponseSchema.parse({ items });

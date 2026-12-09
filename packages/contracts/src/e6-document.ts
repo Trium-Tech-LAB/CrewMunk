@@ -67,8 +67,12 @@ export const E6ArchitectureRegistryResponseSchema = z.strictObject({
 // E10 lot 2: French text search over the accepted architecture decisions and contracts of the
 // register. An item names the exact accepted draft (version, request revision, SHA-256) and its
 // status now: still accepted, no longer accepted as is (`invalidated`), or followed by a newer
-// draft (`revision_pending`). Withdrawn requests and drafts never accepted are not searched.
+// draft (`revision_pending`), or the request left the architecture channel (`archived`, as in the
+// register). Withdrawn requests and drafts never accepted are not searched. The excerpt marks each
+// match between E6ReferenceHighlight.start and .end, two private-use characters a source never holds.
 export const E6ReferenceSearchLimit = 10;
+export const E6ReferenceExcerptLength = 1000;
+export const E6ReferenceHighlight = { start: "\uE000", end: "\uE001" } as const;
 export const E6ReferenceSearchQuerySchema = z.strictObject({ q: plainText(200, true) });
 export const E6ReferenceSearchResponseSchema = z.strictObject({
   items: z
@@ -76,7 +80,7 @@ export const E6ReferenceSearchResponseSchema = z.strictObject({
       z.strictObject({
         requestId: z.uuid(),
         title: z.string().min(1).max(100),
-        status: z.enum(["accepted", "invalidated", "revision_pending"]),
+        status: z.enum(["accepted", "invalidated", "revision_pending", "archived"]),
         draftVersion: revision,
         requestRevision: revision,
         sha256,
@@ -84,7 +88,7 @@ export const E6ReferenceSearchResponseSchema = z.strictObject({
         acceptedAt: z.iso.datetime(),
         acceptedBy: id,
         withoutIndependentReview: z.literal(true).optional(),
-        excerpt: z.string().max(1000),
+        excerpt: z.string().max(E6ReferenceExcerptLength),
       }),
     )
     .max(E6ReferenceSearchLimit),
