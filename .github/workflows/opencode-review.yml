@@ -1,0 +1,62 @@
+# Non-author code review by OpenCode (owner's OpenCode Go subscription, GLM 5.3), a reviewer from
+# another vendor than the Claude sessions that write most pull requests. It posts its review as a
+# pull request comment; it never approves, never pushes and never gates the merge.
+#
+# Safety: the `pull_request` trigger only, so a fork's run gets no secret and this job skips it;
+# Dependabot and draft pull requests are skipped too. The token can read the code and write
+# comments only. The session is not shared (`share` defaults to true on public repositories).
+# The action is pinned to a full commit SHA; note that it installs the latest opencode CLI with
+# `curl https://opencode.ai/install | bash` at run time.
+#
+# Needs the repository secret OPENCODE_API_KEY (the OpenCode Go API key) and Actions permission
+# to run `anomalyco/opencode/github`.
+name: OpenCode review
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: OpenCode review (GLM)
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == false &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: anomalyco/opencode/github@17b79f4e0c16dcff200b0417567ed22aeb2d7166 # github-v1.2.28
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          model: opencode-go/glm-5.3
+          agent: plan
+          share: false
+          use_github_token: true
+          prompt: |
+            Review this pull request as an independent reviewer who did not write it. Read the
+            diff against the base branch and the surrounding code it relies on.
+            Report only real problems you can point to in the code: correctness bugs, security
+            or data leaks (other projects, withdrawn or private content, missing authorization),
+            broken invariants, missing or misleading tests, and contract or migration risks.
+            For each finding give: severity (blocking, non-blocking or nit), file:line, the
+            problem, and a concrete fix. Say explicitly when you found no blocking issue.
+            Do not change any file. Write the review in English.
