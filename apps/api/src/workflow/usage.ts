@@ -40,6 +40,8 @@ const runsSql = `
       THEN COALESCE(profile.qualified_at<=run.queued_at, false) END AS qualified,
     pos.committed_cents::text AS cents,
     COALESCE((
+      SELECT 'Vérification complémentaire · ' || ec.title FROM workflow_extra_checks ec
+      WHERE ec.id=run.extra_check_id), (
       SELECT task->>'title' FROM workflow_plans plan
       CROSS JOIN LATERAL jsonb_array_elements(plan.payload->'tasks') task
       WHERE plan.request_id=run.request_id AND plan.revision=run.plan_revision

@@ -503,6 +503,12 @@ test("E10 · contrôle retenu sur la galerie, inchangé d’une candidate à l�
         },
       });
       expect(r.plan?.revision).toBe(2);
+      // Retained but not approved yet: the card says the check applies only after approval.
+      await page.reload();
+      await chooseRequest(page, screen.title);
+      await toArea(page, "review");
+      await expect(card).toContainText(`Corriger le guide · ${check}`);
+      await expect(card).toContainText("Ce plan n’est pas encore approuvé");
       r = await ruleByAnotherManager(page, browser, project, r, fixture.identities.b.id);
       const reviewer = await browser.newContext({ locale: "fr-FR", serviceWorkers: "block" });
       const decider = await browser.newContext({ locale: "fr-FR", serviceWorkers: "block" });

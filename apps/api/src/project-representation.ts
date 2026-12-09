@@ -105,7 +105,14 @@ export function exposeWorkflowRequest(request: FastifyRequest, value: E3RequestD
   };
   if (supportsScreenRoutes(request)) return exposed;
   // N/N-1 (contract 2.11): an older client's strict schema refuses fields it does not know.
-  const { decision: _decision, reviewQueue: _queue, decided: _decided, ...legacy } = exposed;
+  const {
+    decision: _decision,
+    reviewQueue: _queue,
+    decided: _decided,
+    // E10 lot 4: an agent's extra checks are representation 3 only.
+    extraChecks: _extraChecks,
+    ...legacy
+  } = exposed;
   return {
     ...legacy,
     plan: value.plan && legacyPlan(request, value.plan),

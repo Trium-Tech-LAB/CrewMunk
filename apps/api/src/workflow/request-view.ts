@@ -38,6 +38,7 @@ import {
   user,
 } from "./data.js";
 // Runtime-only cycle: handover.ts imports this module, both use each other inside functions.
+import { extraCheckDtos } from "./extra-checks.js";
 import { suspendedTaskKeys } from "./handover.js";
 import { planBudget, sharedBudgetProjection, taskBudgetBlockReason } from "./plan-budget.js";
 import type { SnapshotStore } from "./storage.js";
@@ -615,7 +616,10 @@ async function requestView(
       })),
     ),
     questions: qDtos,
-    runs: runs.map(runDto),
+    // E10 lot 4: an extra check's own run is read with its check, never as a task attempt.
+    runs: runs.filter((run) => run.extra_check_id == null).map(runDto),
+    // Only a task run suggests checks: a request without runs reads none, at no query's cost.
+    extraChecks: runs.length > 0 ? await extraCheckDtos(c, id) : [],
     currentDecisionEligibility,
     decision,
     taskEligibility,

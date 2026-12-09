@@ -345,6 +345,91 @@ export const E3ExtraChecksSchema = z.strictObject({
   maxMinutes: z.int().min(1).max(E3ExtraChecksLimits.minutes),
   maxCostEur: euroLimit.nullable(),
 });
+// E10 lot 4 (PROJECT_MEMORY_PLAN.md §4): an extra check the agent of a task run suggests for the
+// candidate it produced: its family, what it checks, the decision it comes from and, when the
+// agent wrote the test, the test's digest. The scheduler decides each suggestion once. Admitted,
+// it runs as its own run within the task's approved envelope; otherwise it stays a proposal with
+// the reason. Representation 3 only.
+export const E3ExtraCheckTitleBytes = 200;
+export const E3ExtraCheckSourceSchema = z.strictObject({
+  requestId: id,
+  draftVersion: revision,
+  sha256: hash,
+});
+export const E3ExtraCheckSuggestionSchema = z.strictObject({
+  family: E3ExtraCheckFamilySchema,
+  title: text(E3ExtraCheckTitleBytes, true),
+  source: E3ExtraCheckSourceSchema.optional(),
+  testSha256: hash.optional(),
+});
+export const E3ExtraCheckSuggestionsSchema = z
+  .array(E3ExtraCheckSuggestionSchema)
+  .max(E3ExtraChecksLimits.checks);
+export const E3ExtraCheckReasonSchema = z.enum([
+  // The project proposes tests: nothing runs without the plan's usual circuit.
+  "MODE_PROPOSE",
+  // The plan, its approval or the run's candidate changed since the suggestion.
+  "REVISION_CONFLICT",
+  // The plan's approval lapsed (a reviewer lost the right, a vote changed) or was rejected.
+  "DECISION_REQUIRED",
+  // The request was cancelled after the suggestion: nothing new runs on it.
+  "REQUEST_CANCELLED",
+  // A reviewer's blocking question on the task is open: the members decide the check.
+  "QUESTION_BLOCKED",
+  // The member who admitted the task run lost the right, or the session or generation changed.
+  "AUTHORIZATION_CHANGED",
+  // The plan does not authorize this family, or the task already has its maximum of checks.
+  "SCOPE_EXCEEDED",
+  "COST_UNKNOWN",
+  "BUDGET_EXHAUSTED",
+  "PROFILE_UNAVAILABLE",
+  "LIMIT_EXCEEDED",
+  "UNAVAILABLE",
+]);
+export const E3ExtraCheckRunSchema = z.strictObject({
+  id,
+  state: z.enum([
+    "queued",
+    "running",
+    "simulated",
+    "completed",
+    "failed",
+    "cancelled",
+    "uncertain",
+  ]),
+  reason: z.string().max(40).nullable(),
+  queuedAt: time,
+  startedAt: time.nullable(),
+  finishedAt: time.nullable(),
+  // The digest of what the check produced, once it ran to its end.
+  artifactHash: hash.nullable(),
+});
+export const E3ExtraCheckDtoSchema = z
+  .strictObject({
+    id,
+    taskKey: key,
+    planRevision: revision,
+    parentRunId: id,
+    ordinal: z.int().min(1).max(E3ExtraChecksLimits.checks),
+    family: E3ExtraCheckFamilySchema,
+    title: text(E3ExtraCheckTitleBytes, true),
+    source: E3ExtraCheckSourceSchema.nullable(),
+    testSha256: hash.nullable(),
+    proposedAt: time,
+    decision: z.enum(["pending", "admitted", "proposed"]),
+    reason: E3ExtraCheckReasonSchema.nullable(),
+    settingsRevision: revision.nullable(),
+    run: E3ExtraCheckRunSchema.nullable(),
+  })
+  .refine(
+    (v) =>
+      v.decision === "pending"
+        ? v.reason === null && v.settingsRevision === null && v.run === null
+        : v.decision === "admitted"
+          ? v.reason === null && v.settingsRevision !== null && v.run !== null
+          : v.reason !== null && v.settingsRevision !== null && v.run === null,
+    "Décision de vérification complémentaire incohérente.",
+  );
 // The project's test setting the plan was written under; the approval binds it with the plan.
 export const E3PlanTestSettingsSchema = z.strictObject({
   mode: ProjectTestModeSchema,
@@ -643,6 +728,12 @@ export const E3RequestDtoSchema = E3RequestSummaryDtoSchema.extend({
   decisions: z.array(E3DecisionDtoSchema),
   questions: z.array(E3QuestionDtoSchema),
   runs: z.array(E3RunDtoSchema),
+  // E10 lot 4, representation 3 only: the extra checks suggested by this request's task runs;
+  // an admitted check's own run is listed here and not in `runs`.
+  extraChecks: z
+    .array(E3ExtraCheckDtoSchema)
+    .max(E3Limits.runsPerRequest * E3ExtraChecksLimits.checks)
+    .optional(),
   currentDecisionEligibility: E3DecisionEligibilitySchema,
   // Absent for older clients (representation 2), whose strict schema predates it.
   decision: E3DecisionStateSchema.optional(),
@@ -1113,6 +1204,9 @@ export type E3PlanPayload = z.infer<typeof E3PlanPayloadSchema>;
 export type E3TaskReference = z.infer<typeof E3TaskReferenceSchema>;
 export type E3ExtraChecks = z.infer<typeof E3ExtraChecksSchema>;
 export type E3ExtraCheckFamily = z.infer<typeof E3ExtraCheckFamilySchema>;
+export type E3ExtraCheckSuggestion = z.infer<typeof E3ExtraCheckSuggestionSchema>;
+export type E3ExtraCheckReason = z.infer<typeof E3ExtraCheckReasonSchema>;
+export type E3ExtraCheckDto = z.infer<typeof E3ExtraCheckDtoSchema>;
 export type E3PlanTestSettings = z.infer<typeof E3PlanTestSettingsSchema>;
 export type E3PlanBudget = z.infer<typeof E3PlanBudgetSchema>;
 // canonical-json-v1 encodes integers. Plans without monetary fields keep their original digest.

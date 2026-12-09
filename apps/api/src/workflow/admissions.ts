@@ -15,6 +15,7 @@ import { assertSimulationAdmission } from "../simulation-admissions.js";
 import { reserveWorkflowSlot } from "./capacity.js";
 import { authority, generation, outbox, runDto, updateRequestRunState, version } from "./data.js";
 import { assertEffortPriced, pilotAffordable } from "./effort-price.js";
+import { decideExtraCheck, pendingExtraChecks } from "./extra-checks.js";
 import {
   type GoPilotConfig,
   assertGoPilotAdmission,
@@ -89,6 +90,8 @@ const MAX_REFUSED_WAIT_MS = 64_000;
 export class WorkflowAdmissions {
   // Per plan revision; one the scheduler has not tried for a full wait past its own is forgotten.
   private readonly refused = new Map<string, { until: number; wait: number }>();
+  // E10 lot 4: pending extra checks whose decision failed unexpectedly, until when to skip them.
+  private readonly stuckChecks = new Map<string, number>();
   constructor(
     private readonly s: ApplicationServices,
     private readonly store: SnapshotStore,
@@ -134,7 +137,12 @@ export class WorkflowAdmissions {
     const businessProof = task.businessDependencyHash ?? null;
     if ((body.businessDependencyHash ?? null) !== businessProof)
       throw new WorkflowError("REVISION_CONFLICT");
-    if (request.runs.length >= E3Limits.runsPerRequest)
+    // The request's views leave the extra checks' runs out; the cap counts every run (PR 25 review).
+    const total = await c.query(
+      "SELECT count(*)::int AS n FROM workflow_runs WHERE request_id=$1",
+      [request.id],
+    );
+    if (total.rows[0].n >= E3Limits.runsPerRequest)
       throw new WorkflowError("LIMIT_EXCEEDED", "runsPerRequest");
     const pilot = this.pilot;
     const planned = request.plan?.payload.tasks.find((item) => item.key === taskKey) ?? {};
@@ -242,8 +250,41 @@ export class WorkflowAdmissions {
     return true;
   }
 
+  // E10 lot 4: each suggested extra check is decided once, in its own transaction; one that must
+  // wait (a lock, the slot, a drain) stays pending for a later sweep.
+  private async decideExtraChecks(c: PoolClient, assertHealthy: () => void) {
+    const now = Date.now();
+    for (const [id, until] of this.stuckChecks) if (until < now) this.stuckChecks.delete(id);
+    for (const pending of await pendingExtraChecks(c, [...this.stuckChecks.keys()])) {
+      assertHealthy();
+      await c.query("BEGIN");
+      try {
+        await c.query("SET LOCAL lock_timeout='500ms'; SET LOCAL statement_timeout='500ms'");
+        await decideExtraCheck(c, pending, {
+          s: this.s,
+          store: this.store,
+          boss: this.boss,
+          parallelWorkers: this.parallelWorkers,
+          metered: Boolean(this.pilot),
+        });
+        assertHealthy();
+        await c.query("COMMIT");
+      } catch (error) {
+        await c.query("ROLLBACK");
+        assertHealthy();
+        // A lock or statement timeout leaves the check pending for the next sweep. Any other
+        // failure sets this one check aside for a while, so it never starves the plan sweep
+        // that follows (PR 25 review); it stays pending, never decided by an error.
+        const code = (error as { code?: string }).code;
+        if (code !== "55P03" && code !== "57014")
+          this.stuckChecks.set(pending.id, Date.now() + MAX_REFUSED_WAIT_MS);
+      }
+    }
+  }
+
   async schedule(c: PoolClient, assertHealthy: () => void) {
     assertHealthy();
+    await this.decideExtraChecks(c, assertHealthy);
     const { rows } = await c.query<PendingPlan>(
       `SELECT r.project_id AS "projectId",p.request_id AS "requestId",p.revision,
         p.author_id AS actor,p.delegated_session_id AS session,p.delegated_generation AS generation

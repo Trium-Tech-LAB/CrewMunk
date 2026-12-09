@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
+  type E3ExtraCheckSuggestion,
+  E3ExtraCheckSuggestionsSchema,
   type E3PlanPayload,
   type E3SimulationReceipt,
   E3SimulationReceiptSchema,
@@ -39,6 +41,11 @@ import {
   readEffectRunCost,
   settleTerminalEffectRun,
 } from "./effect-settlement.js";
+import {
+  extraCheckHoldCents,
+  recordExtraCheckSuggestions,
+  requireAutomaticTests,
+} from "./extra-checks.js";
 import type { GoPilotCalls } from "./go-pilot-executor.js";
 import {
   GO_PILOT_EXECUTOR_PROTOCOL,
@@ -95,8 +102,9 @@ function contextFailure(error: unknown) {
   return authorityStop(error) ?? "CONTEXT_CHANGED";
 }
 
-type RecipeResult = { text: string; costCents?: number };
-type LocalOutcome = { text?: string; costCents?: number };
+// E10 lot 4: a task run's agent may suggest extra checks for its candidate (never a check's run).
+type RecipeResult = { text: string; costCents?: number; extraChecks?: unknown };
+type LocalOutcome = { text?: string; costCents?: number; extraChecks?: E3ExtraCheckSuggestion[] };
 type LocalExecution = {
   input: RecipePlanInput;
   stopped: Promise<LocalOutcome>;
@@ -396,6 +404,7 @@ export class WorkflowWorker {
       },
       isGoPilotRun(r.execution_mode),
     );
+    if (r.extra_check_id != null) await requireAutomaticTests(c, projectId);
   }
 
   private async context(c: PoolClient, r: Record<string, unknown>) {
@@ -420,6 +429,8 @@ export class WorkflowWorker {
     )
       throw new WorkflowError("REVISION_CONFLICT");
     const projectId = String(r.project_id);
+    if (r.extra_check_id != null)
+      return this.extraCheckContext(c, r, plan.payload as E3PlanPayload, plan.sha256);
     const actorId = String(r.actor_id);
     const proofFor = acceptedTaskProof(c, this.services, projectId, actorId);
     const view = await dto(
@@ -452,6 +463,46 @@ export class WorkflowWorker {
       new Date(r.lease_until as Date).getTime() - GO_PILOT_LEASE_MARGIN_SECONDS * 1000;
     return { task, planHash: plan.sha256, pins, deadline };
   }
+  // E10 lot 4: an extra check runs on its task's candidate, within the task's approved envelope,
+  // only while that task run stands and the hold admitted for it is still the envelope's share.
+  private async extraCheckContext(
+    c: PoolClient,
+    r: Record<string, unknown>,
+    payload: E3PlanPayload,
+    planHash: string,
+  ): Promise<RecipePlanInput> {
+    const check = (
+      await c.query(
+        `SELECT ec.*,p.task_key AS parent_task_key,p.state AS parent_state
+         FROM workflow_extra_checks ec JOIN workflow_runs p ON p.id=ec.parent_run_id
+         WHERE ec.id=$1 AND ec.decision='admitted' AND p.request_id=$2 AND p.plan_revision=$3`,
+        [r.extra_check_id, r.request_id, r.plan_revision],
+      )
+    ).rows[0];
+    if (!check || check.parent_state !== "simulated") throw new WorkflowError("REVISION_CONFLICT");
+    const task = payload.tasks.find((t) => t.key === check.parent_task_key);
+    const envelope = task?.extraChecks;
+    if (!task || !envelope || !envelope.families.includes(check.family))
+      throw new WorkflowError("PLAN_INVALID");
+    if (
+      r.budget_spent_cents !== null ||
+      r.budget_reserved_cents === null ||
+      r.budget_reserved_cents !== extraCheckHoldCents(envelope)
+    )
+      throw new WorkflowError("REVISION_CONFLICT");
+    await requireSharedBudget(c, String(r.project_id), r);
+    return {
+      task: {
+        key: task.key,
+        title: task.title,
+        deliverable: `Vérification complémentaire (${check.family})`,
+        criteria: [check.title],
+        dependencies: [],
+      },
+      planHash,
+    };
+  }
+
   private async terminal(
     c: PoolClient,
     r: Record<string, unknown>,
@@ -613,7 +664,13 @@ export class WorkflowWorker {
           const n = c.codePointAt(0) ?? 0;
           return n >= 0xd800 && n <= 0xdfff;
         });
-      return { text: validText ? result.text : undefined, costCents: result.costCents };
+      // Malformed suggestions are dropped; the run's own result stands.
+      const suggested = E3ExtraCheckSuggestionsSchema.safeParse(result.extraChecks ?? []);
+      return {
+        text: validText ? result.text : undefined,
+        costCents: result.costCents,
+        ...(suggested.success && suggested.data.length > 0 && { extraChecks: suggested.data }),
+      };
     } catch {
       // A pilot executor spends nothing itself: the relay sends no Go call without a granted
       // intent, so every charge is an intent's and stays held until that intent is known.
@@ -749,7 +806,8 @@ export class WorkflowWorker {
       }
       const receipt = E3SimulationReceiptSchema.parse({
         kind: "simulated",
-        taskKey: r.task_key,
+        // An extra check's run is keyed apart from its task; its receipt names the task.
+        taskKey: outcome.promote.task.key,
         planHash: outcome.promote.planHash,
         artifactHash: hashCanonical({ text: outcome.result.text }),
         externalCalls: 0,
@@ -758,6 +816,8 @@ export class WorkflowWorker {
         modelCostEur: null,
       });
       await this.terminal(c, stopped, "simulated", null, receipt, cost);
+      if (outcome.result.extraChecks && r.extra_check_id == null)
+        await recordExtraCheckSuggestions(c, id, outcome.result.extraChecks);
     });
   }
 

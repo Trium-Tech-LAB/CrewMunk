@@ -719,6 +719,8 @@ export function WorkflowE5Panel({
               projectId={projectId}
               plan={detail.plan}
               approved={detail.decision?.status === "approved"}
+              // The workspace lists the 100 most recently updated requests: an older decision
+              // shows a generic label, and its link still opens it.
               titleOf={(requestId) =>
                 requests.find((request) => request.id === requestId)?.title ??
                 t("planReferences.decision")
