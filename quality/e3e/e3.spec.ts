@@ -4,6 +4,7 @@ import {
   E3AdmitResponseSchema,
   E3ConfigResponseSchema,
   E3ErrorResponseSchema,
+  type E3RequestDto,
   E3RequestResponseSchema,
   E3RolesResponseSchema,
   E3SubmissionPreviewResponseSchema,
@@ -11,7 +12,7 @@ import {
   PreviewResponseSchema,
   ProjectTestSettingsSchema,
 } from "@crewmunk/contracts";
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 import { createDatabase } from "../../packages/db/dist/index.js";
 import { projectHeading } from "../e2e/project-rail.mjs";
 import { createTopic, editWorkshopDraft, workshop } from "../e2e/workshop-helpers.js";
@@ -840,15 +841,34 @@ test("plan lié : nouvelle version remappe seulement les arêtes locales et cons
   // UI-FLOW U2: a saved plan reads first; each change opens the editor again.
   const modify = article.getByRole("button", { name: "Modifier le plan", exact: true });
   const save = article.getByRole("button", { name: "Enregistrer le plan", exact: true });
+  // E10: the register is read when its section opens, not with the editor (counted from here).
+  const conventionsPath = `/api/e6/projects/${f.projects.a}/conventions`;
+  const referencesPath = `/api/e6/projects/${f.projects.a}/references`;
+  const registerPaths = [conventionsPath, referencesPath];
+  const registerReads: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (registerPaths.includes(pathname)) registerReads.push(pathname);
+  });
   await modify.click();
   await expect(save).toBeDisabled();
   await expect(article.getByText("Aucun changement à enregistrer.", { exact: true })).toBeVisible();
+  expect(registerReads).toEqual([]);
   // E10 lot 2c: the decisions and conventions open beside the plan; Enter there searches and
-  // neither changes nor saves the plan.
+  // neither changes nor saves the plan. Lot 3: then the request's title suggests decisions.
   const references = article.locator("details.plan-references");
-  const conventions = responseFor(page, "GET", `/api/e6/projects/${f.projects.a}/conventions`);
+  const conventions = responseFor(page, "GET", conventionsPath);
+  const suggested = responseFor(page, "GET", referencesPath);
   await references.locator(":scope > summary").click();
   expect((await conventions).status()).toBe(200);
+  const suggestion = await suggested;
+  expect(suggestion.status()).toBe(200);
+  expect(new URL(suggestion.url()).searchParams.get("q")).toBe(
+    "plan or avec or dépendance or locale",
+  );
+  expect(registerReads).toEqual(registerPaths);
+  // Nothing close: no suggestion section.
+  await expect(references.getByText("Décisions proches de cette demande")).toHaveCount(0);
   await expect(
     references.getByText("Aucune convention n’est en vigueur dans ce projet.", { exact: true }),
   ).toBeVisible();
@@ -888,6 +908,184 @@ test("plan lié : nouvelle version remappe seulement les arêtes locales et cons
   await article.getByText("Historique", { exact: true }).click();
   await article.getByRole("button", { name: "Examiner le plan 2", exact: true }).click();
   await expect(article.getByRole("region", { name: "Version historique examinée" })).toBeVisible();
+});
+
+test("décision retenue : une décision acceptée devient un contrôle de tâche, sans run", async ({
+  page,
+  browser,
+}) => {
+  const f = await openAs(page, "a");
+  const project = f.projects.a;
+  const e3 = base(project);
+  const context = readE3Context(process.env.CREWMUNK_E3_CONTEXT_PATH);
+  if (!context.stateRoot.includes("crewmunk-e3-recipe-"))
+    throw new Error("Recette QA jetable requise.");
+  const { pool } = createDatabase(context.databaseUrl);
+  // b reviews and c accepts the architecture decision; both rights are lent for this test only.
+  const lent = (
+    await pool.query(
+      `INSERT INTO project_capabilities(project_id,user_id,capability)
+       VALUES($1,$2,'project.review_document'),($1,$3,'project.accept_document')
+       ON CONFLICT DO NOTHING RETURNING user_id,capability`,
+      [project, f.identities.b.id, f.identities.c.id],
+    )
+  ).rows;
+  const reviewer = await browser.newContext({ locale: "fr-FR" });
+  const acceptor = await browser.newContext({ locale: "fr-FR" });
+  let decision: E3RequestDto | undefined;
+  const send = async (p: Page, method: string, url: string, data?: object) => {
+    const response = await p.request.fetch(url, { method, data, headers: mutationHeaders });
+    expect(response.status(), await response.text()).toBeLessThan(300);
+    return response.json();
+  };
+  try {
+    const b = await reviewer.newPage();
+    const c = await acceptor.newPage();
+    await signIn(b, f.identities.b);
+    await signIn(c, f.identities.c);
+    // The accepted decision, through the API: an architecture request, its plan and its ADR.
+    const { preview } = await send(page, "POST", `${e3}/submission-previews`, {
+      requestKey: randomUUID(),
+      source: {
+        kind: "direct",
+        title: "Barre d’outils en haut de l’écran",
+        objective: "Consigner une décision d’architecture",
+        result: "Décision acceptée",
+        criteria: ["Décision argumentée"],
+        impacts: "",
+        target: { kind: "unqualified" },
+      },
+    });
+    await send(page, "POST", `${e3}/submission-previews/${preview.id}/confirm`, {
+      sha256: preview.sha256,
+    });
+    const created = (
+      await send(page, "POST", `${e3}/requests`, {
+        requestKey: randomUUID(),
+        previewId: preview.id,
+        sha256: preview.sha256,
+      })
+    ).request;
+    const triaged = (
+      await send(page, "PUT", `${e3}/requests/${created.id}/triage`, {
+        requestKey: randomUUID(),
+        expectedVersion: created.version,
+        channel: "architecture",
+        risk: "low",
+        priority: 0,
+      })
+    ).request;
+    decision = E3RequestResponseSchema.parse(
+      await send(page, "PUT", `${e3}/requests/${created.id}/plan`, {
+        requestKey: randomUUID(),
+        expectedVersion: triaged.version,
+        plan: {
+          format: "e3-plan-v1",
+          tasks: [
+            {
+              key: "adr",
+              title: "Rédiger la décision",
+              deliverable: "Note d’architecture",
+              criteria: ["Décision argumentée"],
+              dependencies: [],
+            },
+          ],
+        },
+      }),
+    ).request;
+    const url = `${WEB}/api/e6/projects/${project}/requests/${created.id}/document`;
+    let current = await send(page, "GET", url);
+    const step = async (p: Page, data: object) => {
+      current = await send(p, "POST", url, {
+        requestKey: randomUUID(),
+        expectedVersion: current.version,
+        expectedRequestVersion: current.requestVersion,
+        ...data,
+      });
+    };
+    await step(page, {
+      kind: "draft",
+      text: "La barre d’outils reste en haut de l’écran, sur ordinateur comme sur mobile.",
+      architecture: {
+        kind: "adr",
+        task: { requestId: created.id, planRevision: 1, taskKey: "adr" },
+        code: { commitSha: "b".repeat(40), path: "apps/web/src/main.tsx" },
+      },
+    });
+    await step(page, {
+      kind: "mandate",
+      reviewerId: f.identities.b.id,
+      acceptorId: f.identities.c.id,
+    });
+    const observed = () => ({ sha256: current.draft.sha256, basis: current.basis });
+    await step(b, { kind: "review", outcome: "approved", note: "", ...observed() });
+    await step(c, { kind: "accept", ...observed() });
+    expect(current.status).toBe("accepted");
+    const accepted = { draftVersion: current.draft.version, sha256: current.draft.sha256 };
+
+    // The team writes a plan; the request's title finds the decision, which a task retains.
+    let r = await createDirect(page, project, "Déplacer la barre d’outils");
+    r = await planThroughUi(page, project, r);
+    const article = view(page);
+    await article.getByRole("button", { name: "Modifier le plan", exact: true }).click();
+    const references = article.locator("details.plan-references");
+    const suggested = responseFor(page, "GET", `/api/e6/projects/${project}/references`);
+    await references.locator(":scope > summary").click();
+    expect(new URL((await suggested).url()).searchParams.get("q")).toBe(
+      "déplacer or barre or outils",
+    );
+    await expect(
+      references.getByText("1 décision acceptée partage des mots avec le titre de cette demande.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    const retain = references.getByRole("button", {
+      name: "Retenir « Barre d’outils en haut de l’écran » comme contrôle de la tâche choisie",
+      exact: true,
+    });
+    await retain.click();
+    await expect(retain).toBeDisabled();
+    await expect(retain).toHaveText("Déjà retenue");
+    const checks = article.getByRole("group", {
+      name: "Décisions retenues par la tâche 1",
+      exact: true,
+    });
+    const check = checks.getByRole("textbox", { name: "Contrôle 1", exact: true });
+    await expect(check).toHaveValue(
+      "La livraison respecte la décision « Barre d’outils en haut de l’écran ».",
+    );
+    await expect(
+      checks.getByRole("link", { name: "Barre d’outils en haut de l’écran", exact: true }),
+    ).toHaveAttribute("target", "_blank");
+    await privateFill(check, "La barre reste en haut sur mobile");
+    const pending = responseFor(page, "PUT", `/api/e3/projects/${project}/requests/${r.id}/plan`);
+    await article.getByRole("button", { name: "Enregistrer le plan", exact: true }).click();
+    r = E3RequestResponseSchema.parse(await (await pending).json()).request;
+    expect(r.plan?.revision).toBe(2);
+    expect(r.plan?.payload.tasks[0]?.references).toEqual([
+      { requestId: created.id, ...accepted, check: "La barre reste en haut sur mobile" },
+    ]);
+    await expect(
+      article.getByText("Contrôle : La barre reste en haut sur mobile", { exact: true }),
+    ).toBeVisible();
+    // A retained check is part of the plan the usual circuit approves: it starts no run.
+    const runs = await pool.query("SELECT 1 FROM workflow_runs WHERE request_id=$1", [r.id]);
+    expect(runs.rowCount).toBe(0);
+  } finally {
+    // The decision leaves the project's queues: no later test meets it.
+    if (decision)
+      await send(page, "POST", `${e3}/requests/${decision.id}/cancel`, {
+        requestKey: randomUUID(),
+        expectedVersion: (await detail(page, project, decision.id)).version,
+      });
+    for (const row of lent)
+      await pool.query(
+        "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
+        [project, row.user_id, row.capability],
+      );
+    await Promise.all([reviewer.close(), acceptor.close()]);
+    await pool.end();
+  }
 });
 
 test("questions bornées, décision B indépendante, vraie file et reçu simulé, détail mobile/clavier", async ({

@@ -1,6 +1,7 @@
 // E10 lot 2c: the plan editor shows the accepted decisions found by the search, with their status
 // and highlighted excerpt, and the conventions in force with their same-scope conflicts. Every
-// source opens in a new tab, so the plan being written is kept.
+// source opens in a new tab, so the plan being written is kept. Lot 3: a decision in force
+// becomes a check a task retains, reworded or dropped while writing, shown with the saved plan.
 import { E6ReferenceHighlight } from "@crewmunk/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
@@ -11,10 +12,14 @@ import {
   ConventionList,
   type ReferenceItem,
   ReferenceList,
+  RetainedChecks,
+  RetainedSummary,
   excerptParts,
   refusedQuery,
+  suggestedCheck,
+  suggestionQuery,
 } from "../src/workflow-plan-references";
-import { detail, projectId, time } from "./workflow-fixtures";
+import { detail, plan, projectId, time, user } from "./workflow-fixtures";
 
 const lang = (value: Locale) => vi.stubGlobal("document", { documentElement: { lang: value } });
 afterEach(() => vi.unstubAllGlobals());
@@ -151,4 +156,162 @@ test("E10-UI-04 the editor offers the references beside the plan, outside the pl
   // Nothing is read before the section opens.
   expect(source.conventions).not.toHaveBeenCalled();
   expect(source.search).not.toHaveBeenCalled();
+});
+
+test("E10-UI-05 the request's title suggests decisions, by its words of four letters or more", () => {
+  lang("fr");
+  expect(suggestionQuery("Déplacer la barre d’outils en haut, la BARRE")).toBe(
+    "déplacer or barre or outils or haut",
+  );
+  expect(suggestionQuery("Un pas de ça")).toBe("");
+  // The query stays within the search bound, whatever the title.
+  const long = suggestionQuery(Array.from({ length: 40 }, (_, i) => `mot${i}x`).join(" "));
+  expect(refusedQuery(long)).toBe(false);
+  expect(long.length).toBeGreaterThan(150);
+  expect(suggestedCheck("Barres en haut")).toBe(
+    "La livraison respecte la décision « Barres en haut ».",
+  );
+  lang("en");
+  expect(suggestedCheck("Toolbars on top")).toBe(
+    "The delivery follows the decision “Toolbars on top”.",
+  );
+});
+
+test("E10-UI-06 a decision in force is retained for a chosen task, once, up to five", () => {
+  lang("fr");
+  const items = [
+    reference(ids.toolbar, "Barres en haut"),
+    reference(ids.rival, "Barres en bas"),
+    reference(ids.mobile, "Écrans mobiles"),
+    reference(ids.old, "Ancienne règle", { status: "invalidated" }),
+  ];
+  const state = (requestId: string) =>
+    requestId === ids.toolbar ? "free" : requestId === ids.rival ? "retained" : "full";
+  const one = renderToStaticMarkup(
+    <ReferenceList
+      projectId={projectId}
+      query="barre"
+      items={items}
+      retain={{ tasks: ["Modifier"], state, onRetain: vi.fn() }}
+    />,
+  );
+  expect(one).toContain(
+    'aria-label="Retenir « Barres en haut » comme contrôle de la tâche choisie">Retenir comme contrôle',
+  );
+  expect(one).toMatch(/disabled="" aria-label="Retenir « Barres en bas »[^>]*>Déjà retenue/);
+  expect(one).toContain("Cette tâche retient déjà 5 décisions, le maximum.");
+  // A decision no longer in force stays readable but is not retained.
+  expect(one).not.toContain("Retenir « Ancienne règle »");
+  // One task: nothing to choose.
+  expect(one).not.toContain("<select");
+  const two = renderToStaticMarkup(
+    <ConventionList
+      projectId={projectId}
+      items={[convention(ids.toolbar, "Barres en haut", "Barres d’outils")]}
+      retain={{ tasks: ["Modifier", "Tester"], state, onRetain: vi.fn() }}
+    />,
+  );
+  expect(two).toContain("Pour la tâche");
+  expect(two).toContain("Tâche 2 : Tester");
+  expect(two).toContain("Retenir « Barres en haut »");
+  // Without a task to retain into, the lists stay as in lot 2.
+  expect(
+    renderToStaticMarkup(
+      <ReferenceList
+        projectId={projectId}
+        query="barre"
+        items={items}
+        retain={{ tasks: [], state, onRetain: vi.fn() }}
+      />,
+    ),
+  ).not.toContain("Retenir");
+});
+
+const retained = [
+  { requestId: ids.toolbar, draftVersion: 2, sha256: "a".repeat(64), check: "Barres en haut" },
+  { requestId: ids.rival, draftVersion: 3, sha256: "b".repeat(64), check: "Pas de barre en bas" },
+];
+const titleOf = (id: string) => (id === ids.toolbar ? "Barres d’outils" : "Décision acceptée");
+
+test("E10-UI-07 a task's retained checks are reworded or dropped, each with its source", () => {
+  lang("fr");
+  const html = renderToStaticMarkup(
+    <RetainedChecks
+      projectId={projectId}
+      number={2}
+      references={retained}
+      titleOf={titleOf}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(html).toContain("<legend>Décisions retenues par la tâche 2</legend>");
+  expect(html).toContain("Contrôle 1");
+  expect(html).toContain(">Barres en haut</textarea>");
+  expect(html).toContain("Retirer le contrôle 2");
+  expect(html).toContain(
+    `href="?project=${projectId}&amp;area=requests&amp;request=${ids.toolbar}" target="_blank"`,
+  );
+  expect(
+    renderToStaticMarkup(
+      <RetainedChecks
+        projectId={projectId}
+        number={1}
+        references={undefined}
+        titleOf={titleOf}
+        onChange={vi.fn()}
+      />,
+    ),
+  ).toBe("");
+  const summary = renderToStaticMarkup(
+    <RetainedSummary projectId={projectId} references={retained} titleOf={titleOf} />,
+  );
+  expect(summary).toContain("Contrôle : Pas de barre en bas");
+  expect(summary).toContain("d’après");
+  // Without the project, the source is named, not linked.
+  const unlinked = renderToStaticMarkup(
+    <RetainedSummary references={retained} titleOf={titleOf} />,
+  );
+  expect(unlinked).not.toContain("<a ");
+  expect(unlinked).toContain("Barres d’outils");
+});
+
+test("E10-UI-08 the plan shows its retained checks, read and while editing", () => {
+  lang("fr");
+  const architecture = {
+    ...detail,
+    id: ids.toolbar,
+    title: "Barres d’outils",
+    channel: "architecture" as const,
+  };
+  const saved = {
+    ...detail,
+    plan: {
+      revision: 1,
+      sha256: "c".repeat(64),
+      author: user,
+      payload: { ...plan, tasks: [{ ...plan.tasks[0], references: retained }] },
+    },
+  };
+  const source = { projectId, search: vi.fn(), conventions: vi.fn() };
+  const props = {
+    detail: saved,
+    requests: [architecture],
+    busy: false,
+    canDelegate: false,
+    onAction: vi.fn(),
+    readRequest: vi.fn(),
+    references: source,
+  };
+  const read = renderToStaticMarkup(<WorkflowPlanEditor {...props} />);
+  expect(read).toContain("Contrôle : Barres en haut");
+  expect(read).toContain(
+    `request=${ids.toolbar}" target="_blank" rel="noreferrer noopener">Barres d’outils`,
+  );
+  // A request the reader's list does not hold is still named.
+  expect(read).toContain(">Décision acceptée</a>");
+  const editing = renderToStaticMarkup(<WorkflowPlanEditor {...props} editing />);
+  expect(editing).toContain("Décisions retenues par la tâche 1");
+  expect(editing).toContain(">Pas de barre en bas</textarea>");
+  // The checks are part of the plan's form: saving sends them.
+  expect(editing.indexOf("Décisions retenues")).toBeGreaterThan(editing.indexOf("<form"));
 });

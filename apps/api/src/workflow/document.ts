@@ -367,6 +367,24 @@ const acceptedReferences = `WITH accepted AS (
       AND av.revision=(x.draft->>'requestRevision')::int
     WHERE r.cancelled_at IS NULL
   )`;
+// E10 lot 3: a plan task may retain a decision only at its latest accepted draft, in this
+// project, on a request still open.
+export async function retainableReference(
+  client: PoolClient,
+  projectId: string,
+  {
+    requestId,
+    draftVersion,
+    sha256: digest,
+  }: { requestId: string; draftVersion: number; sha256: string },
+) {
+  const { rowCount } = await client.query(
+    `${acceptedReferences}
+     SELECT 1 FROM accepted_references WHERE id=$2 AND draft_version=$3 AND draft->>'sha256'=$4`,
+    [projectId, requestId, draftVersion, digest],
+  );
+  return rowCount === 1;
+}
 export type ReferenceRow = RequestContext & {
   accept_actor: string;
   accepted_at: Date;

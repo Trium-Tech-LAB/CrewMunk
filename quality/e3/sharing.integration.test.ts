@@ -946,18 +946,90 @@ it("E10-REF-03 lists conventions in force with their same-scope conflicts, for r
     expect(refused.status).toBe(400);
     // An older client cannot show a convention, so it cannot write one either.
     const adr = await ok("a", "GET", url);
-    const legacyWrite = await call(people.a, "POST", url, {
-      requestKey: randomUUID(),
-      expectedVersion: adr.version,
-      expectedRequestVersion: adr.requestVersion,
-      kind: "draft",
-      text: "Les barres d’outils restent en haut.",
-      architecture: adr.draft.architecture,
-      convention: { scope: "Barres d’outils" },
-    });
+    const legacyWrite = await call(
+      people.a,
+      "POST",
+      url,
+      {
+        requestKey: randomUUID(),
+        expectedVersion: adr.version,
+        expectedRequestVersion: adr.requestVersion,
+        kind: "draft",
+        text: "Les barres d’outils restent en haut.",
+        architecture: adr.draft.architecture,
+        convention: { scope: "Barres d’outils" },
+      },
+      { "x-crewmunk-project-representation": "2" },
+    );
     expect(legacyWrite.status).toBe(400);
     expect((await ok("a", "GET", url)).version).toBe(adr.version);
     expect((await call(people.d, "GET", conventions)).status).toBe(404);
+  } finally {
+    await kit.cleanup();
+  }
+});
+it("E10-PLAN-01 a plan task retains a check from the latest accepted decision, for representation 3 only", async () => {
+  const kit = await referenceKit();
+  const { people, e3, ok, submit, decision, document } = kit;
+  const legacy = { "x-crewmunk-project-representation": "2" };
+  try {
+    const accepted = await document(
+      decision.id,
+      "La sélection de la galerie se réinitialise au clavier avec la touche Échap.",
+    );
+    const gallery = await submit("Refaire la barre d’outils de la galerie", "application");
+    const reference = {
+      requestId: decision.id,
+      draftVersion: accepted.draft.version,
+      sha256: accepted.draft.sha256,
+      check: "Vérifier que la touche Échap réinitialise la sélection au clavier.",
+    };
+    const task = {
+      key: "toolbar",
+      title: "Refaire la barre d’outils",
+      deliverable: "Barre d’outils",
+      criteria: ["La barre d’outils s’utilise au clavier"],
+      dependencies: [],
+    };
+    const plan = (references?: object[], current = gallery) => ({
+      requestKey: randomUUID(),
+      expectedVersion: current.version,
+      plan: { format: "e3-plan-v1", tasks: [{ ...task, ...(references && { references }) }] },
+    });
+    const planUrl = `${e3}/requests/${gallery.id}/plan`;
+    const put = (body: object, headers: Record<string, string> = screens) =>
+      call(people.a, "PUT", planUrl, body, headers);
+    const code = async (response: Response) => (await response.json()).error?.code;
+    // Only the request's latest accepted draft, of this project, never the request itself.
+    for (const wrong of [
+      { ...reference, sha256: "f".repeat(64) },
+      { ...reference, draftVersion: reference.draftVersion + 1 },
+      { ...reference, requestId: gallery.id },
+    ]) {
+      const refused = await put(plan([wrong]));
+      expect(refused.status).toBe(422);
+      expect(await code(refused)).toBe("PLAN_INVALID");
+    }
+    // An older client cannot show a retained check, so it cannot write one.
+    expect((await put(plan([reference]), legacy)).status).toBe(400);
+    const { request: saved } = await ok("a", "PUT", planUrl, plan([reference]));
+    expect(saved.plan.payload.tasks[0].references).toEqual([reference]);
+    // Retaining starts nothing: no run exists for the request.
+    const runs = await pool.query("SELECT 1 FROM workflow_runs WHERE request_id=$1", [gallery.id]);
+    expect(runs.rowCount).toBe(0);
+    // An older client reads the plan without it, and cannot save over it.
+    const read = await ok("a", "GET", `${e3}/requests/${gallery.id}`, undefined, legacy);
+    expect(read.request.plan.payload.tasks[0].references).toBeUndefined();
+    const over = await put(plan(undefined, saved), legacy);
+    expect(over.status).toBe(409);
+    expect(await code(over)).toBe("REVISION_CONFLICT");
+    // A newer draft of the decision is not accepted yet: the accepted one stays retainable.
+    await document(decision.id, "La sélection se réinitialise aussi au toucher.", {
+      accept: false,
+    });
+    const reworded = { ...reference, check: "Vérifier Échap au clavier sur la nouvelle barre." };
+    const { request: kept } = await ok("a", "PUT", planUrl, plan([reworded], saved));
+    expect(kept.plan.revision).toBe(saved.plan.revision + 1);
   } finally {
     await kit.cleanup();
   }
