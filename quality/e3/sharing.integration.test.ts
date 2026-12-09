@@ -4,7 +4,12 @@ import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildApp } from "../../apps/api/dist/app.js";
 import { createFixtureBootstrap } from "../../apps/api/dist/fixture.js";
-import { canonicalJson } from "../../packages/contracts/dist/index.js";
+import {
+  E6ReferenceExcerptLength,
+  E6ReferenceHighlight,
+  E6ReferenceSearchResponseSchema,
+  canonicalJson,
+} from "../../packages/contracts/dist/index.js";
 import { createDatabase } from "../../packages/db/dist/index.js";
 import { readE3Context } from "./context.mjs";
 const context = readE3Context(process.env.CREWMUNK_E3_CONTEXT_PATH);
@@ -551,6 +556,241 @@ it("copied snapshot corruption refuses both current and historical reads without
   const body = await current.text();
   expect(body).not.toContain("CORRUPTION PUBLIQUE");
   expect(JSON.parse(body).request).toMatchObject({ packetAvailable: false, packet: null });
+});
+it("E10-REF-01 finds accepted architecture references in French with their status, never withdrawn or unaccepted text", async () => {
+  const { b, c } = fixture.identities;
+  const projectId = fixture.projects.a;
+  const people = {
+    a: await login(fixture.identities.a),
+    d: await login(fixture.identities.d),
+    e: await login(fixture.identities.e),
+    b: await login(b),
+    c: await login(c),
+  };
+  const e3 = `/api/e3/projects/${projectId}`;
+  const references = (project: string) => `/api/e6/projects/${project}/references`;
+  async function ok(who: keyof typeof people, method: string, url: string, body?: unknown) {
+    const response = await call(people[who], method, url, body);
+    expect(response.status, `${method} ${url}`).toBeLessThan(300);
+    return response.json();
+  }
+  async function search(q: string, who: keyof typeof people = "e", project = projectId) {
+    const response = await call(
+      people[who],
+      "GET",
+      `${references(project)}?q=${encodeURIComponent(q)}`,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    return E6ReferenceSearchResponseSchema.parse(await response.json()).items;
+  }
+  async function submit(title: string) {
+    const { preview } = await ok("a", "POST", `${e3}/submission-previews`, {
+      requestKey: randomUUID(),
+      source: {
+        kind: "direct",
+        title,
+        objective: "Consigner une décision d’architecture",
+        result: "Décision acceptée",
+        criteria: ["Décision argumentée"],
+        impacts: "",
+        target: { kind: "unqualified" },
+      },
+    });
+    await ok("a", "POST", `${e3}/submission-previews/${preview.id}/confirm`, {
+      sha256: preview.sha256,
+    });
+    const { request } = await ok("a", "POST", `${e3}/requests`, {
+      requestKey: randomUUID(),
+      previewId: preview.id,
+      sha256: preview.sha256,
+    });
+    return (
+      await ok("a", "PUT", `${e3}/requests/${request.id}/triage`, {
+        requestKey: randomUUID(),
+        expectedVersion: request.version,
+        channel: "architecture",
+        risk: "low",
+        priority: 0,
+      })
+    ).request;
+  }
+  const added = (
+    await pool.query(
+      `INSERT INTO project_capabilities(project_id,user_id,capability)
+       VALUES($1,$2,'project.review_document'),($1,$3,'project.accept_document')
+       ON CONFLICT DO NOTHING RETURNING user_id,capability`,
+      [projectId, b.id, c.id],
+    )
+  ).rows;
+  try {
+    const decision = await submit("Paiements récurrents");
+    const { request: planned } = await ok("a", "PUT", `${e3}/requests/${decision.id}/plan`, {
+      requestKey: randomUUID(),
+      expectedVersion: decision.version,
+      plan: {
+        format: "e3-plan-v1",
+        tasks: [
+          {
+            key: "schema",
+            title: "Présenter le schéma",
+            deliverable: "Note d’architecture",
+            criteria: ["Décision argumentée"],
+            dependencies: [],
+          },
+        ],
+      },
+    });
+    const architecture = {
+      kind: "adr",
+      task: { requestId: decision.id, planRevision: planned.plan.revision, taskKey: "schema" },
+      code: { commitSha: "b".repeat(40), path: "apps/api/src/workflow/document.ts" },
+    };
+    // Drafts (and, unless told otherwise, mandates, reviews and accepts) one document version.
+    async function document(
+      requestId: string,
+      text: string,
+      { accept = true, adr = true }: { accept?: boolean; adr?: boolean } = {},
+    ) {
+      const url = `/api/e6/projects/${projectId}/requests/${requestId}/document`;
+      let current = await ok("a", "GET", url);
+      const step = async (who: keyof typeof people, data: object) => {
+        current = await ok(who, "POST", url, {
+          requestKey: randomUUID(),
+          expectedVersion: current.version,
+          expectedRequestVersion: current.requestVersion,
+          ...data,
+        });
+      };
+      await step("a", { kind: "draft", text, ...(adr && { architecture }) });
+      if (!accept) return current;
+      await step("a", { kind: "mandate", reviewerId: b.id, acceptorId: c.id });
+      const observed = () => ({ sha256: current.draft.sha256, basis: current.basis });
+      await step("b", { kind: "review", outcome: "approved", note: "", ...observed() });
+      await step("c", { kind: "accept", ...observed() });
+      expect(current.status).toBe("accepted");
+      return current;
+    }
+    const version = async (id: string) =>
+      (await ok("a", "GET", `${e3}/requests/${id}`)).request.version;
+    const paid = await document(
+      decision.id,
+      "Les paiements récurrents passent par une file idempotente, distincte de l’archivage.",
+    );
+
+    const invoicing = await submit("Facturation mensuelle");
+    await document(invoicing.id, "La facturation mensuelle arrondit chaque ligne au centime.");
+    await ok("a", "PUT", `${e3}/requests/${invoicing.id}/revision`, {
+      requestKey: randomUUID(),
+      expectedVersion: await version(invoicing.id),
+      title: "Facturation révisée",
+      objective: "Revoir l’arrondi",
+      result: "Décision acceptée",
+      criteria: ["Décision argumentée"],
+      impacts: "",
+    });
+
+    // The accepted text holds a 1,500-letter word: the excerpt is cut within its bound.
+    const archive = await submit("Archivage des journaux");
+    const archived = await document(
+      archive.id,
+      `Les journaux restent trois ans, ${"x".repeat(1500)}, puis l’archivage les efface.`,
+    );
+    const newer = "L’archivage des journaux passe à cinq ans, mot témoin zorglubien.";
+    await document(archive.id, newer, { accept: false });
+
+    const unaccepted = await submit("Chiffrement des pièces jointes");
+    await document(unaccepted.id, "Le chiffrement zorglubien protège les pièces jointes.", {
+      accept: false,
+    });
+    const withdrawn = await submit("Sauvegarde nocturne");
+    await document(withdrawn.id, "La sauvegarde nocturne zorglubienne copie la base.");
+    await ok("a", "POST", `${e3}/requests/${withdrawn.id}/cancel`, {
+      requestKey: randomUUID(),
+      expectedVersion: await version(withdrawn.id),
+    });
+
+    // French stemming: the singular finds the plural.
+    const [found, ...others] = await search("paiement");
+    expect(others).toEqual([]);
+    expect(found).toMatchObject({
+      requestId: decision.id,
+      title: "Paiements récurrents",
+      status: "accepted",
+      draftVersion: paid.draft.version,
+      requestRevision: paid.draft.requestRevision,
+      sha256: paid.draft.sha256,
+      architecture,
+      acceptedBy: c.id,
+    });
+    expect(found?.excerpt).toContain(
+      `${E6ReferenceHighlight.start}paiements${E6ReferenceHighlight.end}`,
+    );
+    // Accepted, then the request was revised: still found under its accepted title, invalidated.
+    expect(await search("facturation")).toMatchObject([
+      { requestId: invoicing.id, title: "Facturation mensuelle", status: "invalidated" },
+    ]);
+    expect(await search("révisée")).toEqual([]);
+    // Accepted, then redrafted: the accepted text is found, the newer draft is not searched. A
+    // match in the title ranks before a match in the text alone.
+    const archiveHits = await search("archivage");
+    expect(archiveHits).toMatchObject([
+      { requestId: archive.id, status: "revision_pending", sha256: archived.draft.sha256 },
+      { requestId: decision.id, status: "accepted" },
+    ]);
+    const excerpt = archiveHits[0]?.excerpt ?? "";
+    expect(excerpt).not.toContain("cinq");
+    expect(excerpt.length).toBeLessThanOrEqual(E6ReferenceExcerptLength);
+    expect(excerpt.endsWith("…")).toBe(true);
+    // French elision: "l’archivage" is indexed and highlighted as "archivage", whatever LC_CTYPE.
+    expect(archiveHits[1]?.excerpt).toContain(
+      `l'${E6ReferenceHighlight.start}archivage${E6ReferenceHighlight.end}`,
+    );
+    expect(await search("l’archivage")).toMatchObject([
+      { requestId: archive.id },
+      { requestId: decision.id },
+    ]);
+    // A draft never accepted and a withdrawn request reveal neither title nor text.
+    expect(await search("zorglubien")).toEqual([]);
+    expect(await search("chiffrement OR sauvegarde")).toEqual([]);
+    // The newer draft accepted in turn replaces the older one in the search.
+    const latest = await document(archive.id, newer, { accept: true });
+    expect(await search("trois")).toEqual([]);
+    expect(await search("cinq")).toMatchObject([
+      { requestId: archive.id, status: "accepted", draftVersion: latest.draft.version },
+    ]);
+    // Moved out of the architecture channel and accepted there as a plain document: the ADR
+    // accepted before stays found, archived as in the register; the plain text is not searched.
+    await ok("a", "PUT", `${e3}/requests/${invoicing.id}/triage`, {
+      requestKey: randomUUID(),
+      expectedVersion: await version(invoicing.id),
+      channel: "documentation",
+      risk: "low",
+      priority: 0,
+    });
+    await document(invoicing.id, "Note de facturation sans référence d’architecture.", {
+      adr: false,
+    });
+    expect(await search("facturation")).toMatchObject([
+      { requestId: invoicing.id, title: "Facturation mensuelle", status: "archived" },
+    ]);
+    expect(await search("référence")).toEqual([]);
+    // Another project and an outsider see nothing; the query is bounded plain text.
+    expect(await search("paiement", "d", fixture.projects.b)).toEqual([]);
+    const outsider = await call(people.d, "GET", `${references(projectId)}?q=paiement`);
+    expect(outsider.status).toBe(404);
+    expect(await outsider.text()).not.toContain("Paiements");
+    for (const q of ["", "   ", "x".repeat(201)])
+      expect(
+        (await call(people.e, "GET", `${references(projectId)}?q=${encodeURIComponent(q)}`)).status,
+      ).toBe(400);
+  } finally {
+    for (const row of added)
+      await pool.query(
+        "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
+        [projectId, row.user_id, row.capability],
+      );
+  }
 });
 it("transmitted submission previews no longer consume the active precommit allowance", async () => {
   const rows = await pool.query(

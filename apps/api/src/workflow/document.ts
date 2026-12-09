@@ -9,6 +9,11 @@ import {
   E6DocumentEventDataSchema,
   E6DocumentResponseSchema,
   E6DocumentRevisionResponseSchema,
+  E6ReferenceExcerptLength,
+  E6ReferenceHighlight,
+  E6ReferenceSearchLimit,
+  E6ReferenceSearchQuerySchema,
+  E6ReferenceSearchResponseSchema,
   ProjectIdParamsSchema,
   isE6DocumentChannel,
 } from "@crewmunk/contracts";
@@ -19,7 +24,15 @@ import type { z } from "zod";
 import { E1Error } from "../access.js";
 import { supportsScreenRoutes } from "../project-representation.js";
 import type { ApplicationServices } from "../services.js";
-import { authority, expected, generation, iso, requestRow, transaction } from "./data.js";
+import {
+  authority,
+  expected,
+  generation,
+  iso,
+  readTransaction,
+  requestRow,
+  transaction,
+} from "./data.js";
 
 type EventData = z.infer<typeof E6DocumentEventDataSchema>;
 type EventKind = EventData["kind"];
@@ -296,6 +309,23 @@ function exposeDocument(
   };
 }
 
+// French elision ("l’archivage") splits at an ASCII apostrophe whatever the database's LC_CTYPE:
+// under the C locale every non-ASCII character counts as a letter, so the typographic apostrophes
+// become ASCII ones in the indexed text, the excerpt and the query.
+const elided = "’ʼ";
+// The excerpt's highlight marks are private-use characters, deleted from the text beforehand (a
+// draft may hold them; the excerpt then lacks them), so a client can tell them from the French
+// quotation marks a document uses. The bound counts UTF-16
+// units, as the contract does, and never splits a surrogate pair or leaves a mark open.
+const { start: mark, end: unmark } = E6ReferenceHighlight;
+export function boundedExcerpt(text: string) {
+  if (text.length <= E6ReferenceExcerptLength) return text;
+  let cut = text.slice(0, E6ReferenceExcerptLength - 2);
+  if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
+  if (cut.lastIndexOf(mark) > cut.lastIndexOf(unmark)) cut += unmark;
+  return `${cut}…`;
+}
+
 export function registerWorkflowDocument(app: FastifyInstance, services: ApplicationServices) {
   const projectPath = "/api/e6/projects/:projectId";
   app.get(
@@ -355,6 +385,105 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
       });
     },
   );
+
+  // E10 lot 2: French text search over each request's latest accepted architecture draft, ranked
+  // title first. The draft an acceptance accepted is the latest draft before it (an accept names
+  // the current draft's SHA-256); an acceptance of a plain draft, after the request left the
+  // architecture channel, never hides the ADR or contract accepted before it. Withdrawn requests and drafts never accepted are not searched,
+  // so they reveal neither title nor text; the reader is any project reader, as for the register.
+  app.get(`${projectPath}/references`, { onRequest: services.access.gate() }, async (req) => {
+    const { projectId } = ProjectIdParamsSchema.parse(req.params);
+    const q = E6ReferenceSearchQuerySchema.parse(req.query).q.replace(/[’ʼ]/g, "'");
+    const shown = supportsScreenRoutes(req);
+    return readTransaction(services, req, projectId, async (client, actorId) => {
+      const { rows } = await client.query<
+        RequestContext & {
+          accept_actor: string;
+          accepted_at: Date;
+          accept: unknown;
+          draft_version: number;
+          draft: unknown;
+          excerpt: string;
+        }
+      >(
+        `WITH accepted AS (
+           SELECT DISTINCT ON (a.request_id) a.request_id,a.actor_id AS accept_actor,
+             a.created_at AS accepted_at,a.data AS accept,d.version AS draft_version,d.data AS draft
+           FROM workflow_document_events a
+           CROSS JOIN LATERAL (
+             SELECT version,data FROM workflow_document_events d
+             WHERE d.project_id=a.project_id AND d.request_id=a.request_id
+               AND d.version<a.version AND d.data->>'kind'='draft'
+             ORDER BY d.version DESC LIMIT 1
+           ) d
+           WHERE a.project_id=$1 AND a.data->>'kind'='accept'
+             AND d.data ? 'architecture' AND d.data->>'sha256'=a.data->>'sha256'
+           ORDER BY a.request_id,a.version DESC
+         ), found AS (
+           SELECT x.accept_actor,x.accepted_at,x.accept,x.draft_version,x.draft,
+             r.id,av.title,r.author_id,r.revision,r.version,r.channel,r.cancelled_at,
+             ts_rank(doc,query) AS rank,query
+           FROM accepted x
+           JOIN workflow_requests r ON r.id=x.request_id AND r.project_id=$1
+           JOIN workflow_request_revisions av ON av.request_id=r.id
+             AND av.revision=(x.draft->>'requestRevision')::int
+           CROSS JOIN websearch_to_tsquery('french',$2) query
+           CROSS JOIN LATERAL (
+             SELECT setweight(to_tsvector('french',translate(av.title,$6,$7)),'A')
+               || setweight(to_tsvector('french',translate(x.draft->>'text',$6,$7)),'B') AS doc
+           ) t
+           WHERE r.cancelled_at IS NULL AND doc @@ query
+           ORDER BY rank DESC,r.id LIMIT $3
+         )
+         SELECT *,ts_headline('french',translate(draft->>'text',$6||$4,$7),query,$5) AS excerpt
+         FROM found ORDER BY rank DESC,id`,
+        [
+          projectId,
+          q,
+          E6ReferenceSearchLimit,
+          mark + unmark,
+          `StartSel=${mark},StopSel=${unmark},MaxWords=30,MinWords=12,MaxFragments=2,FragmentDelimiter=" … "`,
+          elided,
+          "''",
+        ],
+      );
+      const items = [];
+      for (const row of rows) {
+        const draft = E6DocumentEventDataSchema.parse(row.draft);
+        const accept = E6DocumentEventDataSchema.parse(row.accept);
+        if (
+          draft.kind !== "draft" ||
+          !draft.architecture ||
+          accept.kind !== "accept" ||
+          draft.sha256 !== sha256(draft.text)
+        )
+          throw new WorkflowError("CONTENT_UNAVAILABLE");
+        const { response } = await readState(client, projectId, row, actorId);
+        items.push({
+          requestId: row.id,
+          title: row.title,
+          status:
+            row.channel !== "architecture"
+              ? "archived"
+              : response.draft?.version !== row.draft_version
+                ? "revision_pending"
+                : response.status === "accepted"
+                  ? "accepted"
+                  : "invalidated",
+          draftVersion: row.draft_version,
+          requestRevision: draft.requestRevision,
+          sha256: draft.sha256,
+          architecture: draft.architecture,
+          acceptedAt: iso(row.accepted_at),
+          acceptedBy: row.accept_actor,
+          // N/N-1 (contract 2.11): representation 2 does not know the D37 mark.
+          ...(accept.withoutIndependentReview && shown && { withoutIndependentReview: true }),
+          excerpt: boundedExcerpt(row.excerpt),
+        });
+      }
+      return E6ReferenceSearchResponseSchema.parse({ items });
+    });
+  });
 
   const path = `${projectPath}/requests/:requestId/document`;
   app.get(path, { onRequest: services.access.gate() }, async (req) => {

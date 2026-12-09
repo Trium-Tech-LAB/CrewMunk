@@ -1,0 +1,93 @@
+# Non-author code review by OpenCode (owner's OpenCode Go subscription, GLM 5.3), a reviewer from
+# another vendor than the Claude sessions that write most pull requests. It posts its review as a
+# pull request comment; it never approves, never pushes and never gates the merge.
+#
+# It runs when a pull request from this repository is opened, updated or marked ready, and again
+# when a member starts a comment with `/oc` or `/opencode` (a comment run uses the workflow on
+# main).
+#
+# Safety: a fork's pull request is never reviewed (the reviewer runs commands next to the secret
+# and the token): skipped on pull request events, refused by the first step on comment runs.
+# Dependabot and draft pull requests are skipped too, and a comment counts only from the owner, a
+# member or a collaborator. The token can read the code and write comments only; it cannot approve
+# (the repository forbids Actions to approve pull requests) and the review is not a required
+# check. What the comment says is up to the model: a pull request's own text could steer it, so
+# its comment is advice, never a verdict. The session is not shared. The opencode
+# CLI comes from npm at a pinned version (`opencode github run` is what the upstream action runs;
+# that action looks the version up through the unauthenticated GitHub API, which failed here, and
+# installs whatever is latest).
+#
+# Needs the repository secret OPENCODE_API_KEY (the OpenCode Go API key).
+name: OpenCode review
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: OpenCode review (GLM)
+    if: >-
+      (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.draft == false &&
+        github.actor != 'dependabot[bot]') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+        (startsWith(github.event.comment.body, '/oc') || startsWith(github.event.comment.body, '/opencode')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Refuse a fork's pull request
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          head=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq .head.repo.full_name)
+          if [ "$head" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::A fork's pull request is not reviewed here."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install opencode
+        run: npm install --global opencode-ai@1.19.6
+      - name: Review
+        run: opencode github run
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: opencode-go/glm-5.3
+          AGENT: plan
+          SHARE: "false"
+          USE_GITHUB_TOKEN: "true"
+          MENTIONS: /oc,/opencode
+          PROMPT: |
+            Review this pull request as an independent reviewer who did not write it. Read the
+            diff against the base branch and the surrounding code it relies on.
+            Report only real problems you can point to in the code: correctness bugs, security
+            or data leaks (other projects, withdrawn or private content, missing authorization),
+            broken invariants, missing or misleading tests, and contract or migration risks.
+            For each finding give: severity (blocking, non-blocking or nit), file:line, the
+            problem, and a concrete fix. Say explicitly when you found no blocking issue.
+            Do not change any file. Write the review in English.
