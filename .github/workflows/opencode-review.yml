@@ -3,11 +3,16 @@
 # pull request comment; it never approves, never pushes and never gates the merge.
 #
 # It runs when a pull request from this repository is opened, updated or marked ready, and again
-# when a member comments `/oc` or `/opencode` on one (a comment run uses the workflow on main).
+# when a member starts a comment with `/oc` or `/opencode` (a comment run uses the workflow on
+# main).
 #
-# Safety: a fork's pull request gets no secret and this job skips it; Dependabot and draft pull
-# requests are skipped too, and a comment counts only from the owner, a member or a collaborator.
-# The token can read the code and write comments only. The session is not shared. The opencode
+# Safety: a fork's pull request is never reviewed (the reviewer runs commands next to the secret
+# and the token): skipped on pull request events, refused by the first step on comment runs.
+# Dependabot and draft pull requests are skipped too, and a comment counts only from the owner, a
+# member or a collaborator. The token can read the code and write comments only; it cannot approve
+# (the repository forbids Actions to approve pull requests) and the review is not a required
+# check. What the comment says is up to the model: a pull request's own text could steer it, so
+# its comment is advice, never a verdict. The session is not shared. The opencode
 # CLI comes from npm at a pinned version (`opencode github run` is what the upstream action runs;
 # that action looks the version up through the unauthenticated GitHub API, which failed here, and
 # installs whatever is latest).
@@ -39,7 +44,7 @@ jobs:
         github.actor != 'dependabot[bot]') ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
-        (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode')))
+        (startsWith(github.event.comment.body, '/oc') || startsWith(github.event.comment.body, '/opencode')))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -47,6 +52,17 @@ jobs:
       pull-requests: write
       issues: write
     steps:
+      - name: Refuse a fork's pull request
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          head=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq .head.repo.full_name)
+          if [ "$head" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::A fork's pull request is not reviewed here."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

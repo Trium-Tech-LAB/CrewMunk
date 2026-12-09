@@ -313,8 +313,9 @@ function exposeDocument(
 // under the C locale every non-ASCII character counts as a letter, so the typographic apostrophes
 // become ASCII ones in the indexed text, the excerpt and the query.
 const elided = "’ʼ";
-// The excerpt's highlight marks are private-use characters, removed from the text beforehand, so a
-// client can tell them from the French quotation marks a document uses. The bound counts UTF-16
+// The excerpt's highlight marks are private-use characters, deleted from the text beforehand (a
+// draft may hold them; the excerpt then lacks them), so a client can tell them from the French
+// quotation marks a document uses. The bound counts UTF-16
 // units, as the contract does, and never splits a surrogate pair or leaves a mark open.
 const { start: mark, end: unmark } = E6ReferenceHighlight;
 export function boundedExcerpt(text: string) {
@@ -393,10 +394,10 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
   app.get(`${projectPath}/references`, { onRequest: services.access.gate() }, async (req) => {
     const { projectId } = ProjectIdParamsSchema.parse(req.params);
     const q = E6ReferenceSearchQuerySchema.parse(req.query).q.replace(/[’ʼ]/g, "'");
+    const shown = supportsScreenRoutes(req);
     return readTransaction(services, req, projectId, async (client, actorId) => {
       const { rows } = await client.query<
         RequestContext & {
-          accepted_title: string;
           accept_actor: string;
           accepted_at: Date;
           accept: unknown;
@@ -420,11 +421,10 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
            ORDER BY a.request_id,a.version DESC
          ), found AS (
            SELECT x.accept_actor,x.accepted_at,x.accept,x.draft_version,x.draft,
-             r.id,cv.title,r.author_id,r.revision,r.version,r.channel,r.cancelled_at,
-             av.title AS accepted_title,ts_rank(doc,query) AS rank,query
+             r.id,av.title,r.author_id,r.revision,r.version,r.channel,r.cancelled_at,
+             ts_rank(doc,query) AS rank,query
            FROM accepted x
            JOIN workflow_requests r ON r.id=x.request_id AND r.project_id=$1
-           JOIN workflow_request_revisions cv ON cv.request_id=r.id AND cv.revision=r.revision
            JOIN workflow_request_revisions av ON av.request_id=r.id
              AND av.revision=(x.draft->>'requestRevision')::int
            CROSS JOIN websearch_to_tsquery('french',$2) query
@@ -461,7 +461,7 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
         const { response } = await readState(client, projectId, row, actorId);
         items.push({
           requestId: row.id,
-          title: row.accepted_title,
+          title: row.title,
           status:
             row.channel !== "architecture"
               ? "archived"
@@ -476,7 +476,8 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
           architecture: draft.architecture,
           acceptedAt: iso(row.accepted_at),
           acceptedBy: row.accept_actor,
-          ...(accept.withoutIndependentReview && { withoutIndependentReview: true }),
+          // N/N-1 (contract 2.11): representation 2 does not know the D37 mark.
+          ...(accept.withoutIndependentReview && shown && { withoutIndependentReview: true }),
           excerpt: boundedExcerpt(row.excerpt),
         });
       }

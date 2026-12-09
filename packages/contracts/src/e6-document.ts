@@ -69,7 +69,8 @@ export const E6ArchitectureRegistryResponseSchema = z.strictObject({
 // status now: still accepted, no longer accepted as is (`invalidated`), or followed by a newer
 // draft (`revision_pending`), or the request left the architecture channel (`archived`, as in the
 // register). Withdrawn requests and drafts never accepted are not searched. The excerpt marks each
-// match between E6ReferenceHighlight.start and .end, two private-use characters a source never holds.
+// match between E6ReferenceHighlight.start and .end, two private-use characters deleted from the
+// source text before highlighting, so no excerpt holds them otherwise.
 export const E6ReferenceSearchLimit = 10;
 export const E6ReferenceExcerptLength = 1000;
 export const E6ReferenceHighlight = { start: "\uE000", end: "\uE001" } as const;
