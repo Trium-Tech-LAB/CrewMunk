@@ -12,6 +12,7 @@ import {
   type ReferenceItem,
   ReferenceList,
   excerptParts,
+  refusedQuery,
 } from "../src/workflow-plan-references";
 import { detail, projectId, time } from "./workflow-fixtures";
 
@@ -55,6 +56,11 @@ test("E10-UI-01 splits an excerpt at the server's marks, an open mark ending wit
     { text: "d", match: true },
   ]);
   expect(excerptParts("sans marque")).toEqual([{ text: "sans marque", match: false }]);
+  // The search bound is 200 UTF-8 bytes: 200 plain letters pass, 101 accented ones do not.
+  expect(refusedQuery("a".repeat(200))).toBe(false);
+  expect(refusedQuery("é".repeat(100))).toBe(false);
+  expect(refusedQuery("é".repeat(101))).toBe(true);
+  expect(refusedQuery("")).toBe(false);
 });
 
 test("E10-UI-02 lists found decisions with their status, the matched words and their source", () => {
@@ -69,14 +75,18 @@ test("E10-UI-02 lists found decisions with their status, the matched words and t
           status: "invalidated",
           withoutIndependentReview: true,
         }),
+        reference(ids.rival, "Barre en révision", { status: "revision_pending" }),
+        reference(ids.mobile, "Barre déplacée", { status: "archived" }),
       ]}
     />,
   );
-  expect(html).toContain("2 décisions acceptées trouvées");
+  expect(html).toContain("4 décisions acceptées trouvées");
   expect(html).toContain("<mark>barre d’outils</mark>");
   expect(html).not.toContain(start);
   expect(html).toContain("En vigueur");
   expect(html).toContain("Plus en vigueur");
+  expect(html).toContain("Nouvelle version en préparation");
+  expect(html).toContain("Archivée");
   expect(html).toContain("Convention : Barres d’outils");
   expect(html).toContain("acceptée sans relecture indépendante");
   expect(html).toContain(

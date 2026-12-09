@@ -698,6 +698,8 @@ export const requests = {
       "Conflict: {titles} set the same scope. The person who accepted them must keep only one.",
   },
   "planReferences.quoted": "“{title}”",
+  "planReferences.tooLong":
+    "Shorten the words to look for: the search takes up to 200 characters without accents, fewer with them.",
   "planReferences.searchTitle": "Find an accepted decision",
   "planReferences.searchLabel": "Words to look for",
   "planReferences.search": "Search",

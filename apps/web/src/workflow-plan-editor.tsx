@@ -307,7 +307,7 @@ export function WorkflowPlanEditor({
           </button>
         </div>
       )}
-      {references && <PlanReferences source={references} />}
+      {references && <PlanReferences source={references} busy={busy} />}
       <form
         onSubmit={(event) => {
           event.preventDefault();

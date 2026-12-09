@@ -1,6 +1,7 @@
 import {
   type E6ConventionRegisterResponseSchema,
   E6ReferenceHighlight,
+  E6ReferenceSearchQuerySchema,
   type E6ReferenceSearchResponseSchema,
 } from "@crewmunk/contracts";
 import { type SyntheticEvent, useId, useState } from "react";
@@ -40,6 +41,10 @@ export function excerptParts(excerpt: string) {
   if (text) parts.push({ text, match });
   return parts;
 }
+
+/** The contract bounds the query in UTF-8 bytes, which an input's `maxLength` cannot count. */
+export const refusedQuery = (q: string) =>
+  q !== "" && !E6ReferenceSearchQuerySchema.safeParse({ q }).success;
 
 /** The source opens in a new tab, so the plan being written stays as it is. */
 function Source({ projectId, item }: { projectId: string; item: ReferenceItem | ConventionItem }) {
@@ -148,7 +153,8 @@ export function ReferenceList({
 
 type Conventions = ConventionItem[] | "closed" | "loading" | "failed";
 
-export function PlanReferences({ source }: { source: PlanReferenceSource }) {
+/** `busy`: another workspace operation runs, which a read here would be refused behind. */
+export function PlanReferences({ source, busy }: { source: PlanReferenceSource; busy: boolean }) {
   const { projectId } = source;
   const field = useId();
   const [conventions, setConventions] = useState<Conventions>("closed");
@@ -164,9 +170,10 @@ export function PlanReferences({ source }: { source: PlanReferenceSource }) {
     if (event.currentTarget.open && (conventions === "closed" || conventions === "failed"))
       void loadConventions();
   }
+  const q = query.trim();
+  const tooLong = refusedQuery(q);
   async function search() {
-    const q = query.trim();
-    if (!q || searching) return;
+    if (!q || tooLong || searching || busy) return;
     setSearching(true);
     try {
       const items = await source.search(q);
@@ -183,7 +190,12 @@ export function PlanReferences({ source }: { source: PlanReferenceSource }) {
       {conventions === "loading" || conventions === "closed" ? (
         <p className="hint">{t("planReferences.loading")}</p>
       ) : conventions === "failed" ? (
-        <button type="button" className="button secondary" onClick={() => void loadConventions()}>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy}
+          onClick={() => void loadConventions()}
+        >
           {t("planReferences.retry")}
         </button>
       ) : (
@@ -203,12 +215,23 @@ export function PlanReferences({ source }: { source: PlanReferenceSource }) {
           type="search"
           maxLength={200}
           value={query}
+          aria-invalid={tooLong || undefined}
+          aria-describedby={tooLong ? `${field}-long` : undefined}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <button type="submit" className="button secondary" disabled={!query.trim() || searching}>
+        <button
+          type="submit"
+          className="button secondary"
+          disabled={!q || tooLong || searching || busy}
+        >
           {t("planReferences.search")}
         </button>
       </form>
+      {tooLong && (
+        <p className="hint" id={`${field}-long`}>
+          {t("planReferences.tooLong")}
+        </p>
+      )}
       {found && <ReferenceList projectId={projectId} query={found.query} items={found.items} />}
     </details>
   );

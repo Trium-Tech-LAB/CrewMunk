@@ -711,6 +711,8 @@ export const requests = {
       "Conflit : {titles} fixent la même portée. La personne qui les a acceptées doit n’en garder qu’une.",
   },
   "planReferences.quoted": "« {title} »",
+  "planReferences.tooLong":
+    "Raccourcissez les mots à chercher : la recherche accepte 200 caractères sans accent, moins avec des accents.",
   "planReferences.searchTitle": "Retrouver une décision acceptée",
   "planReferences.searchLabel": "Mots à chercher",
   "planReferences.search": "Chercher",
