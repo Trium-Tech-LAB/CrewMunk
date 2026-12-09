@@ -1,13 +1,19 @@
 // E10 lot 3 box 2: a plan may let the agent add checks to a task on its own once the project runs
 // « Ajouter et exécuter les tests »; it records the project's test setting it was written under.
 // The writer sets the limits per task, and the approver reads them with the retained checks.
+import type { E3ExtraCheckDto } from "@crewmunk/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Locale } from "../src/i18n";
 import { WorkflowDecisionPanel } from "../src/workflow-decision-panel";
 import { WorkflowPlanEditor } from "../src/workflow-plan-editor";
-import { defaultExtraChecks, extraChecksText } from "../src/workflow-plan-extra-checks";
+import {
+  SuggestedChecks,
+  defaultExtraChecks,
+  extraChecksText,
+} from "../src/workflow-plan-extra-checks";
 import { RecetteChecks } from "../src/workflow-plan-references";
+import { WorkflowRunPanel } from "../src/workflow-presentation";
 import { detail, plan, preview, projectId, rule, user } from "./workflow-fixtures";
 
 const lang = (value: Locale) => vi.stubGlobal("document", { documentElement: { lang: value } });
@@ -175,4 +181,94 @@ test("E10-UI-13 the recette card names each retained check, its decision and the
       <RecetteChecks projectId={projectId} plan={authorized.plan} approved titleOf={titleOf} />,
     ),
   ).toContain("A proof counts only for the candidate it was made on.");
+});
+
+// E10 lot 4: the run panel lists what the agent suggested, each check decided once: an admitted
+// one with its run's state, one left to the team with the reason in plain words.
+test("E10-UI-14 the run panel shows each suggested check, its decision and why it was left to the team", () => {
+  lang("fr");
+  const check = (over: Partial<E3ExtraCheckDto>): E3ExtraCheckDto => ({
+    id: "88888888-8888-4888-8888-888888888881",
+    taskKey: plan.tasks[0].key,
+    planRevision: 2,
+    parentRunId: "88888888-8888-4888-8888-888888888880",
+    ordinal: 1,
+    family: "unit",
+    title: "Le bouton répond au clavier",
+    source: null,
+    testSha256: null,
+    proposedAt: "2026-12-09T20:00:00.000Z",
+    decision: "pending",
+    reason: null,
+    settingsRevision: null,
+    run: null,
+    ...over,
+  });
+  const checks = [
+    check({
+      decision: "admitted",
+      settingsRevision: 2,
+      run: {
+        id: "88888888-8888-4888-8888-888888888882",
+        state: "simulated",
+        reason: null,
+        queuedAt: "2026-12-09T20:00:01.000Z",
+        startedAt: "2026-12-09T20:00:02.000Z",
+        finishedAt: "2026-12-09T20:00:03.000Z",
+        artifactHash: "b".repeat(64),
+      },
+    }),
+    check({
+      id: "88888888-8888-4888-8888-888888888883",
+      ordinal: 2,
+      family: "browser",
+      title: "Le parcours complet passe",
+      decision: "proposed",
+      reason: "SCOPE_EXCEEDED",
+      settingsRevision: 2,
+    }),
+    check({ id: "88888888-8888-4888-8888-888888888884", ordinal: 3, title: "En attente" }),
+  ];
+  const html = renderToStaticMarkup(<SuggestedChecks checks={checks} plan={authorized.plan} />);
+  expect(html).toContain("Vérifications proposées par l’agent");
+  expect(html).toContain(`<strong>${plan.tasks[0].title}</strong> · Le bouton répond au clavier`);
+  expect(html).toContain("(tests unitaires)");
+  expect(html).toContain("Admise dans l’enveloppe du plan approuvé : terminée (simulation)");
+  expect(html).toContain(
+    "Laissée à l’équipe : le plan n’autorise pas ce type de vérification, ou leur nombre maximal est atteint",
+  );
+  expect(html).toContain("En attente de décision");
+  expect(html).toContain("repasse par l’approbation habituelle");
+  // An older plan revision names the task by its key; nothing suggested, nothing shown.
+  expect(
+    renderToStaticMarkup(
+      <SuggestedChecks checks={[check({ planRevision: 1 })]} plan={authorized.plan} />,
+    ),
+  ).toContain(`<strong>${plan.tasks[0].key}</strong>`);
+  expect(renderToStaticMarkup(<SuggestedChecks checks={[]} plan={authorized.plan} />)).toBe("");
+  expect(renderToStaticMarkup(<SuggestedChecks checks={undefined} plan={null} />)).toBe("");
+  // A cancelled request takes no new plan version: no hint to amend it.
+  const cancelled = renderToStaticMarkup(
+    <SuggestedChecks
+      checks={[check({ decision: "proposed", reason: "REQUEST_CANCELLED", settingsRevision: 2 })]}
+      plan={authorized.plan}
+    />,
+  );
+  expect(cancelled).toContain("Laissée à l’équipe : la demande a été annulée");
+  expect(cancelled).not.toContain("repasse par l’approbation");
+  // The run panel shows them under the request's runs.
+  expect(
+    renderToStaticMarkup(
+      <WorkflowRunPanel
+        detail={{ ...authorized, extraChecks: checks }}
+        busy={false}
+        onAdmit={async () => {}}
+        onCancel={async () => {}}
+      />,
+    ),
+  ).toContain("Vérifications proposées par l’agent");
+  lang("en");
+  expect(
+    renderToStaticMarkup(<SuggestedChecks checks={checks} plan={authorized.plan} />),
+  ).toContain("Left to the team: the plan does not allow this kind of check");
 });

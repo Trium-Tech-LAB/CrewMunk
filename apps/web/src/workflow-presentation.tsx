@@ -12,6 +12,7 @@ import { Digest, WorkCard } from "./decision-card";
 import { fmt, t } from "./i18n";
 import { belowMaxSentence, profileLabel, ranBelowMax } from "./run-profile";
 import { blockLabel, capabilityLabel, requestStateLabel } from "./workflow-labels";
+import { SuggestedChecks } from "./workflow-plan-extra-checks";
 type PreviewProps = {
   preview: E3SubmissionPreviewDto;
   focusFrom?: HTMLElement | null;
@@ -346,6 +347,7 @@ export function WorkflowRunPanel({
           })}
         </ol>
       )}
+      <SuggestedChecks checks={detail.extraChecks} plan={detail.plan} />
     </section>
   );
 }

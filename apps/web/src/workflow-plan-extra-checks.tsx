@@ -1,4 +1,5 @@
 import {
+  type E3ExtraCheckDto,
   type E3ExtraCheckFamily,
   E3ExtraCheckFamilySchema,
   type E3ExtraChecks,
@@ -191,5 +192,54 @@ export function ExtraChecksField({
         </div>
       )}
     </details>
+  );
+}
+
+/**
+ * E10 lot 4: the checks a task run's agent suggested for its candidate, each decided once. An
+ * admitted one shows its run; one left to the team says why in plain words, and how to run it:
+ * a new plan version, approved as usual.
+ */
+export function SuggestedChecks({
+  checks,
+  plan,
+}: {
+  checks: readonly E3ExtraCheckDto[] | undefined;
+  plan: { revision: number; payload: E3PlanPayload } | null | undefined;
+}) {
+  if (!checks?.length) return null;
+  const titleOf = (check: E3ExtraCheckDto) =>
+    (check.planRevision === plan?.revision &&
+      plan.payload.tasks.find((task) => task.key === check.taskKey)?.title) ||
+    check.taskKey;
+  // A cancelled request takes no new plan version: the hint is for the others only.
+  const amendable = checks.some(
+    (check) => check.decision === "proposed" && check.reason !== "REQUEST_CANCELLED",
+  );
+  return (
+    <section className="plan-retained-recette" aria-label={t("suggestedChecks.title")}>
+      <h5>{t("suggestedChecks.title")}</h5>
+      <ul className="plan-references-list">
+        {checks.map((check) => (
+          <li key={check.id}>
+            <strong>{titleOf(check)}</strong> · {check.title}{" "}
+            <span className="hint">({t(`extraChecks.family.${check.family}`)})</span>
+            <br />
+            <span className="workflow-state">
+              {check.decision === "pending"
+                ? t("suggestedChecks.pending")
+                : check.decision === "proposed"
+                  ? t("suggestedChecks.proposed", {
+                      reason: t(`suggestedChecks.reason.${check.reason ?? "UNAVAILABLE"}`),
+                    })
+                  : t("suggestedChecks.admitted", {
+                      state: t(`suggestedChecks.run.${check.run?.state ?? "queued"}`),
+                    })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {amendable && <p className="hint">{t("suggestedChecks.howTo")}</p>}
+    </section>
   );
 }
