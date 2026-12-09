@@ -4,7 +4,7 @@ import {
   E6ReferenceSearchQuerySchema,
   type E6ReferenceSearchResponseSchema,
 } from "@crewmunk/contracts";
-import { type SyntheticEvent, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { fmt, t } from "./i18n";
 import { formatLocator } from "./locator";
 
@@ -115,7 +115,7 @@ export function ReferenceList({
     <>
       <p aria-live="polite">
         {items.length
-          ? t("planReferences.found", { count: items.length })
+          ? t("planReferences.found", { count: items.length, query })
           : t("planReferences.none", { query })}
       </p>
       {items.length > 0 && (
@@ -161,15 +161,18 @@ export function PlanReferences({ source, busy }: { source: PlanReferenceSource; 
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ query: string; items: ReferenceItem[] }>();
   const [searching, setSearching] = useState(false);
-  // The register is read when the section opens, not with every plan.
+  const [open, setOpen] = useState(false);
+  // The register is read when the section opens, not with every plan, and once no other
+  // workspace operation runs: `perform` would refuse the read behind it.
   async function loadConventions() {
     setConventions("loading");
     setConventions((await source.conventions()) ?? "failed");
   }
-  function toggle(event: SyntheticEvent<HTMLDetailsElement>) {
-    if (event.currentTarget.open && (conventions === "closed" || conventions === "failed"))
-      void loadConventions();
-  }
+  const due = open && !busy && conventions === "closed";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loads once when `due` turns true.
+  useEffect(() => {
+    if (due) void loadConventions();
+  }, [due]);
   const q = query.trim();
   const tooLong = refusedQuery(q);
   async function search() {
@@ -177,13 +180,14 @@ export function PlanReferences({ source, busy }: { source: PlanReferenceSource; 
     setSearching(true);
     try {
       const items = await source.search(q);
-      if (items) setFound({ query: q, items });
+      // A search that did not answer leaves no earlier result to be read as its answer.
+      setFound(items && { query: q, items });
     } finally {
       setSearching(false);
     }
   }
   return (
-    <details className="plan-references" onToggle={toggle}>
+    <details className="plan-references" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{t("planReferences.title")}</summary>
       <p className="hint">{t("planReferences.intro")}</p>
       <h4>{t("planReferences.conventions")}</h4>

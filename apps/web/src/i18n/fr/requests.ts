@@ -717,8 +717,8 @@ export const requests = {
   "planReferences.searchLabel": "Mots à chercher",
   "planReferences.search": "Chercher",
   "planReferences.found": {
-    one: "{count} décision acceptée trouvée",
-    other: "{count} décisions acceptées trouvées",
+    one: "{count} décision acceptée parle de « {query} »",
+    other: "{count} décisions acceptées parlent de « {query} »",
   },
   "planReferences.none": "Aucune décision acceptée ne parle de « {query} ».",
   "planReferences.convention": "Convention : {scope}",

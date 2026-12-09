@@ -704,8 +704,8 @@ export const requests = {
   "planReferences.searchLabel": "Words to look for",
   "planReferences.search": "Search",
   "planReferences.found": {
-    one: "{count} accepted decision found",
-    other: "{count} accepted decisions found",
+    one: "{count} accepted decision mentions “{query}”",
+    other: "{count} accepted decisions mention “{query}”",
   },
   "planReferences.none": "No accepted decision mentions “{query}”.",
   "planReferences.convention": "Convention: {scope}",

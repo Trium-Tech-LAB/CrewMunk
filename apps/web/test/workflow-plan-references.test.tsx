@@ -80,7 +80,7 @@ test("E10-UI-02 lists found decisions with their status, the matched words and t
       ]}
     />,
   );
-  expect(html).toContain("4 décisions acceptées trouvées");
+  expect(html).toContain("4 décisions acceptées parlent de « barre »");
   expect(html).toContain("<mark>barre d’outils</mark>");
   expect(html).not.toContain(start);
   expect(html).toContain("En vigueur");
