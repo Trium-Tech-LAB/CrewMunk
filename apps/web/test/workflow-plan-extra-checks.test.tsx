@@ -7,6 +7,7 @@ import type { Locale } from "../src/i18n";
 import { WorkflowDecisionPanel } from "../src/workflow-decision-panel";
 import { WorkflowPlanEditor } from "../src/workflow-plan-editor";
 import { defaultExtraChecks, extraChecksText } from "../src/workflow-plan-extra-checks";
+import { RecetteChecks } from "../src/workflow-plan-references";
 import { detail, plan, preview, projectId, rule, user } from "./workflow-fixtures";
 
 const lang = (value: Locale) => vi.stubGlobal("document", { documentElement: { lang: value } });
@@ -130,4 +131,48 @@ test("E10-UI-12 the plan card shows what the approval binds beyond the criteria"
   expect(html).toContain("Vérifications supplémentaires autorisées");
   expect(html).toContain("Réglage des tests lors du plan");
   expect(html).toContain("Proposer les tests (révision 1)");
+});
+
+test("E10-UI-13 the recette card names each retained check, its decision and the version examined", () => {
+  lang("fr");
+  const titleOf = (id: string) => (id === decisionId ? "Barre d’outils" : "Décision acceptée");
+  const approved = renderToStaticMarkup(
+    <RecetteChecks projectId={projectId} plan={authorized.plan} approved titleOf={titleOf} />,
+  );
+  expect(approved).toContain("Contrôles retenus dans le plan 2");
+  expect(approved).toContain("Modifier</strong> · Échap réinitialise la sélection");
+  expect(approved).toContain(
+    `D’après <a href="?project=${projectId}&amp;area=requests&amp;request=${decisionId}" target="_blank" rel="noreferrer noopener">Barre d’outils</a>`,
+  );
+  expect(approved).toContain(`version 1 examinée (empreinte ${"a".repeat(12)})`);
+  expect(approved).toContain("leur texte ne change pas pendant la recette");
+  expect(approved).toContain(
+    "Une preuve ne vaut que pour la candidate sur laquelle elle a été produite.",
+  );
+  const pending = renderToStaticMarkup(
+    <RecetteChecks
+      projectId={projectId}
+      plan={authorized.plan}
+      approved={false}
+      titleOf={titleOf}
+    />,
+  );
+  expect(pending).toContain("Ce plan n’est pas encore approuvé");
+  // Nothing retained, nothing shown.
+  expect(
+    renderToStaticMarkup(
+      <RecetteChecks
+        projectId={projectId}
+        plan={{ ...authorized.plan, payload: plan }}
+        approved
+        titleOf={titleOf}
+      />,
+    ),
+  ).toBe("");
+  lang("en");
+  expect(
+    renderToStaticMarkup(
+      <RecetteChecks projectId={projectId} plan={authorized.plan} approved titleOf={titleOf} />,
+    ),
+  ).toContain("A proof counts only for the candidate it was made on.");
 });

@@ -78,7 +78,7 @@ export function ExtraChecksField({
   number: number;
   task: E3Task;
   settings: TestSettingsState;
-  /** Reads the project's setting, once, when the section first opens. */
+  /** Reads the project's setting each time the section opens. */
   onOpen: () => void;
   onChange: (next: E3ExtraChecks | undefined) => void;
 }) {
@@ -98,7 +98,8 @@ export function ExtraChecksField({
     <details
       className="plan-extra-checks"
       onToggle={(event) => {
-        if (event.currentTarget.open && settings === "closed") onOpen();
+        // Read on each opening: another manager may have changed the setting meanwhile.
+        if (event.currentTarget.open && settings !== "loading") onOpen();
       }}
     >
       <summary>{t(value ? "extraChecks.summaryOn" : "extraChecks.summaryOff", { number })}</summary>

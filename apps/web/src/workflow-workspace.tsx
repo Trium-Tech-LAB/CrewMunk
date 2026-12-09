@@ -1528,6 +1528,7 @@ export function WorkflowWorkspace({
                         performDecision={performCandidateDecision}
                         performReadback={performCandidateReadback}
                         commandOutcome={candidateOutcome}
+                        requests={requests}
                         collaboration={
                           collabEnabled
                             ? {

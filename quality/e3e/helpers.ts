@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   type E3RequestDto,
@@ -253,6 +253,147 @@ export async function ruleByAnotherManager(
     return ruled;
   } finally {
     await other.close();
+    await pool.end();
+  }
+}
+
+export type AcceptedDecision = {
+  requestId: string;
+  draftVersion: number;
+  sha256: string;
+  pool: ReturnType<typeof createDatabase>["pool"];
+};
+// E10: an architecture decision accepted through the API, which a plan task can retain as a
+// check. b reviews and c accepts it; both rights are lent for the body alone, and the decision
+// is cancelled afterwards so that no later test meets it in the project's queues.
+export async function withAcceptedDecision<T>(
+  page: Page,
+  browser: Browser,
+  projectId: string,
+  decision: { title: string; text: string },
+  body: (accepted: AcceptedDecision) => Promise<T>,
+): Promise<T> {
+  const f = fixture();
+  const context = readE3Context(process.env.CREWMUNK_E3_CONTEXT_PATH);
+  if (!/crewmunk-e[36]-recipe-/.test(context.stateRoot))
+    throw new Error("Recette QA jetable requise.");
+  const e3 = base(projectId);
+  const { pool } = createDatabase(context.databaseUrl);
+  const lent = (
+    await pool.query(
+      `INSERT INTO project_capabilities(project_id,user_id,capability)
+       VALUES($1,$2,'project.review_document'),($1,$3,'project.accept_document')
+       ON CONFLICT DO NOTHING RETURNING user_id,capability`,
+      [projectId, f.identities.b.id, f.identities.c.id],
+    )
+  ).rows;
+  const reviewer = await browser.newContext({ locale: "fr-FR" });
+  const acceptor = await browser.newContext({ locale: "fr-FR" });
+  let requestId: string | undefined;
+  const send = async (p: Page, method: string, url: string, data?: object) => {
+    const response = await p.request.fetch(url, { method, data, headers: mutationHeaders });
+    expect(response.status(), await response.text()).toBeLessThan(300);
+    return response.json();
+  };
+  try {
+    const b = await reviewer.newPage();
+    const c = await acceptor.newPage();
+    await signIn(b, f.identities.b);
+    await signIn(c, f.identities.c);
+    const { preview } = await send(page, "POST", `${e3}/submission-previews`, {
+      requestKey: randomUUID(),
+      source: {
+        kind: "direct",
+        title: decision.title,
+        objective: "Consigner une décision d’architecture",
+        result: "Décision acceptée",
+        criteria: ["Décision argumentée"],
+        impacts: "",
+        target: { kind: "unqualified" },
+      },
+    });
+    await send(page, "POST", `${e3}/submission-previews/${preview.id}/confirm`, {
+      sha256: preview.sha256,
+    });
+    const created = (
+      await send(page, "POST", `${e3}/requests`, {
+        requestKey: randomUUID(),
+        previewId: preview.id,
+        sha256: preview.sha256,
+      })
+    ).request;
+    requestId = created.id;
+    const triaged = (
+      await send(page, "PUT", `${e3}/requests/${created.id}/triage`, {
+        requestKey: randomUUID(),
+        expectedVersion: created.version,
+        channel: "architecture",
+        risk: "low",
+        priority: 0,
+      })
+    ).request;
+    await send(page, "PUT", `${e3}/requests/${created.id}/plan`, {
+      requestKey: randomUUID(),
+      expectedVersion: triaged.version,
+      plan: {
+        format: "e3-plan-v1",
+        tasks: [
+          {
+            key: "adr",
+            title: "Rédiger la décision",
+            deliverable: "Note d’architecture",
+            criteria: ["Décision argumentée"],
+            dependencies: [],
+          },
+        ],
+      },
+    });
+    const url = `${WEB}/api/e6/projects/${projectId}/requests/${created.id}/document`;
+    let current = await send(page, "GET", url);
+    const step = async (p: Page, data: object) => {
+      current = await send(p, "POST", url, {
+        requestKey: randomUUID(),
+        expectedVersion: current.version,
+        expectedRequestVersion: current.requestVersion,
+        ...data,
+      });
+    };
+    await step(page, {
+      kind: "draft",
+      text: decision.text,
+      architecture: {
+        kind: "adr",
+        task: { requestId: created.id, planRevision: 1, taskKey: "adr" },
+        code: { commitSha: "b".repeat(40), path: "apps/web/src/main.tsx" },
+      },
+    });
+    await step(page, {
+      kind: "mandate",
+      reviewerId: f.identities.b.id,
+      acceptorId: f.identities.c.id,
+    });
+    const observed = () => ({ sha256: current.draft.sha256, basis: current.basis });
+    await step(b, { kind: "review", outcome: "approved", note: "", ...observed() });
+    await step(c, { kind: "accept", ...observed() });
+    expect(current.status).toBe("accepted");
+    return await body({
+      requestId: created.id,
+      draftVersion: current.draft.version,
+      sha256: current.draft.sha256,
+      pool,
+    });
+  } finally {
+    if (requestId)
+      await send(page, "POST", `${e3}/requests/${requestId}/cancel`, {
+        requestKey: randomUUID(),
+        expectedVersion: (await detail(page, projectId, requestId)).version,
+      });
+    for (const row of lent)
+      await pool.query(
+        "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
+        [projectId, row.user_id, row.capability],
+      );
+    await Promise.all([reviewer.close(), acceptor.close()]);
     await pool.end();
   }
 }

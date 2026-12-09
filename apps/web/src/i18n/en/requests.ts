@@ -765,6 +765,13 @@ export const requests = {
   "extraChecks.costHint": "Without an amount, each check stays a proposal to retain in the plan.",
   "extraChecks.target":
     "They apply to the candidate this task produces, with {profile}. Changing the deliverable or the criteria needs a new plan version.",
+  "recetteChecks.title": "Checks retained in the plan",
+  "recetteChecks.heading": "Checks retained in plan {revision}",
+  "recetteChecks.approved":
+    "The approved plan fixes these checks: their text does not change during the acceptance test. A proof counts only for the candidate it was made on.",
+  "recetteChecks.notApproved": "This plan is not approved yet: these checks apply only once it is.",
+  "recetteChecks.origin": "From",
+  "recetteChecks.version": "version {version} examined (digest {digest})",
   "planEditor.newTask": "Task {number}",
   "planEditor.template.title": "Check the local acceptance run",
   "planEditor.template.deliverable": "Receipt explicitly marked as a simulation",

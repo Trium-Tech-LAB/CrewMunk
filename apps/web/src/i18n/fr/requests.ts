@@ -779,6 +779,14 @@ export const requests = {
     "Sans montant, chaque vérification reste une proposition à retenir dans le plan.",
   "extraChecks.target":
     "Elles portent sur la candidate produite par cette tâche, avec {profile}. Changer le livrable ou les critères demande une nouvelle version du plan.",
+  "recetteChecks.title": "Contrôles retenus dans le plan",
+  "recetteChecks.heading": "Contrôles retenus dans le plan {revision}",
+  "recetteChecks.approved":
+    "Le plan approuvé fixe ces contrôles : leur texte ne change pas pendant la recette. Une preuve ne vaut que pour la candidate sur laquelle elle a été produite.",
+  "recetteChecks.notApproved":
+    "Ce plan n’est pas encore approuvé : ces contrôles ne s’appliquent qu’après son approbation.",
+  "recetteChecks.origin": "D’après",
+  "recetteChecks.version": "version {version} examinée (empreinte {digest})",
   "planEditor.newTask": "Tâche {number}",
   "planEditor.template.title": "Vérifier la recette locale",
   "planEditor.template.deliverable": "Reçu explicitement marqué simulation",
