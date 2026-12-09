@@ -137,7 +137,12 @@ export class WorkflowAdmissions {
     const businessProof = task.businessDependencyHash ?? null;
     if ((body.businessDependencyHash ?? null) !== businessProof)
       throw new WorkflowError("REVISION_CONFLICT");
-    if (request.runs.length >= E3Limits.runsPerRequest)
+    // The request's views leave the extra checks' runs out; the cap counts every run (PR 25 review).
+    const total = await c.query(
+      "SELECT count(*)::int AS n FROM workflow_runs WHERE request_id=$1",
+      [request.id],
+    );
+    if (total.rows[0].n >= E3Limits.runsPerRequest)
       throw new WorkflowError("LIMIT_EXCEEDED", "runsPerRequest");
     const pilot = this.pilot;
     const planned = request.plan?.payload.tasks.find((item) => item.key === taskKey) ?? {};

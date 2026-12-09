@@ -5675,3 +5675,70 @@ it("E10-EXTRA-06 a lapsed approval or a cancelled request refuses a pending chec
   ).toBe(1);
   expect(run).toHaveBeenCalledTimes(1);
 }, 60000);
+
+it("E10-EXTRA-07 a blocking question or a lost admission right refuses a pending check", async () => {
+  const run = vi.fn<RecipeExecutor["run"]>(async (input) => ({
+    text: input.task.deliverable,
+    costCents: 50,
+  }));
+  await start({ protocol: RECIPE_EXECUTOR_PROTOCOL, run });
+  const settings = await testMode(await login(), "auto_within_budget");
+  const x = await prepared(extraCheckPlan(settings), fixture.projects.a, modern);
+  await expect
+    .poll(async () => (await extraChecks(x)).runs.map((r: { state: string }) => r.state), {
+      timeout: 25000,
+    })
+    .toEqual(["simulated"]);
+  const parent = (await extraChecks(x)).runs[0].id;
+  const late = async (ordinal: number) => {
+    await pool.query(
+      `INSERT INTO workflow_extra_checks(id,parent_run_id,ordinal,family,title)
+       VALUES($1,$2,$3,'unit','Suggestion tardive')`,
+      [randomUUID(), parent, ordinal],
+    );
+    await expect
+      .poll(
+        async () =>
+          (await extraChecks(x)).extraChecks
+            .filter((c: { ordinal: number }) => c.ordinal === ordinal)
+            .map((c: { decision: string; reason: string | null; run: unknown }) => [
+              c.decision,
+              c.reason,
+              c.run,
+            ]),
+        { timeout: 15000 },
+      )
+      .not.toEqual([["pending", null, null]]);
+    return (await extraChecks(x)).extraChecks
+      .filter((c: { ordinal: number }) => c.ordinal === ordinal)
+      .map((c: { decision: string; reason: string | null }) => [c.decision, c.reason]);
+  };
+  // A manager asks the reviewer a blocking question about the task after its run.
+  const asked = await call(x.a, "POST", `${x.R}/questions`, {
+    requestKey: randomUUID(),
+    expectedVersion: (await extraChecks(x)).version,
+    text: "Le contrôle est-il pertinent ?",
+    recipientId: fixture.identities.b.id,
+    blocking: true,
+    taskKeys: ["source"],
+  });
+  expect(asked.status).toBe(201);
+  expect(await late(1)).toEqual([["proposed", "QUESTION_BLOCKED"]]);
+  // The member who admitted the task run loses the admission right.
+  const right = [fixture.projects.a, fixture.identities.a.id, "project.admit_recipe"];
+  await pool.query(
+    "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
+    right,
+  );
+  try {
+    expect(await late(2)).toEqual([["proposed", "AUTHORIZATION_CHANGED"]]);
+  } finally {
+    await pool.query(
+      "INSERT INTO project_capabilities VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+      right,
+    );
+  }
+  expect(
+    (await pool.query("SELECT 1 FROM workflow_runs WHERE request_id=$1", [x.r.id])).rowCount,
+  ).toBe(1);
+}, 60000);

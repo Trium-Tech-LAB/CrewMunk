@@ -374,6 +374,8 @@ export const E3ExtraCheckReasonSchema = z.enum([
   "DECISION_REQUIRED",
   // The request was cancelled after the suggestion: nothing new runs on it.
   "REQUEST_CANCELLED",
+  // A reviewer's blocking question on the task is open: the members decide the check.
+  "QUESTION_BLOCKED",
   // The member who admitted the task run lost the right, or the session or generation changed.
   "AUTHORIZATION_CHANGED",
   // The plan does not authorize this family, or the task already has its maximum of checks.

@@ -207,13 +207,19 @@ async function admit(
   const parent = request.taskEligibility.find((item) => item.taskKey === check.parent_task_key);
   const blocked = new Set(parent?.blockedReasons ?? ["CONTEXT_STALE"]);
   if (blocked.has("REQUEST_CANCELLED")) throw new Proposal("REQUEST_CANCELLED");
+  if (blocked.has("QUESTION_BLOCKED")) throw new Proposal("QUESTION_BLOCKED");
   if (
     ["DECISION_REJECTED", "NO_ELIGIBLE_REVIEWER", "DECISION_REQUIRED"].some((x) => blocked.has(x))
   )
     throw new Proposal("DECISION_REQUIRED");
   if (blocked.has("HANDOVER_REQUIRED") || blocked.has("MISSING_CAPABILITY"))
     throw new Proposal("AUTHORIZATION_CHANGED");
-  if (["CONTEXT_STALE", "CHANNEL_UNAVAILABLE", "RISK_BLOCKED"].some((x) => blocked.has(x)))
+  // A dependency invalidated after the parent ran: the candidate's foundation no longer stands.
+  if (
+    ["CONTEXT_STALE", "CHANNEL_UNAVAILABLE", "RISK_BLOCKED", "DEPENDENCY_BLOCKED"].some((x) =>
+      blocked.has(x),
+    )
+  )
     throw new Proposal("REVISION_CONFLICT");
   const plan = E3PlanPayloadSchema.parse(current.payload);
   const task = plan.tasks.find((item) => item.key === check.parent_task_key);
