@@ -382,3 +382,56 @@ it("D34 a plan task may name its harness, OpenCode or Pi, and a refusal says why
     expect(parse("PLAN_INVALID", details[detail]?.message)).toBe(false);
   }
 });
+
+describe("E10 lot 4: extra checks", () => {
+  const base = {
+    id: "00000000-0000-4000-8000-000000000001",
+    taskKey: "source",
+    planRevision: 1,
+    parentRunId: "00000000-0000-4000-8000-000000000002",
+    ordinal: 1,
+    family: "unit",
+    title: "Le bouton répond au clavier",
+    source: null,
+    testSha256: null,
+    proposedAt: "2026-12-09T20:00:00.000Z",
+  };
+  const run = {
+    id: "00000000-0000-4000-8000-000000000003",
+    state: "simulated",
+    reason: null,
+    queuedAt: "2026-12-09T20:00:01.000Z",
+    startedAt: "2026-12-09T20:00:02.000Z",
+    finishedAt: "2026-12-09T20:00:03.000Z",
+    artifactHash: "b".repeat(64),
+  };
+  it("E10-EXTRA-C01 ties a decision to its reason, setting revision and run", () => {
+    const parse = (v: object) => C.E3ExtraCheckDtoSchema.safeParse({ ...base, ...v }).success;
+    const pending = { decision: "pending", reason: null, settingsRevision: null, run: null };
+    expect(parse(pending)).toBe(true);
+    expect(parse({ ...pending, reason: "MODE_PROPOSE" })).toBe(false);
+    expect(parse({ decision: "admitted", reason: null, settingsRevision: 2, run })).toBe(true);
+    expect(parse({ decision: "admitted", reason: null, settingsRevision: 2, run: null })).toBe(
+      false,
+    );
+    expect(
+      parse({ decision: "proposed", reason: "COST_UNKNOWN", settingsRevision: 2, run: null }),
+    ).toBe(true);
+    expect(parse({ decision: "proposed", reason: null, settingsRevision: 2, run: null })).toBe(
+      false,
+    );
+  });
+  it("E10-EXTRA-C02 bounds the agent's suggestions", () => {
+    const one = { family: "accessibility", title: "Contraste lisible" };
+    expect(C.E3ExtraCheckSuggestionsSchema.safeParse([one]).success).toBe(true);
+    expect(C.E3ExtraCheckSuggestionsSchema.safeParse(Array(11).fill(one)).success).toBe(false);
+    for (const bad of [
+      { ...one, family: "load" },
+      { ...one, title: " " },
+      { ...one, title: "é".repeat(101) },
+      { ...one, testSha256: "x" },
+      { ...one, command: "rm -rf /" },
+    ])
+      expect(C.E3ExtraCheckSuggestionSchema.safeParse(bad).success).toBe(false);
+  });
+});

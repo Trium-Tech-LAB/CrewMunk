@@ -5325,8 +5325,6 @@ async function extraChecks(x: Awaited<ReturnType<typeof prepared>>) {
 }
 
 it("E10-EXTRA-01 admits the plan's checks once, within its envelope, and proposes the rest", async () => {
-  const a = await login();
-  const settings = await testMode(a, "auto_within_budget");
   const run = vi.fn<RecipeExecutor["run"]>(async (input) => ({
     text: input.task.deliverable,
     costCents: isCheck(input) ? 20 : 50,
@@ -5334,6 +5332,7 @@ it("E10-EXTRA-01 admits the plan's checks once, within its envelope, and propose
     extraChecks: isCheck(input) ? [{ family: "unit", title: "Imbriqué" }] : suggestions,
   }));
   await start({ protocol: RECIPE_EXECUTOR_PROTOCOL, run });
+  const settings = await testMode(await login(), "auto_within_budget");
   const x = await prepared(extraCheckPlan(settings), fixture.projects.a, modern);
   const runs = async () =>
     (
@@ -5403,8 +5402,11 @@ it("E10-EXTRA-01 admits the plan's checks once, within its envelope, and propose
 }, 45000);
 
 it("E10-EXTRA-02 in « Proposer les tests », every suggestion stays a proposal and nothing runs", async () => {
+  // The setting is read and written through a first server; the tested one starts below.
+  await start();
   const a = await login();
   const settings = await testMode(a, "propose");
+  await stop();
   const run = vi.fn<RecipeExecutor["run"]>(async (input) => ({
     text: input.task.deliverable,
     costCents: 0,
@@ -5446,8 +5448,10 @@ it("E10-EXTRA-02 in « Proposer les tests », every suggestion stays a proposal 
 }, 45000);
 
 it("E10-EXTRA-03 a switch to « Proposer les tests » stops a running check and discards its result", async () => {
+  await start();
   const a = await login();
   const settings = await testMode(a, "auto_within_budget");
+  await stop();
   let begin: (() => void) | undefined;
   const checkStarted = new Promise<void>((resolve) => {
     begin = resolve;
@@ -5486,4 +5490,41 @@ it("E10-EXTRA-03 a switch to « Proposer les tests » stops a running check and 
   } finally {
     await testMode(a, "auto_within_budget");
   }
+}, 45000);
+
+it("E10-EXTRA-04 two checks compete for the plan's last credit: one runs, the other is proposed", async () => {
+  const run = vi.fn<RecipeExecutor["run"]>(async (input) => ({
+    text: input.task.deliverable,
+    costCents: isCheck(input) ? 50 : 100,
+    extraChecks: suggestions.slice(0, 2),
+  }));
+  await start({ protocol: RECIPE_EXECUTOR_PROTOCOL, run });
+  const settings = await testMode(await login(), "auto_within_budget");
+  // EUR 1.50 in all: the task spends EUR 1, which leaves one check's EUR 0.50 share.
+  const x = await prepared(
+    () => ({ ...extraCheckPlan(settings)(), budgetEur: 1.5 }),
+    fixture.projects.a,
+    modern,
+  );
+  await expect
+    .poll(
+      async () =>
+        (await extraChecks(x)).extraChecks.map((c: { decision: string; reason: string | null }) => [
+          c.decision,
+          c.reason,
+        ]),
+      { timeout: 25000 },
+    )
+    .toEqual([
+      ["admitted", null],
+      ["proposed", "BUDGET_EXHAUSTED"],
+    ]);
+  const children = await pool.query(
+    "SELECT budget_reserved_cents FROM workflow_runs WHERE request_id=$1 AND extra_check_id IS NOT NULL",
+    [x.r.id],
+  );
+  expect(children.rows).toEqual([{ budget_reserved_cents: 50 }]);
+  await expect
+    .poll(async () => (await extraChecks(x)).budget, { timeout: 15000 })
+    .toEqual({ limitEur: 1.5, spentEur: 1.5, reservedEur: 0, availableEur: 0 });
 }, 45000);

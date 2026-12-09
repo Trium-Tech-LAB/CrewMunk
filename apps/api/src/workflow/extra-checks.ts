@@ -98,7 +98,7 @@ export async function pendingExtraChecks(c: PoolClient) {
       `SELECT ec.id,r.project_id AS "projectId" FROM workflow_extra_checks ec
          JOIN workflow_runs p ON p.id=ec.parent_run_id
          JOIN workflow_requests r ON r.id=p.request_id
-       WHERE ec.decision IS NULL ORDER BY ec.proposed_at,ec.id LIMIT 20`,
+       WHERE ec.decision IS NULL ORDER BY ec.proposed_at,ec.parent_run_id,ec.ordinal LIMIT 20`,
     )
   ).rows;
 }

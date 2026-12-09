@@ -618,7 +618,8 @@ async function requestView(
     questions: qDtos,
     // E10 lot 4: an extra check's own run is read with its check, never as a task attempt.
     runs: runs.filter((run) => run.extra_check_id == null).map(runDto),
-    extraChecks: await extraCheckDtos(c, id),
+    // Only a task run suggests checks: a request without runs reads none, at no query's cost.
+    extraChecks: runs.length > 0 ? await extraCheckDtos(c, id) : [],
     currentDecisionEligibility,
     decision,
     taskEligibility,
