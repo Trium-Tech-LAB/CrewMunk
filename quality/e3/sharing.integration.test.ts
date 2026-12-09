@@ -944,6 +944,19 @@ it("E10-REF-03 lists conventions in force with their same-scope conflicts, for r
       screens,
     );
     expect(refused.status).toBe(400);
+    // An older client cannot show a convention, so it cannot write one either.
+    const adr = await ok("a", "GET", url);
+    const legacyWrite = await call(people.a, "POST", url, {
+      requestKey: randomUUID(),
+      expectedVersion: adr.version,
+      expectedRequestVersion: adr.requestVersion,
+      kind: "draft",
+      text: "Les barres d’outils restent en haut.",
+      architecture: adr.draft.architecture,
+      convention: { scope: "Barres d’outils" },
+    });
+    expect(legacyWrite.status).toBe(400);
+    expect((await ok("a", "GET", url)).version).toBe(adr.version);
     expect((await call(people.d, "GET", conventions)).status).toBe(404);
   } finally {
     await kit.cleanup();

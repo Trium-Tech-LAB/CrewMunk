@@ -56,7 +56,7 @@ jobs:
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
         (startsWith(github.event.comment.body, '/oc') || startsWith(github.event.comment.body, '/opencode')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       pull-requests: write
@@ -82,6 +82,11 @@ jobs:
           node-version-file: .nvmrc
       - name: Install opencode
         run: npm install --global opencode-ai@1.19.6
+      # `opencode github run` commits and pushes whatever the run leaves changed, and a review
+      # posts nothing when that fails (PR 21: the test runs it started left evidence files). Files
+      # the review creates stay out of `git status`, and edits are denied below.
+      - name: Keep the review's own files out of the change set
+        run: echo '*' >> .git/info/exclude
       - name: Review
         run: opencode github run
         env:
@@ -92,6 +97,16 @@ jobs:
           SHARE: "false"
           USE_GITHUB_TOKEN: "true"
           MENTIONS: /oc,/opencode
+          # Nobody answers a permission prompt here: a rule left at "ask" waits until the job
+          # times out (PR 21's first review hung 12 min on reading a test's temporary directory).
+          # The CLI ran the build agent despite AGENT, so the rules cover both agents, and file
+          # edits are denied. Inline config is above a pull request's own opencode.json.
+          OPENCODE_CONFIG_CONTENT: >-
+            {"permission":{"edit":"deny","external_directory":"deny","question":"deny",
+            "doom_loop":"deny"},"agent":{"plan":{"permission":{"edit":"deny",
+            "external_directory":"deny","question":"deny","doom_loop":"deny"}},
+            "build":{"permission":{"edit":"deny","external_directory":"deny","question":"deny",
+            "doom_loop":"deny"}}}}
           PROMPT: |
             Review this pull request as an independent reviewer who did not write it. Read the
             diff against the base branch and the surrounding code it relies on.
@@ -100,4 +115,5 @@ jobs:
             broken invariants, missing or misleading tests, and contract or migration risks.
             For each finding give: severity (blocking, non-blocking or nit), file:line, the
             problem, and a concrete fix. Say explicitly when you found no blocking issue.
-            Do not change any file. Write the review in English.
+            Do not change any file; if a command you run changes a tracked file (an install,
+            a formatter), restore it with `git checkout -- <file>`. Write the review in English.
