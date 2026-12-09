@@ -1065,6 +1065,91 @@ it("E10-PLAN-01 a plan task retains a check from the latest accepted decision, f
     await kit.cleanup();
   }
 });
+it("E10-PLAN-02 an approved plan may authorize extra checks, under the project's current test setting", async () => {
+  const kit = await referenceKit();
+  const { people, projectId, e3, ok, submit } = kit;
+  const legacy = { "x-crewmunk-project-representation": "2" };
+  try {
+    // Read, never changed here: other suites own the setting's revisions.
+    const settings = await ok("a", "GET", `/api/e1/projects/${projectId}/test-settings`);
+    const recorded = { mode: settings.mode, revision: settings.revision };
+    const gallery = await submit("Vérifier la galerie au clavier", "application");
+    const extraChecks = {
+      families: ["unit", "browser"],
+      maxChecks: 3,
+      maxMinutes: 15,
+      maxCostEur: null,
+    };
+    const task = {
+      key: "keyboard",
+      title: "Vérifier la galerie au clavier",
+      deliverable: "Galerie utilisable au clavier",
+      criteria: ["Échap réinitialise la sélection"],
+      dependencies: [],
+    };
+    const body = (
+      plan: { tasks?: object[]; testSettings?: object; budgetEur?: number },
+      current: { version: number } = gallery,
+    ) => ({
+      requestKey: randomUUID(),
+      expectedVersion: current.version,
+      plan: { format: "e3-plan-v1", tasks: [{ ...task, extraChecks }], ...plan },
+    });
+    const planUrl = `${e3}/requests/${gallery.id}/plan`;
+    const put = (b: object, headers: Record<string, string> = screens) =>
+      call(people.a, "PUT", planUrl, b, headers);
+    const code = async (response: Response) => (await response.json()).error?.code;
+    // The setting is recorded exactly when a task authorizes extra checks.
+    expect((await put(body({}))).status).toBe(400);
+    expect((await put(body({ tasks: [task], testSettings: recorded }))).status).toBe(400);
+    // The extra checks stay within the plan's cap.
+    const capped = body({
+      testSettings: recorded,
+      budgetEur: 1,
+      tasks: [{ ...task, maxCostEur: 1, extraChecks: { ...extraChecks, maxCostEur: 2 } }],
+    });
+    expect((await put(capped)).status).toBe(400);
+    // Written under a setting that is not the project's current one: the plan is stale.
+    for (const stale of [
+      { ...recorded, revision: recorded.revision + 1 },
+      { ...recorded, mode: recorded.mode === "propose" ? "auto_within_budget" : "propose" },
+    ]) {
+      const refused = await put(body({ testSettings: stale }));
+      expect(refused.status).toBe(409);
+      expect(await code(refused)).toBe("REVISION_CONFLICT");
+    }
+    // An older client cannot show the authorization, so it cannot write one.
+    expect((await put(body({ testSettings: recorded }), legacy)).status).toBe(400);
+    const { request: saved } = await ok("a", "PUT", planUrl, body({ testSettings: recorded }));
+    expect(saved.plan.payload.testSettings).toEqual(recorded);
+    expect(saved.plan.payload.tasks[0].extraChecks).toEqual(extraChecks);
+    // Authorizing starts nothing.
+    const runs = await pool.query("SELECT 1 FROM workflow_runs WHERE request_id=$1", [gallery.id]);
+    expect(runs.rowCount).toBe(0);
+    // An older client reads the plan without it, also at its revision, and cannot save over it.
+    const read = await ok("a", "GET", `${e3}/requests/${gallery.id}`, undefined, legacy);
+    expect(read.request.plan.payload.testSettings).toBeUndefined();
+    expect(read.request.plan.payload.tasks[0].extraChecks).toBeUndefined();
+    const revision = await ok(
+      "a",
+      "GET",
+      `${e3}/requests/${gallery.id}/plans/${saved.plan.revision}`,
+      undefined,
+      legacy,
+    );
+    expect(revision.plan.payload.testSettings).toBeUndefined();
+    expect(revision.plan.payload.tasks[0].extraChecks).toBeUndefined();
+    const over = await put(body({ tasks: [task] }, saved), legacy);
+    expect(over.status).toBe(409);
+    expect(await code(over)).toBe("REVISION_CONFLICT");
+    // Dropping the authorization drops the recorded setting with it.
+    const { request: plain } = await ok("a", "PUT", planUrl, body({ tasks: [task] }, saved));
+    expect(plain.plan.payload.testSettings).toBeUndefined();
+    expect(plain.plan.revision).toBe(saved.plan.revision + 1);
+  } finally {
+    await kit.cleanup();
+  }
+});
 it("transmitted submission previews no longer consume the active precommit allowance", async () => {
   const rows = await pool.query(
     "SELECT p.invalidated_at IS NOT NULL retired FROM workflow_submission_previews p JOIN workflow_requests r ON r.source_preview_id=p.id WHERE p.owner_id=$1",

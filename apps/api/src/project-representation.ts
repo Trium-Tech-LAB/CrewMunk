@@ -72,12 +72,16 @@ export function legacyRequestState<T extends string>(state: T) {
 }
 
 // D34: a task's harness is representation 3 only; an older client's strict schema refuses it.
-// So are the checks it retains from accepted decisions (E10 lot 3).
+// So are the checks it retains from accepted decisions, the extra checks it authorizes and the
+// project's test setting the plan records (E10 lot 3).
 export function exposePlanPayload(request: FastifyRequest, payload: E3PlanPayload): E3PlanPayload {
   if (supportsScreenRoutes(request)) return payload;
+  const { testSettings: _testSettings, ...legacy } = payload;
   return {
-    ...payload,
-    tasks: payload.tasks.map(({ harness: _harness, references: _references, ...task }) => task),
+    ...legacy,
+    tasks: payload.tasks.map(
+      ({ harness: _harness, references: _references, extraChecks: _extraChecks, ...task }) => task,
+    ),
   };
 }
 
