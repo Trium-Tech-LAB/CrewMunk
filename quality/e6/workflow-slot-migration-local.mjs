@@ -255,6 +255,8 @@ async function exercise() {
       execution_mode: "simulation",
       execution_profile_sha256: null,
       git_base_sha: null,
+      // 0072 links no earlier run to an extra check.
+      extra_check_id: null,
     },
   };
   assert.deepEqual(await pinned(), upgraded);
