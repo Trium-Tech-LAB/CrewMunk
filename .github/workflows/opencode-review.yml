@@ -31,12 +31,12 @@ permissions:
   contents: read
 
 # Every comment on a pull request starts a run of this workflow, even when the job is then skipped,
-# so only pull request events and the `/oc` comments the job accepts share the pull request's
-# group: any other comment (a bot's, an outsider's) gets a group of its own and cannot cancel a
-# review in progress.
+# so only the events the job accepts share the pull request's group: any other one (a bot's or an
+# outsider's comment, a draft's `opened` delivered after its `ready_for_review`, as on PR 22) gets
+# a group of its own and cannot cancel a review in progress.
 concurrency:
   group: >-
-    ${{ (github.event_name == 'pull_request' ||
+    ${{ ((github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
     (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
     (startsWith(github.event.comment.body, '/oc') ||
     startsWith(github.event.comment.body, '/opencode')))) &&
