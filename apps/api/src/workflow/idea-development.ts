@@ -12,9 +12,10 @@ import { z } from "zod";
 import { E1Error } from "../access.js";
 import { requireOpenAdmissions } from "../execution-maintenance.js";
 import type { ApplicationServices } from "../services.js";
-import { authority, dto, expected, generation, teamWaits, transaction } from "./data.js";
+import { authority, expected, generation, teamWaits, transaction } from "./data.js";
 import type { RunCandidate } from "./git-builds.js";
 import { buildDto, buildFields, recipeParams, sendCandidateHtml } from "./git-recipes.js";
+import { dto } from "./request-view.js";
 import type { SnapshotStore } from "./storage.js";
 
 const route = "/api/e3/projects/:projectId/requests/:requestId/idea-development";

@@ -16,7 +16,6 @@ import { registerR0Merges } from "./r0-merges.js";
 import { clientKey, windowLimiter } from "./rate-limit.js";
 import { createApplicationServices, createRuntimeDatabase } from "./services.js";
 import { parseSimulationAdmissionLimit } from "./simulation-admissions.js";
-import { dto } from "./workflow/data.js";
 import { forgeDirectory, forgeProvisioner } from "./workflow/forge-connections.js";
 import { type GithubDirectory, configuredGithubDirectory } from "./workflow/git-reader.js";
 import { createGithubProvisioner } from "./workflow/github-creation.js";
@@ -30,6 +29,7 @@ import { createGitlabPr } from "./workflow/gitlab-pr.js";
 import { createGitlabPublication } from "./workflow/gitlab-publication.js";
 import { type E3Options, registerWorkflow } from "./workflow/index.js";
 import { createPrModel } from "./workflow/pr-model.js";
+import { dto } from "./workflow/request-view.js";
 import { type E2Options, registerWorkshop } from "./workshop/index.js";
 
 const SERVICE_NAME = "api";

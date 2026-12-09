@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -86,7 +87,9 @@ function fakePgCtl(root, status) {
 }
 
 test("NATIVE-PG-03: a stopped native recipe resets; a running one, or a container root holding a cluster, does not", async (t) => {
-  const root = mkdtempSync(path.join(tmpdir(), "crewmunk-native-reset-"));
+  // The reset refuses any path that is not its own realpath; macOS's tmpdir() is under the /var
+  // symlink, so the root is resolved first, as the recipe's own state root always is.
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "crewmunk-native-reset-")));
   const saved = process.env.CREWMUNK_PG_BIN_DIR;
   t.after(() => {
     if (saved === undefined) Reflect.deleteProperty(process.env, "CREWMUNK_PG_BIN_DIR");
