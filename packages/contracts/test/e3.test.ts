@@ -181,6 +181,25 @@ describe("E3 DTO boundaries", () => {
         maxCostCents: null,
       },
     );
+    // E10 lot 3: the extra checks' cost binds in exact cents too (canonical JSON takes integers).
+    const authorized = C.E3PlanPayloadSchema.parse({
+      ...plan(20, 0.29),
+      testSettings: { mode: "propose", revision: 1 },
+      tasks: [
+        {
+          ...task,
+          maxCostEur: 0.29,
+          extraChecks: { families: ["unit"], maxChecks: 2, maxMinutes: 10, maxCostEur: 12.34 },
+        },
+      ],
+    });
+    expect(C.planForFingerprint(authorized).tasks[0]?.extraChecks).toEqual({
+      families: ["unit"],
+      maxChecks: 2,
+      maxMinutes: 10,
+      maxCostCents: 1234,
+    });
+    expect(() => C.canonicalJson(C.planForFingerprint(authorized))).not.toThrow();
     expect(C.E3PlanPayloadSchema.safeParse({ ...legacy, budgetEur: 20 }).success).toBe(false);
     for (const value of [0.001, 1.009, -1, 21_474_836.48, Number.POSITIVE_INFINITY]) {
       expect(C.E3PlanPayloadSchema.safeParse(plan(value, 1)).success).toBe(false);

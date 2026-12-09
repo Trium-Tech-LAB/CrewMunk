@@ -211,6 +211,8 @@ export function WorkflowRequestView({
       commandOutcome={planOutcome}
       cardOnly={cardOnly}
       onAction={onAction}
+      projectId={references?.projectId}
+      requests={requests}
     />
   );
   // shortcut: the list keeps a request's stored finished state (simulated, completed, failed) and

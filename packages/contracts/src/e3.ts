@@ -5,6 +5,7 @@ import {
   HarnessSchema,
   OrganizationDtoSchema,
   ProjectPhaseSchema,
+  ProjectTestModeSchema,
   UserDtoSchema,
 } from "./e1.js";
 import { ShareManifestSchema, canonicalJson } from "./e2.js";
@@ -318,11 +319,36 @@ export const E3PlanBudgetSchema = z.strictObject({
 // server accepts only the request's latest accepted draft. Retaining one starts nothing: the
 // check runs only through the plan's usual approval and runs. Representation 3 only.
 export const E3TaskReferenceLimit = 5;
+/** A retained check's bound, in UTF-8 bytes. */
+export const E3TaskReferenceCheckBytes = 1024;
 export const E3TaskReferenceSchema = z.strictObject({
   requestId: id,
   draftVersion: revision,
   sha256: hash,
-  check: text(1024, true),
+  check: text(E3TaskReferenceCheckBytes, true),
+});
+// E10 lot 3 (PROJECT_MEMORY_PLAN.md §3, box 2): what an approved plan lets the agent add on its
+// own to a task's acceptance, once the project runs « Ajouter et exécuter les tests » (lot 4): the
+// families of checks, how many, how long and how much in all, on the candidate this task
+// produces, with the task's own profile. Nothing runs from it in « Proposer les tests », and a
+// cost left unknown (null) keeps every such check a proposal. A plan without it keeps its initial
+// scope. Representation 3 only.
+export const E3ExtraCheckFamilySchema = z.enum(["unit", "integration", "browser", "accessibility"]);
+export const E3ExtraChecksLimits = { checks: 10, minutes: 120 } as const;
+export const E3ExtraChecksSchema = z.strictObject({
+  families: z
+    .array(E3ExtraCheckFamilySchema)
+    .min(1)
+    .max(E3ExtraCheckFamilySchema.options.length)
+    .refine(unique, "Famille de contrôles répétée."),
+  maxChecks: z.int().min(1).max(E3ExtraChecksLimits.checks),
+  maxMinutes: z.int().min(1).max(E3ExtraChecksLimits.minutes),
+  maxCostEur: euroLimit.nullable(),
+});
+// The project's test setting the plan was written under; the approval binds it with the plan.
+export const E3PlanTestSettingsSchema = z.strictObject({
+  mode: ProjectTestModeSchema,
+  revision: z.int().positive(),
 });
 export const E3TaskSchema = z.strictObject({
   key,
@@ -339,13 +365,24 @@ export const E3TaskSchema = z.strictObject({
     .max(E3TaskReferenceLimit)
     .refine((refs) => unique(refs.map((r) => r.requestId)), "Décision retenue deux fois.")
     .optional(),
+  extraChecks: E3ExtraChecksSchema.optional(),
 });
 export const E3PlanPayloadSchema = z
   .strictObject({
     format: z.literal("e3-plan-v1"),
     tasks: z.array(E3TaskSchema).min(1).max(30),
     budgetEur: euroLimit.optional(),
+    testSettings: E3PlanTestSettingsSchema.optional(),
   })
+  // The setting is recorded exactly when a task authorizes extra checks.
+  .refine(
+    (p) => (p.testSettings !== undefined) === p.tasks.some((task) => task.extraChecks),
+    "Réglage des tests absent ou sans autorisation.",
+  )
+  .refine(({ budgetEur: cap, tasks }) => {
+    if (cap === undefined) return true;
+    return tasks.every((task) => (task.extraChecks?.maxCostEur ?? 0) <= cap);
+  }, "Les vérifications supplémentaires dépassent le plafond du plan.")
   .refine(
     (p) => p.budgetEur === undefined || p.tasks.every((task) => task.maxCostEur !== undefined),
     "Sous plafond, indiquez le coût maximal de chaque tâche ou laissez-le explicitement inconnu.",
@@ -1074,20 +1111,29 @@ export type E3SubmissionPayload = z.infer<typeof E3SubmissionPayloadSchema>;
 export type E3SubmissionPreviewDto = z.infer<typeof E3SubmissionPreviewDtoSchema>;
 export type E3PlanPayload = z.infer<typeof E3PlanPayloadSchema>;
 export type E3TaskReference = z.infer<typeof E3TaskReferenceSchema>;
+export type E3ExtraChecks = z.infer<typeof E3ExtraChecksSchema>;
+export type E3ExtraCheckFamily = z.infer<typeof E3ExtraCheckFamilySchema>;
+export type E3PlanTestSettings = z.infer<typeof E3PlanTestSettingsSchema>;
 export type E3PlanBudget = z.infer<typeof E3PlanBudgetSchema>;
 // canonical-json-v1 encodes integers. Plans without monetary fields keep their original digest.
 export function planForFingerprint({ budgetEur, tasks, ...plan }: E3PlanPayload) {
   return {
     ...plan,
     ...(budgetEur === undefined ? {} : { budgetCents: Math.round(budgetEur * 100) }),
-    tasks: tasks.map(({ maxCostEur, ...task }) => ({
+    tasks: tasks.map(({ maxCostEur, extraChecks, ...task }) => ({
       ...task,
-      ...(maxCostEur === undefined
-        ? {}
-        : { maxCostCents: maxCostEur === null ? null : Math.round(maxCostEur * 100) }),
+      ...(maxCostEur === undefined ? {} : { maxCostCents: costCents(maxCostEur) }),
+      // E10 lot 3: canonical JSON takes integers only, so the extra checks' cost binds in cents too.
+      ...(extraChecks && {
+        extraChecks: (({ maxCostEur: cost, ...limits }) => ({
+          ...limits,
+          maxCostCents: costCents(cost),
+        }))(extraChecks),
+      }),
     })),
   };
 }
+const costCents = (eur: number | null) => (eur === null ? null : Math.round(eur * 100));
 export type E3Dependency = z.infer<typeof E3DependencySchema>;
 export type E3DecisionRule = z.infer<typeof E3DecisionRuleSchema>;
 export type E3QuestionDto = z.infer<typeof E3QuestionDtoSchema>;

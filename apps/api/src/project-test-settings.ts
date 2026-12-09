@@ -9,7 +9,7 @@ import { WorkflowError } from "@crewmunk/domain";
 import type { FastifyInstance } from "fastify";
 import type { AccessControl } from "./access.js";
 
-async function currentSettings(client: PoolClient, projectId: string) {
+export async function currentTestSettings(client: PoolClient, projectId: string) {
   const { rows } = await client.query<{ mode: ProjectTestMode; revision: number }>(
     `SELECT mode, revision FROM project_test_setting_revisions
      WHERE project_id=$1 ORDER BY revision DESC LIMIT 1`,
@@ -25,7 +25,7 @@ export function registerProjectTestSettings(app: FastifyInstance, access: Access
     return access.transaction(request, projectId, async (client) => {
       const project = await access.projectFor(client, access.identity(request).user.id, projectId);
       return ProjectTestSettingsSchema.parse({
-        ...(await currentSettings(client, projectId)),
+        ...(await currentTestSettings(client, projectId)),
         canManage: project.capabilities.includes("project.manage_workflow"),
       });
     });
@@ -36,7 +36,7 @@ export function registerProjectTestSettings(app: FastifyInstance, access: Access
     const actor = access.identity(request).user.id;
     return access.transaction(request, projectId, async (client) => {
       await access.projectFor(client, actor, projectId, "project.manage_workflow");
-      const current = await currentSettings(client, projectId);
+      const current = await currentTestSettings(client, projectId);
       if (current.revision !== expectedRevision) throw new WorkflowError("REVISION_CONFLICT");
       if (current.mode === mode) return { ...current, canManage: true };
       const revision = current.revision + 1;

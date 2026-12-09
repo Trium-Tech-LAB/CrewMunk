@@ -14,6 +14,7 @@ import {
   legacyRequestState,
   supportsScreenRoutes,
 } from "../project-representation.js";
+import { currentTestSettings } from "../project-test-settings.js";
 import type { ApplicationServices } from "../services.js";
 import { hashText } from "../workshop/data.js";
 import { assertSelectedContentSafe } from "../workshop/policy.js";
@@ -39,7 +40,7 @@ import {
   user,
   version,
 } from "./data.js";
-import { retainableReference } from "./document.js";
+import { retainableReferences } from "./document.js";
 import { qualifiedHarnesses, revisionHarness } from "./harness.js";
 import {
   availableSnapshot,
@@ -547,29 +548,41 @@ export function registerWorkflowRoutes(
       );
       if (current?.named) throw new WorkflowError("REVISION_CONFLICT");
     }
-    // E10 lot 3: the same for the checks a task retains from accepted decisions; such a client
-    // cannot show them, so it cannot write them either.
+    // E10 lot 3: the same for the checks a task retains from accepted decisions, the extra checks
+    // it authorizes and the test setting the plan records; such a client cannot show them, so it
+    // cannot write them either.
     if (!supportsScreenRoutes(request)) {
-      if (b.plan.tasks.some((task) => task.references)) throw new E1Error("VALIDATION_ERROR");
+      if (b.plan.testSettings || b.plan.tasks.some((task) => task.references || task.extraChecks))
+        throw new E1Error("VALIDATION_ERROR");
       if (row.plan_revision) {
         const {
           rows: [current],
         } = await c.query<{ retained: boolean }>(
-          `SELECT EXISTS (SELECT 1 FROM jsonb_array_elements(payload->'tasks') t
-             WHERE t ? 'references') AS retained
+          `SELECT payload ? 'testSettings' OR EXISTS (
+             SELECT 1 FROM jsonb_array_elements(payload->'tasks') t
+             WHERE t ? 'references' OR t ? 'extraChecks') AS retained
            FROM workflow_plans WHERE request_id=$1 AND revision=$2`,
           [row.id, row.plan_revision],
         );
         if (current?.retained) throw new WorkflowError("REVISION_CONFLICT");
       }
     }
-    for (const task of b.plan.tasks)
-      for (const reference of task.references ?? [])
-        if (
-          reference.requestId === row.id ||
-          !(await retainableReference(c, String(row.project_id), reference))
-        )
-          throw new WorkflowError("PLAN_INVALID");
+    // An authorization of extra checks records the project's test setting it was written under:
+    // the current one, or the plan is stale.
+    if (b.plan.testSettings) {
+      const settings = await currentTestSettings(c, String(row.project_id));
+      if (
+        settings.mode !== b.plan.testSettings.mode ||
+        settings.revision !== b.plan.testSettings.revision
+      )
+        throw new WorkflowError("REVISION_CONFLICT");
+    }
+    const retained = b.plan.tasks.flatMap((task) => task.references ?? []);
+    if (
+      retained.some((reference) => reference.requestId === row.id) ||
+      !(await retainableReferences(c, String(row.project_id), retained))
+    )
+      throw new WorkflowError("PLAN_INVALID");
     const revision = Number(row.plan_revision) + 1;
     // A repeated edge is no plan: workflow_dependency_unique would otherwise answer a 500.
     for (const task of b.plan.tasks)

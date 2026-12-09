@@ -2,6 +2,7 @@ import {
   type E3DecisionRule,
   type E3QuestionDto,
   type E3RequestDto,
+  type E3RequestSummaryDto,
   type E3RolesResponse,
   E3RuleBodySchema,
 } from "@crewmunk/contracts";
@@ -11,6 +12,8 @@ import { fmt, t } from "./i18n";
 import { IrisIcon } from "./iris-navigation";
 import type { WorkflowClient } from "./workflow-api";
 import { decisionReason, decisionWaitLabel, planActionLabels } from "./workflow-labels";
+import { ExtraChecksSummary, testSettingsFact } from "./workflow-plan-extra-checks";
+import { RetainedSummary } from "./workflow-plan-references";
 import { commandKey } from "./workflow-values";
 export type WorkflowMutation = (
   label: string,
@@ -29,6 +32,9 @@ type Props = {
   /** UI-FLOW U3: only the plan card, the step card of a plan awaiting a decision (Requests). */
   cardOnly?: boolean;
   onAction: WorkflowMutation;
+  /** E10 lot 3: links each retained check to its decision, named from the project's requests. */
+  projectId?: string | undefined;
+  requests?: readonly E3RequestSummaryDto[];
 };
 const emptyRule: E3DecisionRule = {
   mode: "named",
@@ -56,7 +62,11 @@ export function WorkflowDecisionPanel({
   commandOutcome,
   cardOnly = false,
   onAction,
+  projectId,
+  requests = [],
 }: Props) {
+  const titleOf = (requestId: string) =>
+    requests.find((request) => request.id === requestId)?.title ?? t("planReferences.decision");
   const keys = useRef(new Map<string, { payload: string; key: string }>());
   const key = (slot: string, body: unknown) => commandKey(keys.current, slot, body);
   const reasonId = useId();
@@ -389,6 +399,7 @@ export function WorkflowDecisionPanel({
           ? [{ term: t("plan.fact.effort"), value: t(`plan.effort.${detail.plan.phase ?? "mvp"}`) }]
           : []),
         { term: t("plan.fact.scope"), value: t("plan.scopeDetail") },
+        ...testSettingsFact(detail.plan?.payload.testSettings),
       ]}
     >
       {/* The plan the card decides, in a tile (DIRECTION §10); criteria wait behind a disclosure. */}
@@ -405,6 +416,13 @@ export function WorkflowDecisionPanel({
                   ))}
                 </ul>
               </details>
+              {/* E10 lot 3: what the approval binds beyond the criteria. */}
+              <RetainedSummary
+                projectId={projectId}
+                references={task.references}
+                titleOf={titleOf}
+              />
+              <ExtraChecksSummary task={task} />
             </li>
           ))}
         </ol>
