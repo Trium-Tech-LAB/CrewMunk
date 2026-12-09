@@ -105,8 +105,9 @@ export const E6ReferenceSearchResponseSchema = z.strictObject({
     .max(E6ReferenceSearchLimit),
 });
 // The conventions the register holds, each at its latest accepted draft: in force when `accepted`.
-// Two conventions in force for the same scope (compared case-, accent- and spacing-blind) conflict: each
-// names the other in `conflictsWith`, for its acceptor to settle by revising or withdrawing one.
+// Two conventions in force for the same scope (compared case-, accent- and spacing-blind)
+// conflict: each names the other in `conflictsWith`, for its acceptor to settle by revising or
+// withdrawing one. Only a representation 3 client writes a convention.
 export const E6ConventionRegisterResponseSchema = z.strictObject({
   items: z
     .array(

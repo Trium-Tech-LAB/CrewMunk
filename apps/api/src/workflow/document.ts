@@ -643,10 +643,11 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
       switch (body.kind) {
         case "draft": {
           const { architecture, convention } = body;
-          // E10 lot 2: only an architecture draft is adopted as a convention.
+          // E10 lot 2: only an architecture draft is adopted as a convention, and only by a
+          // client that shows conventions (representation 3).
           if (
             Boolean(architecture) !== (request.channel === "architecture") ||
-            (convention && !architecture)
+            (convention && (!architecture || !shown))
           )
             throw new E1Error("VALIDATION_ERROR");
           if (architecture) {
