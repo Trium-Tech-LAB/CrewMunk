@@ -67,7 +67,7 @@
     "auth": "1.7.25",
     "drizzle-kit": "0.31.11",
     "typescript": "^5.9.0",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": ["esbuild"]
