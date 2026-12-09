@@ -15,6 +15,7 @@ import { assertSimulationAdmission } from "../simulation-admissions.js";
 import { reserveWorkflowSlot } from "./capacity.js";
 import { authority, generation, outbox, runDto, updateRequestRunState, version } from "./data.js";
 import { assertEffortPriced, pilotAffordable } from "./effort-price.js";
+import { decideExtraCheck, pendingExtraChecks } from "./extra-checks.js";
 import {
   type GoPilotConfig,
   assertGoPilotAdmission,
@@ -242,8 +243,41 @@ export class WorkflowAdmissions {
     return true;
   }
 
+  // E10 lot 4: each suggested extra check is decided once, in its own transaction; one that must
+  // wait (a lock, the slot, a drain) stays pending for a later sweep.
+  private async decideExtraChecks(c: PoolClient, assertHealthy: () => void) {
+    for (const pending of await pendingExtraChecks(c)) {
+      assertHealthy();
+      await c.query("BEGIN");
+      try {
+        await c.query("SET LOCAL lock_timeout='500ms'; SET LOCAL statement_timeout='500ms'");
+        await decideExtraCheck(c, pending, {
+          s: this.s,
+          store: this.store,
+          boss: this.boss,
+          parallelWorkers: this.parallelWorkers,
+          metered: Boolean(this.pilot),
+        });
+        assertHealthy();
+        await c.query("COMMIT");
+      } catch (error) {
+        await c.query("ROLLBACK");
+        if (!(error instanceof WorkflowError || error instanceof E1Error)) {
+          // A lock or statement timeout leaves the check pending for the next sweep.
+          if (
+            (error as { code?: string }).code === "55P03" ||
+            (error as { code?: string }).code === "57014"
+          )
+            continue;
+          throw error;
+        }
+      }
+    }
+  }
+
   async schedule(c: PoolClient, assertHealthy: () => void) {
     assertHealthy();
+    await this.decideExtraChecks(c, assertHealthy);
     const { rows } = await c.query<PendingPlan>(
       `SELECT r.project_id AS "projectId",p.request_id AS "requestId",p.revision,
         p.author_id AS actor,p.delegated_session_id AS session,p.delegated_generation AS generation

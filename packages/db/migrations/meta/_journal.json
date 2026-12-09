@@ -505,6 +505,13 @@
       "when": 1796814558587,
       "tag": "0071_document_event_project",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796846334491,
+      "tag": "0072_workflow_extra_checks",
+      "breakpoints": true
     }
   ]
 }

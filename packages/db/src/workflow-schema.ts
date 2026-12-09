@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -865,6 +866,8 @@ export const workflowRuns = pgTable(
     executionMode: text("execution_mode").notNull().default("simulation"),
     executionProfileSha256: text("execution_profile_sha256"),
     gitBaseSha: text("git_base_sha"),
+    // E10 lot 4 (0072): set by the admission INSERT of an extra check's own run, never changed.
+    extraCheckId: uuid("extra_check_id").references((): AnyPgColumn => workflowExtraChecks.id),
   },
   (t) => [
     foreignKey({
@@ -872,6 +875,7 @@ export const workflowRuns = pgTable(
       foreignColumns: [workflowPlans.requestId, workflowPlans.revision],
     }),
     uniqueIndex("workflow_run_key").on(t.requestId, t.actorId, t.requestKey),
+    uniqueIndex("workflow_run_extra_check").on(t.extraCheckId),
     uniqueIndex("workflow_run_admitted_request_version").on(t.requestId, t.admittedRequestVersion),
     index("workflow_run_budget_binding").on(t.budgetBindingId),
     check(
@@ -925,6 +929,46 @@ export const workflowRuns = pgTable(
     check(
       "workflow_run_outcome",
       sql`(${t.state}='queued' and ${t.startedAt} is null and ${t.finishedAt} is null and ${t.reason} is null and ${t.receipt} is null) or (${t.state}='running' and ${t.startedAt} is not null and ${t.finishedAt} is null and ${t.reason} is null and ${t.receipt} is null and ${t.leaseOwner} is not null and ${t.leaseUntil} is not null) or (${t.state}='simulated' and ${t.executionMode}='simulation' and ${t.startedAt} is not null and ${t.finishedAt} is not null and ${t.reason} is null and ${t.receipt} is not null) or (${t.state}='completed' and ${t.executionMode} in ('e4-go-pilot','pi-go-qualification') and ${t.startedAt} is not null and ${t.finishedAt} is not null and ${t.reason} is null and ${t.receipt}->>'kind'=${t.executionMode}) or (${t.state} in ('failed','cancelled','uncertain') and ${t.finishedAt} is not null and ${t.reason} is not null and ${t.receipt} is null)`,
+    ),
+  ],
+);
+// E10 lot 4 (PROJECT_MEMORY_PLAN.md §4): an extra check a task run's agent suggested for the
+// candidate it produced. The scheduler decides it once: admitted, its own run executes it within
+// the task's approved envelope; proposed, it stays a suggestion with the reason. Never re-armed.
+export const workflowExtraChecks = pgTable(
+  "workflow_extra_checks",
+  {
+    id: uuid("id").primaryKey(),
+    parentRunId: uuid("parent_run_id")
+      .notNull()
+      .references((): AnyPgColumn => workflowRuns.id),
+    // 1-based, in the agent's order: (parent run, ordinal) is the stable deduplication key.
+    ordinal: integer("ordinal").notNull(),
+    family: text("family").notNull(),
+    title: text("title").notNull(),
+    source: jsonb("source"),
+    testSha256: text("test_sha256"),
+    proposedAt: at("proposed_at"),
+    decision: text("decision"),
+    reason: text("reason"),
+    settingsRevision: integer("settings_revision"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("workflow_extra_check_key").on(t.parentRunId, t.ordinal),
+    index("workflow_extra_check_pending").on(t.proposedAt).where(sql`${t.decision} is null`),
+    check(
+      "workflow_extra_check_shape",
+      sql`${t.ordinal} between 1 and 10
+        and ${t.family} in ('unit','integration','browser','accessibility')
+        and char_length(${t.title}) between 1 and 200
+        and (${t.testSha256} is null or ${t.testSha256} ~ '^[0-9a-f]{64}$')`,
+    ),
+    check(
+      "workflow_extra_check_decision",
+      sql`(${t.decision} is null and ${t.reason} is null and ${t.settingsRevision} is null and ${t.decidedAt} is null)
+        or (${t.decision}='admitted' and ${t.reason} is null and ${t.settingsRevision}>0 and ${t.decidedAt} is not null)
+        or (${t.decision}='proposed' and ${t.reason} ~ '^[A-Z_]{1,40}$' and ${t.settingsRevision}>0 and ${t.decidedAt} is not null)`,
     ),
   ],
 );

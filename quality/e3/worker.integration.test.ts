@@ -99,11 +99,13 @@ async function call(
   url: string,
   body?: unknown,
   signal?: AbortSignal,
+  extra: Record<string, string> = {},
 ) {
   return fetch(origin + url, {
     method,
     signal,
     headers: {
+      ...extra,
       cookie,
       origin: context.webOrigin,
       "x-crewmunk-csrf": "1",
@@ -126,6 +128,7 @@ async function login(who = "a") {
 async function prepared(
   plan?: (requestId: string) => E3PlanPayload,
   projectId: string = fixture.projects.a,
+  headers: Record<string, string> = {},
 ) {
   const a = await login();
   const b = await login("b");
@@ -189,11 +192,14 @@ async function prepared(
   ] as const) {
     // D16: c, a manager who does not write the plan, sets its rule.
     const send = async () =>
-      call(suffix === "decision-rule" ? await login("c") : a, "PUT", `${R}/${suffix}`, {
-        requestKey: randomUUID(),
-        expectedVersion: r.version,
-        ...body,
-      });
+      call(
+        suffix === "decision-rule" ? await login("c") : a,
+        "PUT",
+        `${R}/${suffix}`,
+        { requestKey: randomUUID(), expectedVersion: r.version, ...body },
+        undefined,
+        headers,
+      );
     response =
       suffix === "decision-rule"
         ? await asRuleManager(pool, projectId, fixture.identities.c.id, send)
@@ -201,13 +207,20 @@ async function prepared(
     expect(response.status).toBe(200);
     r = (await response.json()).request;
   }
-  response = await call(b, "POST", `${R}/decisions`, {
-    requestKey: randomUUID(),
-    expectedVersion: r.version,
-    basisHash: r.approvalBasisHash,
-    choice: "approve",
-    comment: "",
-  });
+  response = await call(
+    b,
+    "POST",
+    `${R}/decisions`,
+    {
+      requestKey: randomUUID(),
+      expectedVersion: r.version,
+      basisHash: r.approvalBasisHash,
+      choice: "approve",
+      comment: "",
+    },
+    undefined,
+    headers,
+  );
   expect(response.status).toBe(201);
   r = (await response.json()).request;
   return {
@@ -5260,3 +5273,217 @@ for (const timing of ["deferred", "claim-in-flight", "claim-committing"] as cons
     }
   });
 }
+
+// E10 lot 4 (PROJECT_MEMORY_PLAN.md §4): a task run's agent suggests extra checks for its
+// candidate; each is decided once, and runs only within the plan's approved envelope while the
+// project adds and runs tests itself.
+const modern = { "x-crewmunk-project-representation": "3" };
+const settingsPath = `/api/e1/projects/${fixture.projects.a}/test-settings`;
+async function testMode(cookie: string, mode: "propose" | "auto_within_budget") {
+  let current = await (await call(cookie, "GET", settingsPath)).json();
+  if (current.mode !== mode) {
+    const changed = await call(cookie, "PUT", settingsPath, {
+      mode,
+      expectedRevision: current.revision,
+    });
+    expect(changed.status).toBe(200);
+    current = await changed.json();
+  }
+  return { mode: current.mode, revision: current.revision };
+}
+const extraCheckPlan =
+  (settings: { mode: "propose" | "auto_within_budget"; revision: number }) =>
+  (): E3PlanPayload => ({
+    format: "e3-plan-v1",
+    budgetEur: 3,
+    testSettings: settings,
+    tasks: [
+      {
+        ...task("source", 1),
+        extraChecks: {
+          families: ["unit", "accessibility"],
+          maxChecks: 2,
+          maxMinutes: 5,
+          maxCostEur: 1,
+        },
+      },
+    ],
+  });
+const isCheck = (input: { task: { deliverable: string } }) =>
+  input.task.deliverable.startsWith("Vérification complémentaire");
+const suggestions = [
+  { family: "unit", title: "Le bouton répond au clavier" },
+  { family: "accessibility", title: "Le contraste reste lisible", testSha256: "a".repeat(64) },
+  // Outside the plan's families, then past its maximum of checks: both stay proposals.
+  { family: "browser", title: "Le parcours complet passe" },
+  { family: "unit", title: "Un cinquième contrôle" },
+];
+async function extraChecks(x: Awaited<ReturnType<typeof prepared>>) {
+  const response = await call(x.a, "GET", x.R, undefined, undefined, modern);
+  expect(response.status).toBe(200);
+  return (await response.json()).request;
+}
+
+it("E10-EXTRA-01 admits the plan's checks once, within its envelope, and proposes the rest", async () => {
+  const a = await login();
+  const settings = await testMode(a, "auto_within_budget");
+  const run = vi.fn<RecipeExecutor["run"]>(async (input) => ({
+    text: input.task.deliverable,
+    costCents: isCheck(input) ? 20 : 50,
+    // A check's own run suggests nothing further: what it returns here is dropped.
+    extraChecks: isCheck(input) ? [{ family: "unit", title: "Imbriqué" }] : suggestions,
+  }));
+  await start({ protocol: RECIPE_EXECUTOR_PROTOCOL, run });
+  const x = await prepared(extraCheckPlan(settings), fixture.projects.a, modern);
+  const runs = async () =>
+    (
+      await pool.query(
+        `SELECT task_key,state,budget_reserved_cents,budget_spent_cents,extra_check_id,request_key,receipt
+         FROM workflow_runs WHERE request_id=$1 ORDER BY queued_at,id`,
+        [x.r.id],
+      )
+    ).rows;
+  await expect
+    .poll(async () => (await runs()).map((r) => [r.task_key, r.state]), { timeout: 25000 })
+    .toEqual([
+      ["source", "simulated"],
+      ["source~1", "simulated"],
+      ["source~2", "simulated"],
+    ]);
+  const rows = await runs();
+  // Each check holds an equal share of the task's extra-check maximum: EUR 1 / 2.
+  expect(rows.map((r) => [r.budget_reserved_cents, r.budget_spent_cents])).toEqual([
+    [100, 50],
+    [50, 20],
+    [50, 20],
+  ]);
+  expect(rows.slice(1).every((r) => r.receipt.taskKey === "source")).toBe(true);
+  expect(
+    run.mock.calls.filter(([input]) => isCheck(input)).map(([input]) => input.task.criteria),
+  ).toEqual([["Le bouton répond au clavier"], ["Le contraste reste lisible"]]);
+  const view = await extraChecks(x);
+  // The task's runs list its own attempt only; the checks carry theirs.
+  expect(view.runs.map((r: { taskKey: string }) => r.taskKey)).toEqual(["source"]);
+  expect(
+    view.extraChecks.map((c: Record<string, unknown>) => [
+      c.ordinal,
+      c.family,
+      c.decision,
+      c.reason,
+      (c.run as { state: string } | null)?.state ?? null,
+    ]),
+  ).toEqual([
+    [1, "unit", "admitted", null, "simulated"],
+    [2, "accessibility", "admitted", null, "simulated"],
+    [3, "browser", "proposed", "SCOPE_EXCEEDED", null],
+    [4, "unit", "proposed", "SCOPE_EXCEEDED", null],
+  ]);
+  expect(view.extraChecks[1].testSha256).toBe("a".repeat(64));
+  expect(
+    view.extraChecks.every(
+      (c: { settingsRevision: number }) => c.settingsRevision === settings.revision,
+    ),
+  ).toBe(true);
+  expect(view.budget).toEqual({ limitEur: 3, spentEur: 0.9, reservedEur: 0, availableEur: 2.1 });
+  // Representation 2 reads neither the checks nor their runs.
+  const legacy = (await (await call(x.a, "GET", x.R)).json()).request;
+  expect(legacy.extraChecks).toBeUndefined();
+  expect(legacy.runs).toHaveLength(1);
+  // A decision is kept: neither a later sweep nor a direct write admits a check again.
+  await expect(
+    pool.query("UPDATE workflow_extra_checks SET decision=NULL WHERE id=$1", [
+      view.extraChecks[2].id,
+    ]),
+  ).rejects.toThrow(/decided once/);
+  await stop();
+  await start({ protocol: RECIPE_EXECUTOR_PROTOCOL, run });
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  expect((await runs()).length).toBe(3);
+  expect(run).toHaveBeenCalledTimes(3);
+}, 45000);
+
+it("E10-EXTRA-02 in « Proposer les tests », every suggestion stays a proposal and nothing runs", async () => {
+  const a = await login();
+  const settings = await testMode(a, "propose");
+  const run = vi.fn<RecipeExecutor["run"]>(async (input) => ({
+    text: input.task.deliverable,
+    costCents: 0,
+    extraChecks: suggestions.slice(0, 2),
+  }));
+  try {
+    await start({ protocol: RECIPE_EXECUTOR_PROTOCOL, run });
+    const x = await prepared(extraCheckPlan(settings), fixture.projects.a, modern);
+    await expect
+      .poll(
+        async () => (await extraChecks(x)).extraChecks.map((c: { decision: string }) => c.decision),
+        {
+          timeout: 25000,
+        },
+      )
+      .toEqual(["proposed", "proposed"]);
+    const view = await extraChecks(x);
+    expect(view.extraChecks.map((c: { reason: string }) => c.reason)).toEqual([
+      "MODE_PROPOSE",
+      "MODE_PROPOSE",
+    ]);
+    // A later switch to « Ajouter et exécuter » does not re-arm them.
+    await testMode(a, "auto_within_budget");
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const after = await extraChecks(x);
+    expect(after.extraChecks.map((c: { decision: string }) => c.decision)).toEqual([
+      "proposed",
+      "proposed",
+    ]);
+    const children = await pool.query(
+      "SELECT 1 FROM workflow_runs WHERE request_id=$1 AND extra_check_id IS NOT NULL",
+      [x.r.id],
+    );
+    expect(children.rowCount).toBe(0);
+    expect(run).toHaveBeenCalledTimes(1);
+  } finally {
+    await testMode(a, "auto_within_budget");
+  }
+}, 45000);
+
+it("E10-EXTRA-03 a switch to « Proposer les tests » stops a running check and discards its result", async () => {
+  const a = await login();
+  const settings = await testMode(a, "auto_within_budget");
+  let begin: (() => void) | undefined;
+  const checkStarted = new Promise<void>((resolve) => {
+    begin = resolve;
+  });
+  const run = vi.fn<RecipeExecutor["run"]>(async (input, signal) => {
+    if (!isCheck(input))
+      return { text: input.task.deliverable, costCents: 0, extraChecks: suggestions.slice(0, 1) };
+    begin?.();
+    // The check holds until the worker signals the stop.
+    await new Promise((_resolve, reject) =>
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+    );
+    return { text: "trop tard", costCents: 0 };
+  });
+  try {
+    await start({ protocol: RECIPE_EXECUTOR_PROTOCOL, run });
+    const x = await prepared(extraCheckPlan(settings), fixture.projects.a, modern);
+    await checkStarted;
+    await testMode(a, "propose");
+    const child = async () =>
+      (
+        await pool.query(
+          "SELECT state,reason,receipt FROM workflow_runs WHERE request_id=$1 AND extra_check_id IS NOT NULL",
+          [x.r.id],
+        )
+      ).rows;
+    await expect
+      .poll(async () => (await child()).map((r) => [r.state, r.reason]), { timeout: 15000 })
+      .toEqual([["failed", "AUTHORIZATION_CHANGED"]]);
+    expect((await child())[0].receipt).toBeNull();
+    // Back to « Ajouter et exécuter »: the stopped check is not re-armed.
+    await testMode(a, "auto_within_budget");
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    expect((await child()).map((r) => r.state)).toEqual(["failed"]);
+    expect(run).toHaveBeenCalledTimes(2);
+  } finally {
+    await testMode(a, "auto_within_budget");
+  }
+}, 45000);
