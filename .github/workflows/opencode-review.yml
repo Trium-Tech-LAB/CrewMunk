@@ -30,8 +30,16 @@ on:
 permissions:
   contents: read
 
+# Every comment on a pull request starts a run of this workflow, even when the job is then skipped,
+# so only pull request events and `/oc` comments share the pull request's group: another
+# comment (a bot's, a person's) gets a group of its own and cannot cancel a review in progress.
 concurrency:
-  group: opencode-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: >-
+    ${{ (github.event_name == 'pull_request' ||
+    startsWith(github.event.comment.body, '/oc') ||
+    startsWith(github.event.comment.body, '/opencode')) &&
+    format('opencode-review-pr-{0}', github.event.pull_request.number || github.event.issue.number) ||
+    format('opencode-review-other-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
