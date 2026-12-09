@@ -370,6 +370,10 @@ export const E3ExtraCheckReasonSchema = z.enum([
   "MODE_PROPOSE",
   // The plan, its approval or the run's candidate changed since the suggestion.
   "REVISION_CONFLICT",
+  // The plan's approval lapsed (a reviewer lost the right, a vote changed) or was rejected.
+  "DECISION_REQUIRED",
+  // The request was cancelled after the suggestion: nothing new runs on it.
+  "REQUEST_CANCELLED",
   // The member who admitted the task run lost the right, or the session or generation changed.
   "AUTHORIZATION_CHANGED",
   // The plan does not authorize this family, or the task already has its maximum of checks.

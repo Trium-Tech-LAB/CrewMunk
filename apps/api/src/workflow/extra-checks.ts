@@ -15,6 +15,7 @@ import { requireOpenAdmissions } from "../execution-maintenance.js";
 import { currentTestSettings } from "../project-test-settings.js";
 import type { ApplicationServices } from "../services.js";
 import { assertSimulationAdmission } from "../simulation-admissions.js";
+import { WorkshopError } from "../workshop/errors.js";
 import { requireRunAuthority } from "./admissions.js";
 import { reserveWorkflowSlot } from "./capacity.js";
 import { outbox, updateRequestRunState, version } from "./data.js";
@@ -90,6 +91,8 @@ const transient = new Set([
   "RESTORE_QUARANTINED",
   // A deployment throttle, as it is for a task admission: the check waits instead.
   "SIMULATION_ADMISSION_LIMIT",
+  // Storage pressure refuses a task admission for a while; the check waits for it too.
+  "STORAGE_UNAVAILABLE",
 ]);
 const refusal = (code: string): E3ExtraCheckReason =>
   known.has(code) ? (code as E3ExtraCheckReason) : "UNAVAILABLE";
@@ -99,13 +102,17 @@ class Proposal extends Error {
   }
 }
 
-export async function pendingExtraChecks(c: PoolClient) {
+// The checks set aside after an unexpected failure are left out, so they never fill the window
+// and starve the ones behind them (PR 25 review).
+export async function pendingExtraChecks(c: PoolClient, setAside: string[] = []) {
   return (
     await c.query<Pending>(
       `SELECT ec.id,r.project_id AS "projectId" FROM workflow_extra_checks ec
          JOIN workflow_runs p ON p.id=ec.parent_run_id
          JOIN workflow_requests r ON r.id=p.request_id
-       WHERE ec.decision IS NULL ORDER BY ec.proposed_at,ec.parent_run_id,ec.ordinal LIMIT 20`,
+       WHERE ec.decision IS NULL AND NOT (ec.id=ANY($1::uuid[]))
+       ORDER BY ec.proposed_at,ec.parent_run_id,ec.ordinal LIMIT 20`,
+      [setAside],
     )
   ).rows;
 }
@@ -152,6 +159,7 @@ export async function decideExtraCheck(c: PoolClient, pending: Pending, a: Admis
   } catch (error) {
     await c.query("ROLLBACK TO SAVEPOINT extra_check");
     if (error instanceof Proposal) return decide(error.reason);
+    if (error instanceof WorkshopError && transient.has(error.code)) return false;
     if (error instanceof WorkflowError || error instanceof E1Error) {
       if (transient.has(error.code)) return false;
       return decide(
@@ -192,6 +200,21 @@ async function admit(
     request.approvalBasisHash !== check.basis_hash
   )
     throw new Proposal("REVISION_CONFLICT");
+  // The basis can stay while the approval lapses (a reviewer's right or generation, CRV-03), and
+  // a request can be cancelled after the suggestion: a task admission refuses both, so does a
+  // check (PR 25 review).
+  if (request.state === "cancelled") throw new Proposal("REQUEST_CANCELLED");
+  const parent = request.taskEligibility.find((item) => item.taskKey === check.parent_task_key);
+  const blocked = new Set(parent?.blockedReasons ?? ["CONTEXT_STALE"]);
+  if (blocked.has("REQUEST_CANCELLED")) throw new Proposal("REQUEST_CANCELLED");
+  if (
+    ["DECISION_REJECTED", "NO_ELIGIBLE_REVIEWER", "DECISION_REQUIRED"].some((x) => blocked.has(x))
+  )
+    throw new Proposal("DECISION_REQUIRED");
+  if (blocked.has("HANDOVER_REQUIRED") || blocked.has("MISSING_CAPABILITY"))
+    throw new Proposal("AUTHORIZATION_CHANGED");
+  if (["CONTEXT_STALE", "CHANNEL_UNAVAILABLE", "RISK_BLOCKED"].some((x) => blocked.has(x)))
+    throw new Proposal("REVISION_CONFLICT");
   const plan = E3PlanPayloadSchema.parse(current.payload);
   const task = plan.tasks.find((item) => item.key === check.parent_task_key);
   const envelope = task?.extraChecks;
@@ -223,6 +246,7 @@ async function admit(
   if (runs.length >= E3Limits.runsPerRequest) throw new Proposal("LIMIT_EXCEEDED");
   const budget = planBudget(plan, runs);
   if (budget && hold > cents(budget.availableEur)) throw new Proposal("BUDGET_EXHAUSTED");
+  await store.assertWritable();
   await assertSimulationAdmission(c, projectId, s.simulationAdmissionLimit);
   const runId = randomUUID();
   const run = (

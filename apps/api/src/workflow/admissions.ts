@@ -250,9 +250,8 @@ export class WorkflowAdmissions {
   private async decideExtraChecks(c: PoolClient, assertHealthy: () => void) {
     const now = Date.now();
     for (const [id, until] of this.stuckChecks) if (until < now) this.stuckChecks.delete(id);
-    for (const pending of await pendingExtraChecks(c)) {
+    for (const pending of await pendingExtraChecks(c, [...this.stuckChecks.keys()])) {
       assertHealthy();
-      if (this.stuckChecks.has(pending.id)) continue;
       await c.query("BEGIN");
       try {
         await c.query("SET LOCAL lock_timeout='500ms'; SET LOCAL statement_timeout='500ms'");

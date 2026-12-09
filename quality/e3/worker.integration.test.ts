@@ -5615,3 +5615,63 @@ it("E10-EXTRA-05 bounds the envelope per task across attempts, hides a check's r
     .poll(async () => (await decisions()).at(-1), { timeout: 15000 })
     .toEqual(["proposed", "REVISION_CONFLICT"]);
 }, 60000);
+
+it("E10-EXTRA-06 a lapsed approval or a cancelled request refuses a pending check, and nothing runs", async () => {
+  const run = vi.fn<RecipeExecutor["run"]>(async (input) => ({
+    text: input.task.deliverable,
+    costCents: 50,
+  }));
+  await start({ protocol: RECIPE_EXECUTOR_PROTOCOL, run });
+  const settings = await testMode(await login(), "auto_within_budget");
+  const x = await prepared(extraCheckPlan(settings), fixture.projects.a, modern);
+  await expect
+    .poll(async () => (await extraChecks(x)).runs.map((r: { state: string }) => r.state), {
+      timeout: 25000,
+    })
+    .toEqual(["simulated"]);
+  const parent = (await extraChecks(x)).runs[0].id;
+  const late = (ordinal: number) =>
+    pool.query(
+      `INSERT INTO workflow_extra_checks(id,parent_run_id,ordinal,family,title)
+       VALUES($1,$2,$3,'unit','Suggestion tardive')`,
+      [randomUUID(), parent, ordinal],
+    );
+  const decided = async (ordinal: number) =>
+    (await extraChecks(x)).extraChecks
+      .filter((c: { ordinal: number }) => c.ordinal === ordinal)
+      .map((c: { decision: string; reason: string | null; run: unknown }) => [
+        c.decision,
+        c.reason,
+        c.run,
+      ]);
+  // The only reviewer loses the right: the basis stays, the approval lapses (CRV-03).
+  const right = [fixture.projects.a, fixture.identities.b.id, "project.review_plans"];
+  await pool.query(
+    "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability=$3",
+    right,
+  );
+  try {
+    await late(1);
+    await expect
+      .poll(() => decided(1), { timeout: 15000 })
+      .toEqual([["proposed", "DECISION_REQUIRED", null]]);
+  } finally {
+    await pool.query(
+      "INSERT INTO project_capabilities VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+      right,
+    );
+  }
+  const cancelled = await call(x.a, "POST", `${x.R}/cancel`, {
+    requestKey: randomUUID(),
+    expectedVersion: (await extraChecks(x)).version,
+  });
+  expect(cancelled.status).toBe(200);
+  await late(2);
+  await expect
+    .poll(() => decided(2), { timeout: 15000 })
+    .toEqual([["proposed", "REQUEST_CANCELLED", null]]);
+  expect(
+    (await pool.query("SELECT 1 FROM workflow_runs WHERE request_id=$1", [x.r.id])).rowCount,
+  ).toBe(1);
+  expect(run).toHaveBeenCalledTimes(1);
+}, 60000);
