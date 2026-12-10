@@ -465,7 +465,10 @@ test("writeMemory writes Hindsight's env, the API's key and data directory once,
   writeMemory({ dir: bare, dataDir: join(lab(t), "d") }, { chown });
   assert.equal(parseEnv(readFileSync(join(bare, "api.env"), "utf8")).NODE_ENV, "production");
   writeFileSync(join(other, "api.env"), "CREWMUNK_MEMORY_INDEX_URL=http://elsewhere:8888\n");
-  assert.equal(writeMemory({ dir: other, dataDir: join(lab(t), "d") }, { chown }).apiEnv, "present");
+  assert.equal(
+    writeMemory({ dir: other, dataDir: join(lab(t), "d") }, { chown }).apiEnv,
+    "present",
+  );
   assert.equal(
     readFileSync(join(other, "api.env"), "utf8"),
     "CREWMUNK_MEMORY_INDEX_URL=http://elsewhere:8888\n",
