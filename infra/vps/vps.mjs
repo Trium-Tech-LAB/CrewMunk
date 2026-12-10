@@ -7,20 +7,28 @@
 //   bridge <key file> <dir>     D65: the bridge account's key line and sshd drop-in (runbook §21)
 //   go-provision <input> <config>          in the api container: E9's projects, profiles, caps, config
 //   go-reconcile <run> <call> <line|-> <actor email>  in the api container: one unknown Go call
-//   memory <dir> <data dir> [<provider file>]  E10 lot 5: Hindsight's env and key, api.env's two lines
+//   memory <dir> <data dir> [<provider file>]  E10 lot 5: Hindsight's env and key, api.env's two
+//                               lines, then its pinned embedding model
+//   memory-model <data dir>     the model alone: resumes a failed download, follows a new pin
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
   chownSync,
+  createReadStream,
+  createWriteStream,
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -233,7 +241,8 @@ export const MEMORY_INDEX_LINES = [
 
 /**
  * Hindsight's env file and the key the API sends it. Without a provider file Hindsight calls no
- * model (`none`: it keeps passages and searches them, nothing leaves the VPS). With one, the
+ * model (`none`: it keeps passages and searches them, no project text leaves the VPS; the
+ * embedding model is fetched once at install, fetchMemoryModel). With one, the
  * provider (e.g. `opencode-go`), an optional model and the provider's key file: accepted text and
  * search queries then go to that provider, outside CrewMunk's own spend ledger.
  */
@@ -246,9 +255,9 @@ export function renderMemory({
     "# /etc/crewmunk/memory.env, mode 0600, owned by root. Written once by `vps.mjs memory`;",
     "# read by the memory service (compose.yaml). Never commit, print or copy it.",
     `HINDSIGHT_API_TENANT_API_KEY=${key}`,
-    // French text search and a multilingual embedding model (the defaults are English).
+    // French text search (the default is English); the multilingual embedding model is fixed in
+    // compose.yaml, beside its read-only mount.
     "HINDSIGHT_API_TEXT_SEARCH_EXTENSION_NATIVE_LANGUAGE=french",
-    "HINDSIGHT_API_EMBEDDINGS_PROVIDER=onnx",
     "HINDSIGHT_API_LLM_MAX_CONCURRENT=1",
   ];
   if (provider === undefined) lines.push("HINDSIGHT_API_LLM_PROVIDER=none");
@@ -299,8 +308,8 @@ export function writeMemory({ dir, dataDir, provider }, { chown = chownSync, rea
   check(!existsSync(join(keyDir, "key")), `${join(keyDir, "key")} exists; never overwritten`);
   // The data directory is handed to Hindsight's uid: never one that holds anything else.
   check(
-    !existsSync(dataDir) || readdirSync(dataDir).every((name) => name === "pg0"),
-    `${dataDir} holds something other than pg0; give memory a directory of its own`,
+    !existsSync(dataDir) || readdirSync(dataDir).every((name) => ["pg0", "models"].includes(name)),
+    `${dataDir} holds something other than pg0 and models; give memory a directory of its own`,
   );
   writeEnvFiles(dir, { "memory.env": files["memory.env"] });
   writeEnvFiles(keyDir, { key: files.key });
@@ -330,6 +339,102 @@ export function writeMemory({ dir, dataDir, provider }, { chown = chownSync, rea
     data: join(dataDir, "pg0"),
     apiEnv: apiLines,
   };
+}
+
+/**
+ * Hindsight's multilingual embedding model, fetched once at install from a pinned revision and
+ * checked file by file, then mounted read-only (compose.yaml, memory): the container downloads
+ * nothing at start (offline), so a changed or unreachable model hub changes nothing on the VPS.
+ */
+export const MEMORY_MODEL = {
+  name: "multilingual-e5-small",
+  repo: "intfloat/multilingual-e5-small",
+  revision: "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+  files: [
+    {
+      path: "onnx/model.onnx",
+      size: 470268510,
+      sha256: "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665",
+    },
+    {
+      path: "tokenizer.json",
+      size: 17082730,
+      sha256: "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+    },
+    {
+      path: "sentencepiece.bpe.model",
+      size: 5069051,
+      sha256: "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+    },
+    {
+      path: "tokenizer_config.json",
+      size: 443,
+      sha256: "a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b",
+    },
+    {
+      path: "special_tokens_map.json",
+      size: 167,
+      sha256: "d05497f1da52c5e09554c0cd874037a083e1dc1b9cfd48034d1c717f1afc07a7",
+    },
+    {
+      path: "config.json",
+      size: 655,
+      sha256: "69137736cab8b8903a07fe8afaafdda25aac55415a12a55d1bffa9f581abf959",
+    },
+  ],
+};
+
+async function digestOf(source) {
+  const hash = createHash("sha256");
+  let size = 0;
+  for await (const chunk of source) {
+    hash.update(chunk);
+    size += chunk.length;
+  }
+  return { size, sha256: hash.digest("hex") };
+}
+
+/**
+ * Runbook memory step (and `memory-model` alone, to resume or to follow a new pin): DATA/models/
+ * <name>, root's, 0755/0644. A file already there with the pinned size and digest is kept; any
+ * other download is refused and removed. Run again until it says every file is in place.
+ */
+export async function fetchMemoryModel({ dataDir, model = MEMORY_MODEL }, { get = fetch } = {}) {
+  check(isAbsolute(dataDir), "memory-model: absolute directory only");
+  const root = join(dataDir, "models", model.name);
+  let fetched = 0;
+  for (const { path, size, sha256 } of model.files) {
+    const target = join(root, path);
+    const pinned = (found) => found.size === size && found.sha256 === sha256;
+    if (existsSync(target) && pinned(await digestOf(createReadStream(target)))) continue;
+    mkdirSync(dirname(target), { recursive: true, mode: 0o755 });
+    const response = await get(
+      `https://huggingface.co/${model.repo}/resolve/${model.revision}/${path}`,
+    );
+    check(response.ok && response.body, `${path}: download failed (HTTP ${response.status})`);
+    const partial = `${target}.partial`;
+    const hash = createHash("sha256");
+    let bytes = 0;
+    await pipeline(
+      Readable.fromWeb(response.body),
+      new Transform({
+        transform(chunk, _encoding, done) {
+          hash.update(chunk);
+          bytes += chunk.length;
+          done(null, chunk);
+        },
+      }),
+      createWriteStream(partial, { mode: 0o644 }),
+    );
+    if (!pinned({ size: bytes, sha256: hash.digest("hex") })) {
+      rmSync(partial, { force: true });
+      check(false, `${path}: not the pinned file (size or sha256 differs); nothing kept`);
+    }
+    chmodSync(partial, 0o644);
+    renameSync(partial, target);
+    fetched += 1;
+  }
+  return { model: model.name, revision: model.revision, path: root, fetched };
 }
 
 // The Go bridge steps run the API's own code from the release, so this helper keeps no dependency.
@@ -362,7 +467,7 @@ const usage =
   "usage: vps.mjs env <public host> <dir> | site <public host> <file> | preflight | init-instance" +
   " | bridge <public key file> <dir> | go-provision <input file> <config file>" +
   " | go-reconcile <run id> <call id> <ledger line file or -> <actor email>" +
-  " | memory <dir> <data dir> [<provider file>]";
+  " | memory <dir> <data dir> [<provider file>] | memory-model <data dir>";
 
 async function main([command, ...args]) {
   if (command === "env" && args.length === 2) {
@@ -407,13 +512,17 @@ async function main([command, ...args]) {
       actorEmail,
     });
   }
-  if (command === "memory" && (args.length === 2 || args.length === 3))
-    return writeMemory({
+  if (command === "memory" && (args.length === 2 || args.length === 3)) {
+    const written = writeMemory({
       dir: resolve(args[0]),
       dataDir: resolve(args[1]),
       provider:
         args[2] === undefined ? undefined : JSON.parse(readFileSync(resolve(args[2]), "utf8")),
     });
+    return { ...written, model: await fetchMemoryModel({ dataDir: resolve(args[1]) }) };
+  }
+  if (command === "memory-model" && args.length === 1)
+    return fetchMemoryModel({ dataDir: resolve(args[0]) });
   throw new Error(usage);
 }
 

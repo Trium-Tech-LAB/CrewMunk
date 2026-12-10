@@ -29,6 +29,8 @@ const {
   renderBridge,
   renderEnv,
   renderMemory,
+  fetchMemoryModel,
+  MEMORY_MODEL,
   renderSite,
   writeEnvFiles,
   writeMemory,
@@ -79,7 +81,9 @@ test("infra/vps holds CrewMunk's own files only, no other project's (D51)", () =
   ]);
   assert.deepEqual(Object.keys(vps).sort(), [
     "MEMORY_INDEX_LINES",
+    "MEMORY_MODEL",
     "checkDedicatedHost",
+    "fetchMemoryModel",
     "goProvision",
     "goReconcile",
     "initInstance",
@@ -342,6 +346,21 @@ test("the memory index (Hindsight) is optional, unpublished, keyed and outside t
   // Derived data on a host directory: no new top-level volume or network, which the P5 updater
   // compares between releases (update-host-release.mjs candidateCompose), and no dependency.
   assert.match(memory, /- \/var\/lib\/crewmunk\/memory\/pg0:\/home\/hindsight\/\.pg0$/m);
+  // A stable worker id, so a recreated container picks up its own unfinished tasks.
+  assert.match(memory, /HINDSIGHT_API_WORKER_ID: crewmunk-memory$/m);
+  // The pinned multilingual model, read-only, and nothing downloaded at start.
+  assert.match(memory, /- \/var\/lib\/crewmunk\/memory\/models:\/models:ro$/m);
+  assert.match(
+    memory,
+    new RegExp(`ONNX_MODEL_PATH: /models/${MEMORY_MODEL.name}/onnx/model\\.onnx$`, "m"),
+  );
+  assert.match(
+    memory,
+    new RegExp(`ONNX_TOKENIZER_NAME_OR_PATH: /models/${MEMORY_MODEL.name}$`, "m"),
+  );
+  assert.ok(MEMORY_MODEL.files.some((file) => file.path === "onnx/model.onnx"));
+  assert.match(memory, /HF_HUB_OFFLINE: "1"/);
+  assert.match(memory, /TRANSFORMERS_OFFLINE: "1"/);
   assert.match(compose, /\nvolumes:\n {2}pgdata:\n\nnetworks:/);
   assert.doesNotMatch(memory, /depends_on/);
   // CrewMunk never waits for the index: no service depends on it.
@@ -356,7 +375,6 @@ test("renderMemory: no provider means no model call; a provider file names provi
   assert.deepEqual(none, {
     HINDSIGHT_API_TENANT_API_KEY: "k".repeat(43),
     HINDSIGHT_API_TEXT_SEARCH_EXTENSION_NATIVE_LANGUAGE: "french",
-    HINDSIGHT_API_EMBEDDINGS_PROVIDER: "onnx",
     HINDSIGHT_API_LLM_MAX_CONCURRENT: "1",
     HINDSIGHT_API_LLM_PROVIDER: "none",
   });
@@ -455,9 +473,71 @@ test("writeMemory writes Hindsight's env, the API's key and data directory once,
   writeFileSync(join(busy, "other"), "");
   assert.throws(
     () => writeMemory({ dir: shared, dataDir: busy }, { chown }),
-    /holds something other than pg0/,
+    /holds something other than pg0 and models/,
   );
   assert.equal(existsSync(join(shared, "memory.env")), false);
+});
+
+test("fetchMemoryModel keeps only the pinned files, from the pinned revision, and resumes", async (t) => {
+  const dataDir = join(lab(t), "data");
+  const bytes = { "onnx/model.onnx": "graph", "tokenizer.json": "{}" };
+  const digest = (text) => createHash("sha256").update(text).digest("hex");
+  const model = {
+    name: "m",
+    repo: "org/m",
+    revision: "a".repeat(40),
+    files: Object.entries(bytes).map(([path, text]) => ({
+      path,
+      size: text.length,
+      sha256: digest(text),
+    })),
+  };
+  const asked = [];
+  const served = { ...bytes };
+  const get = async (url) => {
+    asked.push(url);
+    const path = url.split(`/resolve/${model.revision}/`)[1];
+    return served[path] === undefined
+      ? new Response("missing", { status: 404 })
+      : new Response(served[path]);
+  };
+  // A file that is not the pinned one is refused, and nothing of it is kept.
+  served["tokenizer.json"] = "{ }";
+  await assert.rejects(
+    fetchMemoryModel({ dataDir, model }, { get }),
+    /tokenizer\.json: not the pinned file/,
+  );
+  assert.equal(readFileSync(join(dataDir, "models/m/onnx/model.onnx"), "utf8"), "graph");
+  assert.equal(existsSync(join(dataDir, "models/m/tokenizer.json")), false);
+  assert.equal(existsSync(join(dataDir, "models/m/tokenizer.json.partial")), false);
+  // Run again: the file already in place is kept, the other one fetched.
+  served["tokenizer.json"] = "{}";
+  asked.length = 0;
+  assert.deepEqual(await fetchMemoryModel({ dataDir, model }, { get }), {
+    model: "m",
+    revision: model.revision,
+    path: join(dataDir, "models/m"),
+    fetched: 1,
+  });
+  assert.deepEqual(asked, [
+    `https://huggingface.co/org/m/resolve/${"a".repeat(40)}/tokenizer.json`,
+  ]);
+  assert.equal(mode(join(dataDir, "models/m/tokenizer.json")), 0o644);
+  assert.equal((await fetchMemoryModel({ dataDir, model }, { get })).fetched, 0);
+  await assert.rejects(
+    fetchMemoryModel(
+      { dataDir, model: { ...model, files: [{ path: "x", size: 1, sha256: "0" }] } },
+      { get },
+    ),
+    /x: download failed \(HTTP 404\)/,
+  );
+  await assert.rejects(fetchMemoryModel({ dataDir: "data", model }, { get }), /absolute/);
+  // The real pin: one revision, every file with a size and a digest.
+  assert.match(MEMORY_MODEL.revision, /^[0-9a-f]{40}$/);
+  for (const file of MEMORY_MODEL.files) {
+    assert.match(file.sha256, /^[0-9a-f]{64}$/);
+    assert.ok(Number.isInteger(file.size) && file.size > 0);
+  }
 });
 
 // `docker ps -a --format '{{.Label "com.docker.compose.project"}}\t{{.Names}}'` and `ss -Hltn`

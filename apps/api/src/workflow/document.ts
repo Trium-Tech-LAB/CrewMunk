@@ -926,6 +926,7 @@ export function startMemoryIndexer(
   every = MEMORY_INDEX_SWEEP_MS,
 ) {
   let running = false;
+  let cappedOn = "";
   const sweep = async () => {
     if (running) return;
     running = true;
@@ -954,7 +955,13 @@ export function startMemoryIndexer(
         } catch (error) {
           // A Hindsight outage (a socket error) or a database error has no status: the error
           // itself is logged. Nothing in it is secret: the key travels in a header only.
-          memoryIndexWarning({ projectId, ...errorFields(error) });
+          // Once capped, every sweep would say so again for every waiting project: the first
+          // one of the UTC day says it for all.
+          const capped = (error as { status?: unknown }).status === "daily_cap";
+          const today = new Date().toISOString().slice(0, 10);
+          if (!capped || cappedOn !== today)
+            memoryIndexWarning({ projectId, ...errorFields(error) });
+          if (capped) cappedOn = today;
         } finally {
           client.release();
         }

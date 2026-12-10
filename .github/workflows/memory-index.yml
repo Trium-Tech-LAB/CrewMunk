@@ -1,7 +1,9 @@
 # MEMORY-REAL (E10 lot 5): the memory service exactly as infra/vps/compose.yaml defines it, set up
-# by `vps.mjs memory` as the runbook does (provider `none`: no model call, nothing leaves the
-# runner), then the API's Hindsight adapter against it (quality/vps/memory-real.mjs). It pulls the
-# pinned image (about 2 GB), so it runs only when the files it checks change, or on demand.
+# by `vps.mjs memory` as the runbook does (provider `none`: no model call; the pinned embedding
+# model is fetched by vps.mjs, not by the container), then the API's Hindsight adapter against it
+# (quality/vps/memory-real.mjs). The service runs on an internal network, with no way out: it
+# must start and answer with nothing to download. It pulls the pinned image (about 2 GB) and the
+# model (about 0.5 GB), so it runs only when the files it checks change, or on demand.
 #
 # Safety: GitHub-hosted runner only, no secrets, a read-only token that the checkout does not keep.
 # Third-party actions are pinned to a full commit SHA.
@@ -50,7 +52,9 @@ jobs:
           printf 'X=1\n' | sudo tee /etc/crewmunk/postgres.env /etc/crewmunk/api.env > /dev/null
           sudo "$(command -v node)" infra/vps/vps.mjs memory /etc/crewmunk /var/lib/crewmunk/memory
           sudo grep -c '^CREWMUNK_MEMORY_INDEX_' /etc/crewmunk/api.env
-          docker network create crewmunk_edge
+          sudo ls -l /var/lib/crewmunk/memory/models/multilingual-e5-small/onnx
+          # Internal: no route out, so a download at start would fail the service.
+          docker network create --internal crewmunk_edge
       # As root, as the runbook does: compose reads the 0600 root env files itself.
       - name: Start the memory service
         run: >-
@@ -62,6 +66,10 @@ jobs:
           umask 077
           sudo cat /etc/crewmunk/memory/key > "$RUNNER_TEMP/memory.key"
           node quality/vps/memory-real.mjs "http://$ip:8888" "$RUNNER_TEMP/memory.key"
+      - name: The embeddings come from the mounted model
+        run: >-
+          sudo docker compose -f infra/vps/compose.yaml --profile memory logs memory |
+          grep -F '/models/multilingual-e5-small/onnx/model.onnx'
       - name: Memory use and logs
         if: always()
         run: |

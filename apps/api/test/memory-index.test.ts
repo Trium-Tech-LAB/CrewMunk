@@ -302,4 +302,21 @@ it("E10-H2-10 retains stop at the daily cap, for every project together, until t
     retained: 1,
   });
   expect(posts()).toBe(3);
+  // The setting is what feeds the cap: 1 lets one retain through, 0 none.
+  const one = memoryIndexFromEnvironment({
+    CREWMUNK_MEMORY_INDEX_URL: hindsight.origin,
+    CREWMUNK_MEMORY_INDEX_MAX_RETAINS_PER_DAY: "1",
+  });
+  await one?.retain(bankOf(PROJECT), doc(4));
+  await expect(one?.retain(bankOf(PROJECT), doc(5))).rejects.toMatchObject({
+    status: "daily_cap",
+  });
+  const none = memoryIndexFromEnvironment({
+    CREWMUNK_MEMORY_INDEX_URL: hindsight.origin,
+    CREWMUNK_MEMORY_INDEX_MAX_RETAINS_PER_DAY: "0",
+  });
+  await expect(none?.retain(bankOf(PROJECT), doc(6))).rejects.toMatchObject({
+    status: "daily_cap",
+  });
+  expect(posts()).toBe(4);
 });

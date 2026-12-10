@@ -144,8 +144,22 @@ services:
       HINDSIGHT_API_MCP_ENABLED: "false"
       HINDSIGHT_ENABLE_API: "true"
       HINDSIGHT_ENABLE_CP: "false"
+      # A stable worker id: by default it is the container's, and tasks left in progress under a
+      # recreated container's old id are never picked up again. Draining stays under the 60 s
+      # stop_grace_period below.
+      HINDSIGHT_API_WORKER_ID: crewmunk-memory
+      HINDSIGHT_API_WORKER_SHUTDOWN_DRAIN_SECONDS: "45"
+      # The multilingual embedding model `vps.mjs memory` fetched at a pinned revision (the
+      # image's own is English), read-only; offline, so nothing is downloaded at start.
+      HINDSIGHT_API_EMBEDDINGS_PROVIDER: onnx
+      HINDSIGHT_API_EMBEDDINGS_ONNX_MODEL_PATH: /models/multilingual-e5-small/onnx/model.onnx
+      HINDSIGHT_API_EMBEDDINGS_ONNX_TOKENIZER_NAME_OR_PATH: /models/multilingual-e5-small
+      HINDSIGHT_API_EMBEDDINGS_ONNX_DIMENSIONS: "384"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
     volumes:
       - /var/lib/crewmunk/memory/pg0:/home/hindsight/.pg0
+      - /var/lib/crewmunk/memory/models:/models:ro
     mem_limit: 3g
     cpus: 2
     shm_size: 128m
