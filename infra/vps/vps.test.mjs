@@ -458,6 +458,12 @@ test("writeMemory writes Hindsight's env, the API's key and data directory once,
   // api.env lines already there are left as they are.
   const other = join(lab(t), "etc");
   mkdirSync(other);
+  // An api.env without its last newline keeps its last value whole.
+  const bare = join(lab(t), "etc");
+  mkdirSync(bare);
+  writeFileSync(join(bare, "api.env"), "NODE_ENV=production");
+  writeMemory({ dir: bare, dataDir: join(bare, "d") }, { chown });
+  assert.equal(parseEnv(readFileSync(join(bare, "api.env"), "utf8")).NODE_ENV, "production");
   writeFileSync(join(other, "api.env"), "CREWMUNK_MEMORY_INDEX_URL=http://elsewhere:8888\n");
   assert.equal(writeMemory({ dir: other, dataDir: join(other, "d") }, { chown }).apiEnv, "present");
   assert.equal(
@@ -531,6 +537,22 @@ test("fetchMemoryModel keeps only the pinned files, from the pinned revision, an
     ),
     /x: download failed \(HTTP 404\)/,
   );
+  // A download cut halfway leaves nothing behind either.
+  const cut = async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("gr"));
+          controller.error(new Error("connection reset"));
+        },
+      }),
+    );
+  const other = join(lab(t), "cut");
+  await assert.rejects(
+    fetchMemoryModel({ dataDir: other, model }, { get: cut }),
+    /onnx\/model\.onnx: download interrupted; nothing kept/,
+  );
+  assert.deepEqual(readdirSync(join(other, "models/m/onnx")), []);
   await assert.rejects(fetchMemoryModel({ dataDir: "data", model }, { get }), /absolute/);
   // The real pin: one revision, every file with a size and a digest.
   assert.match(MEMORY_MODEL.revision, /^[0-9a-f]{40}$/);

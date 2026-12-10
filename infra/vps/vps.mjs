@@ -325,9 +325,11 @@ export function writeMemory({ dir, dataDir, provider }, { chown = chownSync, rea
   if (existsSync(apiEnv)) {
     if (/^CREWMUNK_MEMORY_INDEX_URL=/m.test(readFileSync(apiEnv, "utf8"))) apiLines = "present";
     else {
+      // A hand-edited api.env may lack its last newline: never glue a line onto its last value.
+      const last = readFileSync(apiEnv).at(-1);
       appendFileSync(
         apiEnv,
-        `# E10 lot 5: the memory index (vps.mjs memory).\n${MEMORY_INDEX_LINES.join("\n")}\n`,
+        `${last === undefined || last === 0x0a ? "" : "\n"}# E10 lot 5: the memory index (vps.mjs memory).\n${MEMORY_INDEX_LINES.join("\n")}\n`,
       );
       apiLines = "added";
     }
@@ -415,17 +417,22 @@ export async function fetchMemoryModel({ dataDir, model = MEMORY_MODEL }, { get 
     const partial = `${target}.partial`;
     const hash = createHash("sha256");
     let bytes = 0;
-    await pipeline(
-      Readable.fromWeb(response.body),
-      new Transform({
-        transform(chunk, _encoding, done) {
-          hash.update(chunk);
-          bytes += chunk.length;
-          done(null, chunk);
-        },
-      }),
-      createWriteStream(partial, { mode: 0o644 }),
-    );
+    try {
+      await pipeline(
+        Readable.fromWeb(response.body),
+        new Transform({
+          transform(chunk, _encoding, done) {
+            hash.update(chunk);
+            bytes += chunk.length;
+            done(null, chunk);
+          },
+        }),
+        createWriteStream(partial, { mode: 0o644 }),
+      );
+    } catch (error) {
+      rmSync(partial, { force: true });
+      throw new Error(`${path}: download interrupted; nothing kept`, { cause: error });
+    }
     if (!pinned({ size: bytes, sha256: hash.digest("hex") })) {
       rmSync(partial, { force: true });
       check(false, `${path}: not the pinned file (size or sha256 differs); nothing kept`);
@@ -435,6 +442,15 @@ export async function fetchMemoryModel({ dataDir, model = MEMORY_MODEL }, { get 
     fetched += 1;
   }
   return { model: model.name, revision: model.revision, path: root, fetched };
+}
+
+function providerFile(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    // Only the path: the file holds the key file's path, never the key, but say no more.
+    throw new Error(`${file}: the provider file is not readable JSON`);
+  }
 }
 
 // The Go bridge steps run the API's own code from the release, so this helper keeps no dependency.
@@ -516,8 +532,7 @@ async function main([command, ...args]) {
     const written = writeMemory({
       dir: resolve(args[0]),
       dataDir: resolve(args[1]),
-      provider:
-        args[2] === undefined ? undefined : JSON.parse(readFileSync(resolve(args[2]), "utf8")),
+      provider: args[2] === undefined ? undefined : providerFile(resolve(args[2])),
     });
     return { ...written, model: await fetchMemoryModel({ dataDir: resolve(args[1]) }) };
   }
