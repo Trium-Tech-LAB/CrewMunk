@@ -216,8 +216,13 @@ function AccountRow({
         {" · "}
         {account.state === "ready" ? t("models.state.ready") : t("models.state.unreadable")}
       </p>
-      {account.baseUrl && <p className="hint">{account.baseUrl}</p>}
-      {account.hint && <p className="hint">{t("models.hint", { end: account.hint })}</p>}
+      {(account.baseUrl || account.hint) && (
+        <p className="hint">
+          {[account.baseUrl, account.hint && t("models.hint", { end: account.hint })]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
       {canEdit &&
         (replacing ? (
           <form
