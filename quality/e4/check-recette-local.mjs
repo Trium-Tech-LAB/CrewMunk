@@ -72,7 +72,13 @@ try {
   const work = path.join(dir, "work");
   execFileSync("/usr/bin/git", ["clone", "-q", exercise.bundle, work], { env });
   const git = (...args) =>
-    execFileSync("/usr/bin/git", args, { cwd: work, env, input: patch, encoding: "utf8" });
+    execFileSync("/usr/bin/git", args, {
+      cwd: work,
+      env,
+      // Only `apply` reads the patch: a command that exits unread would race it into EPIPE.
+      ...(args[0] === "apply" && { input: patch }),
+      encoding: "utf8",
+    });
   git("checkout", "-q", "--detach", exercise.base);
   git("apply", "--index", "-");
   git("commit", "-q", "-m", "candidate");

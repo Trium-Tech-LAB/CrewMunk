@@ -74,7 +74,8 @@ async function checkBundle(t) {
         GIT_COMMITTER_NAME: "f",
         GIT_COMMITTER_EMAIL: "f@example.invalid",
       },
-      input: patch,
+      // Only `apply` reads the patch: a command that exits unread would race it into EPIPE.
+      ...(args[0] === "apply" && { input: patch }),
       encoding: "utf8",
     });
   execFileSync("/usr/bin/git", ["clone", "-q", exercise.bundle, work]);
