@@ -2,7 +2,7 @@
 // infra/vps/compose.yaml starts (service `memory`, provider `none`: no model call, nothing leaves).
 // LOCAL/SYNTHETIC: synthetic decisions in a throwaway bank. It checks what the in-repo fakes
 // assume: the tenant key is required, a listing of a missing bank, retain then list by document id,
-// a French recall that finds the decision, the delete of a document already gone, an emptied bank,
+// a French recall that finds the decision, the delete of a document already gone, a deleted bank,
 // and how long a recall takes against the 2 s bound the search gives it.
 // Prerequisite: `pnpm build`, the memory service healthy.
 //   node quality/vps/memory-real.mjs <origin> <key file>
@@ -92,7 +92,7 @@ assert.equal(ids[0], documentIdOf(decisions[0]), `recall order: ${JSON.stringify
 receipt.checks.recallFindsTheDecision = true;
 
 // 5. Deleting a document twice: the second answer must read as "already gone", or a sweep would
-// stop on it for good (and an opted-out project's bank would never be emptied).
+// stop on it for good (a reconcile with the switch on deletes documents one by one).
 await index.remove(bank, documentIdOf(decisions[1]));
 await index.remove(bank, documentIdOf(decisions[1]));
 assert.deepEqual(await index.documents(bank), [documentIdOf(decisions[0])]);
@@ -103,6 +103,6 @@ receipt.checks.deleteTwice = true;
 assert.deepEqual(await reconcileProject(index, project, []), { dropped: true, retained: 0 });
 assert.deepEqual(await index.documents(bank), []);
 assert.deepEqual(await reconcileProject(index, project, []), { dropped: true, retained: 0 });
-receipt.checks.emptied = true;
+receipt.checks.bankDeleted = true;
 
 console.log(JSON.stringify(receipt, null, 2));

@@ -178,7 +178,7 @@ it("E10-H2-03 reconciling follows the register: a withdrawn or superseded source
   // Replaying the same register (a late event, a second API process) changes nothing.
   expect(await reconcileProject(index, PROJECT, next)).toEqual({ removed: 0, retained: 0 });
   expect(hindsight.seen.slice(calls).map((s) => s.method)).toEqual(["GET"]);
-  // Switched off: the bank is emptied, and anything foreign to the register goes with it.
+  // Switched off: the bank is deleted, and anything foreign to the register goes with it.
   hindsight.banks.get(bankOf(PROJECT))?.set("written-by-hand", "x");
   const before = hindsight.seen.length;
   expect(await reconcileProject(index, PROJECT, [])).toEqual({ dropped: true, retained: 0 });

@@ -230,7 +230,8 @@ export function hindsightIndex(
       await call("DELETE", `${bankPath(bank)}/documents/${encodeURIComponent(documentId)}`);
     },
     async dropBank(bank) {
-      await call("DELETE", bankPath(bank));
+      // A synchronous cascade over everything the bank holds: the retain bound, not recall's.
+      await call("DELETE", bankPath(bank), { timeoutMs: RETAIN_TIMEOUT_MS });
       ensured.delete(bank);
     },
     async recall(bank, query) {
@@ -248,8 +249,8 @@ export function hindsightIndex(
 
 /**
  * Brings a project's bank to what its register holds now: deletes what is no longer an accepted
- * reference of an open request (or every document, the project switched off), then retains what
- * is missing. It reads the register, never an event log, so a replayed or late event cannot bring
+ * reference of an open request, then retains what is missing; switched off, or holding no accepted
+ * decision, the bank is deleted as a whole. It reads the register, never an event log, so a replayed or late event cannot bring
  * a withdrawn source back, and after a restore it rebuilds the bank from what is still there.
  */
 export async function reconcileProject(
