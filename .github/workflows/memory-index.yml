@@ -51,9 +51,10 @@ jobs:
           sudo "$(command -v node)" infra/vps/vps.mjs memory /etc/crewmunk /var/lib/crewmunk/memory
           sudo grep -c '^CREWMUNK_MEMORY_INDEX_' /etc/crewmunk/api.env
           docker network create crewmunk_edge
+      # As root, as the runbook does: compose reads the 0600 root env files itself.
       - name: Start the memory service
         run: >-
-          docker compose -f infra/vps/compose.yaml --profile memory
+          sudo docker compose -f infra/vps/compose.yaml --profile memory
           up -d --wait --wait-timeout 1200 memory
       - name: The adapter against the real server
         run: |
@@ -65,4 +66,4 @@ jobs:
         if: always()
         run: |
           docker stats --no-stream || true
-          docker compose -f infra/vps/compose.yaml --profile memory logs --tail 200 memory || true
+          sudo docker compose -f infra/vps/compose.yaml --profile memory logs --tail 200 memory || true
