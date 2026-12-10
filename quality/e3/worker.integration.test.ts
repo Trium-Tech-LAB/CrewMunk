@@ -5922,7 +5922,12 @@ it("E10-EXTRA-08 on the pilot (D82), a task run's suggested check runs on its ow
 async function pilotParentWithSuggestion(
   lab: Awaited<ReturnType<typeof bridgeLab>>,
   serveExtra: Record<string, unknown>,
-  extraChecks: { families: string[]; maxChecks: number; maxMinutes: number; maxCostEur: number },
+  extraChecks: {
+    families: ("unit" | "integration" | "browser" | "accessibility")[];
+    maxChecks: number;
+    maxMinutes: number;
+    maxCostEur: number;
+  },
 ) {
   const projectId = await lab.project("opencode", 4_500_000);
   const { socketPath } = await lab.serve("e4-go-pilot", [projectId], serveExtra);

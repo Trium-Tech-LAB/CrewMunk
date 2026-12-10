@@ -478,6 +478,8 @@ async function exercise() {
  * the test's result as the host's sandbox would.
  */
 async function extraChecks() {
+  // A fresh owner for the fixtures' cleanups: theirs registered once on the first launch's, already run.
+  const t = { after: (step) => cleanups.push(step) };
   const dir = await privateDir("crewmunk-e4-checks-");
   const module = await import(pathToFileURL(await installPilotLauncher(dir)).href);
   const bundled = await exerciseBundle(dir);

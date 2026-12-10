@@ -6,7 +6,7 @@
 // pinned Node image pulled (node26 prerequisites). Usage: node quality/e4/check-recette-local.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { containerCli, runCheckRecette } from "./check-recette.mjs";
@@ -65,7 +65,10 @@ let failure;
 const results = {};
 try {
   const exercise = await exerciseBundle(dir);
-  const { patch } = await exerciseCandidate(exercise);
+  // A candidate that keeps the exercise's own suite green, so each case's verdict is its test's.
+  const { patch } = await exerciseCandidate(exercise, (work) =>
+    writeFile(path.join(work, "src/extra.js"), "// candidate\n"),
+  );
   const work = path.join(dir, "work");
   execFileSync("/usr/bin/git", ["clone", "-q", exercise.bundle, work], { env });
   const git = (...args) =>
