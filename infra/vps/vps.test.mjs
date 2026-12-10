@@ -408,6 +408,7 @@ test("renderMemory: no provider means no model call; a provider file names provi
     [{ name: "opencode-go", apiKeyFile: join(dir, "dollar.key") }, /one printable token/],
     [{ name: "opencode-go", model: "m$x", apiKeyFile: keyFile }, /model/],
     [{ name: "opencode-go", apiKeyFile: "go.key" }, /absolute/],
+    [{ name: "opencode-go", apiKeyFile: join(dir, "absent.key") }, /key file cannot be read/],
     [{ name: "Open Go", apiKeyFile: keyFile }, /provider name/],
     [{ name: "none", apiKeyFile: keyFile }, /no provider file means none/],
     [{ name: "opencode-go", model: "a#b", apiKeyFile: keyFile }, /model/],
@@ -522,7 +523,7 @@ test("fetchMemoryModel keeps only the pinned files, from the pinned revision, an
   served["tokenizer.json"] = "{ }";
   await assert.rejects(
     fetchMemoryModel({ dataDir, model }, { get }),
-    /tokenizer\.json: not the pinned file/,
+    /tokenizer\.json: not the pinned file.*resume with: vps\.mjs memory-model /,
   );
   assert.equal(readFileSync(join(dataDir, "models/m/onnx/model.onnx"), "utf8"), "graph");
   assert.equal(existsSync(join(dataDir, "models/m/tokenizer.json")), false);
@@ -542,6 +543,17 @@ test("fetchMemoryModel keeps only the pinned files, from the pinned revision, an
   assert.equal(mode(join(dataDir, "models/m/tokenizer.json")), 0o644);
   for (const directory of ["models", "models/m", "models/m/onnx"])
     assert.equal(mode(join(dataDir, directory)), 0o755, directory);
+  // Whatever root's umask: Hindsight (uid 1000) must walk every model directory.
+  const strict = join(lab(t), "strict");
+  const was = process.umask(0o077);
+  try {
+    await fetchMemoryModel({ dataDir: strict, model }, { get });
+  } finally {
+    process.umask(was);
+  }
+  for (const directory of ["models", "models/m", "models/m/onnx"])
+    assert.equal(mode(join(strict, directory)), 0o755, `umask 077: ${directory}`);
+  assert.equal(mode(join(strict, "models/m/onnx/model.onnx")), 0o644);
   assert.equal((await fetchMemoryModel({ dataDir, model }, { get })).fetched, 0);
   await assert.rejects(
     fetchMemoryModel(

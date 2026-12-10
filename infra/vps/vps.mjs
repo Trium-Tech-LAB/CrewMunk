@@ -281,7 +281,12 @@ export function renderMemory({
       typeof apiKeyFile === "string" && isAbsolute(apiKeyFile),
       "the provider's key file path must be absolute",
     );
-    const apiKey = readFile(apiKeyFile).trim();
+    let apiKey;
+    try {
+      apiKey = readFile(apiKeyFile).trim();
+    } catch {
+      throw new Error(`${apiKeyFile}: the provider's key file cannot be read`);
+    }
     check(
       envValue.test(apiKey),
       "the provider's key file must hold one printable token (no quote, # or $)",
@@ -410,6 +415,8 @@ async function digestOf(source) {
 export async function fetchMemoryModel({ dataDir, model = MEMORY_MODEL }, { get = fetch } = {}) {
   check(isAbsolute(dataDir), "memory-model: absolute directory only");
   const root = join(dataDir, "models", model.name);
+  // `memory` refuses a second run once its files are written: the model alone resumes.
+  const resume = `; resume with: vps.mjs memory-model ${dataDir}`;
   let fetched = 0;
   for (const { path, size, sha256 } of model.files) {
     const target = join(root, path);
@@ -421,7 +428,10 @@ export async function fetchMemoryModel({ dataDir, model = MEMORY_MODEL }, { get 
     const response = await get(
       `https://huggingface.co/${model.repo}/resolve/${model.revision}/${path}`,
     );
-    check(response.ok && response.body, `${path}: download failed (HTTP ${response.status})`);
+    check(
+      response.ok && response.body,
+      `${path}: download failed (HTTP ${response.status})${resume}`,
+    );
     const partial = `${target}.partial`;
     const hash = createHash("sha256");
     let bytes = 0;
@@ -439,11 +449,11 @@ export async function fetchMemoryModel({ dataDir, model = MEMORY_MODEL }, { get 
       );
     } catch (error) {
       rmSync(partial, { force: true });
-      throw new Error(`${path}: download interrupted; nothing kept`, { cause: error });
+      throw new Error(`${path}: download interrupted; nothing kept${resume}`, { cause: error });
     }
     if (!pinned({ size: bytes, sha256: hash.digest("hex") })) {
       rmSync(partial, { force: true });
-      check(false, `${path}: not the pinned file (size or sha256 differs); nothing kept`);
+      check(false, `${path}: not the pinned file (size or sha256 differs); nothing kept${resume}`);
     }
     chmodSync(partial, 0o644);
     renameSync(partial, target);
