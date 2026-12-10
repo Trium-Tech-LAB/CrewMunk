@@ -1,11 +1,13 @@
 import {
   E3ErrorResponseSchema,
+  MODEL_PROVIDERS,
   type ModelAccountCheckResponse,
   ModelAccountCheckResponseSchema,
   type ModelAccountDto,
   ModelAccountResponseSchema,
   type ModelAccountsResponse,
   ModelAccountsResponseSchema,
+  type ModelProvider,
 } from "@crewmunk/contracts";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, requestJson, requestResponse } from "./api";
@@ -22,7 +24,30 @@ export type ModelsLoad =
   | { state: "refused" }
   | { state: "unavailable" }
   | { state: "ready"; data: ModelAccountsResponse };
-export type ModelsDraft = { label: string; baseUrl: string; secret: string };
+export type ModelsDraft = {
+  provider: ModelProvider;
+  label: string;
+  baseUrl: string;
+  secret: string;
+};
+/** The providers offered, in the catalogue's order, then any other OpenAI-format server. */
+export const MODEL_PROVIDER_CHOICES = [
+  ...(Object.keys(MODEL_PROVIDERS) as ModelProvider[]),
+  "openai_compatible",
+] as const;
+const isNamed = (provider: string) => Object.hasOwn(MODEL_PROVIDERS, provider);
+/** A provider's name as a person knows it. */
+export function providerName(provider: string) {
+  return isNamed(provider)
+    ? MODEL_PROVIDERS[provider as keyof typeof MODEL_PROVIDERS].name
+    : t("models.provider.other");
+}
+const emptyDraft = (): ModelsDraft => ({
+  provider: MODEL_PROVIDER_CHOICES[0],
+  label: "",
+  baseUrl: "",
+  secret: "",
+});
 export type ModelsState = {
   load: ModelsLoad;
   /** The add form, open or not, and what is typed in it. */
@@ -53,12 +78,13 @@ function modelsClient(projectId: string, signal: AbortSignal): ModelsClient {
   ) => requestJson(url, schema, signal, method, body, E3ErrorResponseSchema);
   return {
     read: () => call(base, ModelAccountsResponseSchema),
-    add: async ({ label, baseUrl, secret }) =>
+    // A named provider sends no address: the server knows it, so the key only goes there.
+    add: async ({ provider, label, baseUrl, secret }) =>
       (
         await call(base, ModelAccountResponseSchema, "POST", {
-          provider: "openai_compatible",
-          label: label.trim() || t("models.defaultLabel"),
-          baseUrl: baseUrl.trim(),
+          provider,
+          label: label.trim() || defaultLabel(provider),
+          ...(isNamed(provider) ? {} : { baseUrl: baseUrl.trim() }),
           secret,
         })
       ).account,
@@ -82,20 +108,28 @@ function modelsClient(projectId: string, signal: AbortSignal): ModelsClient {
   };
 }
 
-/** What a check found, in one sentence. */
-export function checkSentence(check: ModelAccountCheckResponse) {
+/** The name an account gets when the person leaves it empty. */
+export const defaultLabel = (provider: string) =>
+  isNamed(provider) ? providerName(provider) : t("models.defaultLabel");
+
+/**
+ * What a check found, in one sentence. A named provider's address is not the person's to check:
+ * its failures say to try again later instead.
+ */
+export function checkSentence(check: ModelAccountCheckResponse, named = false) {
   if (check.result === "ok")
     return check.modelCount === 1
       ? t("models.check.okOne")
       : t("models.check.ok", { count: String(check.modelCount) });
+  if (named && check.result !== "refused") return t("models.check.providerDown");
   return t(`models.check.${check.result}`);
 }
 
-/** The sentence a refused change leaves. */
-export function modelsNotice(cause: unknown) {
+/** The sentence a refused change leaves; a named provider has no address to blame. */
+export function modelsNotice(cause: unknown, named = false) {
   if (!(cause instanceof ApiError)) return t("error.UNAVAILABLE");
   if (cause.code === "FORBIDDEN") return t("models.readOnly");
-  if (cause.code === "VALIDATION_ERROR") return t("models.invalid");
+  if (cause.code === "VALIDATION_ERROR") return t(named ? "models.invalidKey" : "models.invalid");
   return cause.message;
 }
 
@@ -117,6 +151,17 @@ export function modelsActions({
   onFailure: (cause: unknown) => void;
 }) {
   const notice = (key: string, text: string) => set({ notices: { ...get().notices, [key]: text } });
+  // Whether the form's or an account's provider is a named one (it then has no address).
+  const named = (key: string) => {
+    const load = get().load;
+    const provider =
+      key === "form"
+        ? get().adding?.provider
+        : load.state === "ready"
+          ? load.data.accounts.find((account) => account.id === key)?.provider
+          : undefined;
+    return provider !== undefined && isNamed(provider);
+  };
   async function read() {
     try {
       set({ load: { state: "ready", data: await client.read() } });
@@ -136,7 +181,7 @@ export function modelsActions({
     } catch (cause) {
       if (signal.aborted) return;
       if (cause instanceof ApiError && cause.status === 401) return onFailure(cause);
-      notice(key, modelsNotice(cause));
+      notice(key, modelsNotice(cause, named(key)));
       await read();
     } finally {
       if (!signal.aborted) set({ busy: false });
@@ -144,11 +189,11 @@ export function modelsActions({
   }
   async function check(id: string) {
     notice(id, t("models.checking"));
-    notice(id, checkSentence(await client.check(id)));
+    notice(id, checkSentence(await client.check(id), named(id)));
   }
   return {
     read,
-    open: () => set({ adding: { label: "", baseUrl: "", secret: "" }, notices: {} }),
+    open: () => set({ adding: emptyDraft(), notices: {} }),
     close: () => set({ adding: null, replacing: null, removing: null }),
     typeDraft: (patch: Partial<ModelsDraft>) => {
       const adding = get().adding;
@@ -158,8 +203,11 @@ export function modelsActions({
       work("form", async () => {
         const draft = get().adding;
         if (!draft) return;
-        if (!draft.baseUrl.trim() || !draft.secret.trim())
-          return notice("form", t("models.missing"));
+        if (!draft.secret.trim() || (!isNamed(draft.provider) && !draft.baseUrl.trim()))
+          return notice(
+            "form",
+            t(isNamed(draft.provider) ? "models.missingKey" : "models.missing"),
+          );
         notice("form", t("models.saving"));
         const added = await client.add(draft);
         set({ adding: null, notices: { form: "", [added.id]: t("models.saved") } });
@@ -216,13 +264,14 @@ function AccountRow({
         {" · "}
         {account.state === "ready" ? t("models.state.ready") : t("models.state.unreadable")}
       </p>
-      {(account.baseUrl || account.hint) && (
-        <p className="hint">
-          {[account.baseUrl, account.hint && t("models.hint", { end: account.hint })]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      )}
+      <p className="hint">
+        {[
+          account.baseUrl ?? providerName(account.provider),
+          account.hint && t("models.hint", { end: account.hint }),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
       {canEdit &&
         (replacing ? (
           <form
@@ -327,25 +376,42 @@ function AddForm({ state, on }: { state: ModelsState; on: ModelsActions }) {
     >
       <p>{t("models.form.intro")}</p>
       <label className="field">
+        {t("models.field.provider")}
+        <select
+          value={draft.provider}
+          onChange={(event) =>
+            on.typeDraft({ provider: event.currentTarget.value as ModelProvider })
+          }
+        >
+          {MODEL_PROVIDER_CHOICES.map((provider) => (
+            <option key={provider} value={provider}>
+              {providerName(provider)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!isNamed(draft.provider) && (
+        <label className="field">
+          {t("models.field.baseUrl")}
+          <input
+            type="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={t("models.field.baseUrlExample")}
+            aria-describedby="model-accounts-form-notice"
+            value={draft.baseUrl}
+            onChange={(event) => on.typeDraft({ baseUrl: event.currentTarget.value })}
+          />
+        </label>
+      )}
+      <label className="field">
         {t("models.field.label")}
         <input
           type="text"
           autoComplete="off"
-          placeholder={t("models.defaultLabel")}
+          placeholder={defaultLabel(draft.provider)}
           value={draft.label}
           onChange={(event) => on.typeDraft({ label: event.currentTarget.value })}
-        />
-      </label>
-      <label className="field">
-        {t("models.field.baseUrl")}
-        <input
-          type="url"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={t("models.field.baseUrlExample")}
-          aria-describedby="model-accounts-form-notice"
-          value={draft.baseUrl}
-          onChange={(event) => on.typeDraft({ baseUrl: event.currentTarget.value })}
         />
       </label>
       <label className="field">

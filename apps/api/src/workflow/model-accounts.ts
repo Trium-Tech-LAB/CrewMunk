@@ -8,6 +8,7 @@ import {
   ModelAccountResponseSchema,
   ModelAccountUpdateBodySchema,
   ModelAccountsResponseSchema,
+  modelAccountBaseUrl,
 } from "@crewmunk/contracts";
 import type { PoolClient } from "@crewmunk/db";
 import { WorkflowError } from "@crewmunk/domain";
@@ -312,9 +313,11 @@ export function registerModelAccountRoutes(
           undefined,
           secrets ? "MODEL_SECRET_UNREADABLE" : "MODEL_SECRETS_UNAVAILABLE",
         );
-      // Named providers get their own address in their batch; this lot has the generic one only.
-      if (!row.base_url) throw new WorkflowError("INTERNAL_ERROR");
-      return { baseUrl: row.base_url, secret };
+      // A provider this release does not know (a newer release's row after a rollback) is never
+      // sent anywhere.
+      const baseUrl = modelAccountBaseUrl(row.provider, row.base_url);
+      if (!baseUrl) throw new WorkflowError("INTERNAL_ERROR");
+      return { baseUrl, secret };
     });
     return checkAccount(target.baseUrl, target.secret, fetchImpl);
   });

@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ApiError } from "../src/api";
 import { type Locale, t } from "../src/i18n";
 import {
+  MODEL_PROVIDER_CHOICES,
   type ModelsActions,
   type ModelsClient,
   type ModelsState,
@@ -81,7 +82,10 @@ test("MODELS-02 a member reads without the key's end or any button; a server wit
 
 test("MODELS-03 the add form asks for an address and a key, the key as a password", () => {
   lang("en");
-  const form = html({ ...ready(), adding: { label: "", baseUrl: "", secret: "typed-key" } });
+  const form = html({
+    ...ready(),
+    adding: { provider: "openai_compatible", label: "", baseUrl: "", secret: "typed-key" },
+  });
   expect(form).toContain('type="password"');
   expect(form).toContain('type="url"');
   expect(text(form)).toContain(t("models.form.keyNote"));
@@ -128,9 +132,14 @@ test("MODELS-05 adding sends the draft, forgets the key, reads again and checks 
   const { on, client, get } = harness({});
   await on.read();
   on.open();
-  on.typeDraft({ baseUrl: " https://models.example/v1 ", secret: "sk-typed-0000" });
+  on.typeDraft({
+    provider: "openai_compatible",
+    baseUrl: " https://models.example/v1 ",
+    secret: "sk-typed-0000",
+  });
   await on.add();
   expect(client.add).toHaveBeenCalledWith({
+    provider: "openai_compatible",
     label: "",
     baseUrl: " https://models.example/v1 ",
     secret: "sk-typed-0000",
@@ -148,7 +157,7 @@ test("MODELS-06 a missing field or a refusal says why, and keeps what was typed 
   const refused = new ApiError(409, "REVISION_CONFLICT", "Ce fournisseur est déjà connecté.");
   const { on, client, get } = harness({ add: vi.fn(async () => Promise.reject(refused)) });
   on.open();
-  on.typeDraft({ baseUrl: "https://models.example/v1" });
+  on.typeDraft({ provider: "openai_compatible", baseUrl: "https://models.example/v1" });
   await on.add();
   expect(client.add).not.toHaveBeenCalled();
   expect(get().notices.form).toBe(t("models.missing"));
@@ -190,4 +199,48 @@ test("MODELS-08 the pane sits in the project group for the whole organisation", 
     label: "Models",
     lede: "For the whole organisation.",
   });
+});
+
+test("MODELS-09 a named provider is picked from a list and asks for its key only", async () => {
+  lang("fr");
+  const form = html({
+    ...ready({ accounts: [account({ provider: "mistral", label: "Équipe", baseUrl: null })] }),
+    adding: { provider: "mistral", label: "", baseUrl: "", secret: "" },
+  });
+  // The row names the provider where an address would stand.
+  expect(text(form)).toContain("Mistral AI · Clé se terminant par 1111");
+  expect(form).not.toContain('type="url"');
+  expect(form).toContain('placeholder="Mistral AI"');
+  for (const provider of MODEL_PROVIDER_CHOICES) expect(form).toContain(`value="${provider}"`);
+  expect(text(form)).toContain(t("models.provider.other"));
+  // A provider down is never blamed on an address the person did not type.
+  expect(checkSentence({ result: "unreachable", modelCount: 0, models: [] }, true)).toBe(
+    t("models.check.providerDown"),
+  );
+  expect(checkSentence({ result: "refused", modelCount: 0, models: [] }, true)).toBe(
+    t("models.check.refused"),
+  );
+
+  const invalid = new ApiError(400, "VALIDATION_ERROR", "invalid");
+  const { on, client, get } = harness({
+    read: vi.fn(async () => data({ accounts: [account({ provider: "mistral", baseUrl: null })] })),
+    add: vi.fn(async () => Promise.reject(invalid)),
+    check: vi.fn(async () => ({ result: "unexpected" as const, modelCount: 0, models: [] })),
+  });
+  await on.read();
+  on.open();
+  on.typeDraft({ provider: "mistral" });
+  await on.add();
+  expect(get().notices.form).toBe(t("models.missingKey"));
+  on.typeDraft({ secret: "sk-typed-0000" });
+  await on.add();
+  expect(client.add).toHaveBeenCalledWith({
+    provider: "mistral",
+    label: "",
+    baseUrl: "",
+    secret: "sk-typed-0000",
+  });
+  expect(get().notices.form).toBe(t("models.invalidKey"));
+  await on.check(ID);
+  expect(get().notices[ID]).toBe(t("models.check.providerDown"));
 });

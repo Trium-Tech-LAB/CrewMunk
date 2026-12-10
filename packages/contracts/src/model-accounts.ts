@@ -11,9 +11,35 @@ import { UserDtoSchema } from "./e1.js";
 // Connecting a provider spends nothing: a call still goes through admission, the caps and a
 // reservation, and a model serves attempts only once its profile is qualified (ADR-013).
 
-// Lot 1 ships the generic adapter only; named providers come in batches, each with its own GO.
-export const ModelProviderSchema = z.enum(["openai_compatible"]);
+// Batch B1 (D70): providers that speak the OpenAI format at a fixed address and list their models
+// at `<address>/models`, each address read from the provider's own documentation on 2026-12-10.
+// A named provider takes no address from the person: the server uses this one, so a key typed for
+// a provider only ever goes to that provider. Any other server stays `openai_compatible`.
+export const MODEL_PROVIDERS = {
+  openai: { name: "OpenAI", baseUrl: "https://api.openai.com/v1" },
+  openrouter: { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1" },
+  mistral: { name: "Mistral AI", baseUrl: "https://api.mistral.ai/v1" },
+  deepseek: { name: "DeepSeek", baseUrl: "https://api.deepseek.com" },
+  groq: { name: "Groq", baseUrl: "https://api.groq.com/openai/v1" },
+  xai: { name: "xAI", baseUrl: "https://api.x.ai/v1" },
+  together: { name: "Together AI", baseUrl: "https://api.together.ai/v1" },
+  fireworks: { name: "Fireworks AI", baseUrl: "https://api.fireworks.ai/inference/v1" },
+  cerebras: { name: "Cerebras", baseUrl: "https://api.cerebras.ai/v1" },
+  moonshot: { name: "Moonshot AI (Kimi)", baseUrl: "https://api.moonshot.ai/v1" },
+} as const;
+export type NamedModelProvider = keyof typeof MODEL_PROVIDERS;
+export const ModelProviderSchema = z.enum([
+  ...(Object.keys(MODEL_PROVIDERS) as NamedModelProvider[]),
+  "openai_compatible",
+]);
 export type ModelProvider = z.infer<typeof ModelProviderSchema>;
+/** Where an account's calls go: the provider's fixed address, or the one saved with it. */
+export function modelAccountBaseUrl(provider: string, saved: string | null): string | undefined {
+  if (provider === "openai_compatible") return saved ?? undefined;
+  return Object.hasOwn(MODEL_PROVIDERS, provider) && saved === null
+    ? MODEL_PROVIDERS[provider as NamedModelProvider].baseUrl
+    : undefined;
+}
 export const MODEL_ACCOUNTS_PER_ORGANIZATION = 32;
 
 // IPv4 literals a team server reaches on its own network, where plain http is accepted.

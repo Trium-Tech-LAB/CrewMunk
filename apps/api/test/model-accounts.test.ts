@@ -6,7 +6,12 @@ import { type IncomingMessage, type ServerResponse, createServer } from "node:ht
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ModelAccountCreateBodySchema, normalizeModelBaseUrl } from "@crewmunk/contracts";
+import {
+  MODEL_PROVIDERS,
+  ModelAccountCreateBodySchema,
+  modelAccountBaseUrl,
+  normalizeModelBaseUrl,
+} from "@crewmunk/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { modelSecrets, modelSecretsFromEnvironment } from "../src/model-secrets.js";
 import { checkAccount } from "../src/workflow/model-accounts.js";
@@ -214,5 +219,31 @@ describe("the listing call", () => {
       res.end(`{"data":[${'{"id":"m"},'.repeat(300_000)}{"id":"z"}]}`);
     });
     expect((await checkAccount(big.base, SECRET)).result).toBe("unexpected");
+  });
+});
+
+describe("named model providers (D70 batch B1)", () => {
+  it("MC-U08 a named provider's calls go to its own https address, never one the person types", () => {
+    for (const [provider, { baseUrl }] of Object.entries(MODEL_PROVIDERS)) {
+      expect(normalizeModelBaseUrl(baseUrl), provider).toBe(baseUrl);
+      expect(baseUrl.startsWith("https://"), provider).toBe(true);
+      expect(modelAccountBaseUrl(provider, null)).toBe(baseUrl);
+      // A row of a named provider that carries an address is refused, not followed.
+      expect(modelAccountBaseUrl(provider, "https://elsewhere.example/v1")).toBeUndefined();
+      const body = { provider, label: "Compte", secret: "sk-typed-0000" };
+      expect(ModelAccountCreateBodySchema.safeParse(body).success, provider).toBe(true);
+      expect(
+        ModelAccountCreateBodySchema.safeParse({ ...body, baseUrl: "https://elsewhere.example/v1" })
+          .success,
+        provider,
+      ).toBe(false);
+    }
+    expect(modelAccountBaseUrl("openai_compatible", "https://models.example/v1")).toBe(
+      "https://models.example/v1",
+    );
+    expect(modelAccountBaseUrl("openai_compatible", null)).toBeUndefined();
+    // A provider this release does not know, from a newer release's row: no address at all.
+    expect(modelAccountBaseUrl("anthropic", null)).toBeUndefined();
+    expect(modelAccountBaseUrl("__proto__", null)).toBeUndefined();
   });
 });

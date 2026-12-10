@@ -362,6 +362,31 @@ it("MC-06 a key sealed under another host key, or moved to another row, is never
   await call("e", "PUT", route(P.x1, `/${accountId}`), { secret: SECRET });
 });
 
+it("MC-11 a named provider is stored without an address: the server knows where its key goes", async () => {
+  const named = { provider: "mistral", label: "Mistral AI", baseUrl: undefined };
+  const created = await create("d", P.y, named);
+  expect(created.status).toBe(201);
+  expect(created.body.account).toMatchObject({
+    provider: "mistral",
+    baseUrl: null,
+    state: "ready",
+  });
+  expect(created.text).not.toContain(SECRET);
+  const stored = (await rows(org.y)).filter((row) => row.provider === "mistral");
+  expect(stored).toHaveLength(1);
+  expect(stored[0]?.base_url).toBeNull();
+  // One account per named provider; an address sent with one is refused, never stored.
+  expect((await create("d", P.y, named)).status).toBe(409);
+  const steered = await create("d", P.y, { ...named, provider: "openai", baseUrl: provider.base });
+  expect(steered.status).toBe(400);
+  expect((await rows(org.y)).filter((row) => row.provider === "openai")).toHaveLength(0);
+  const listed = await call("d", "GET", route(P.y));
+  expect(listed.body.accounts.map((a: { provider: string }) => a.provider).sort()).toEqual([
+    "mistral",
+    "openai_compatible",
+  ]);
+});
+
 it("MC-08 removing an account deletes its sealed key and is audited", async () => {
   const removed = await call("e", "DELETE", route(P.x2, `/${accountId}`));
   expect(removed.status).toBe(204);

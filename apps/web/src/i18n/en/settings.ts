@@ -261,9 +261,14 @@ export const settings = {
   "models.cancel": "Cancel",
   "models.add": "Connect an account",
   "models.form.intro":
-    "Any server that speaks the OpenAI format works: paste its address and the key the provider gave you.",
+    "Choose your provider and paste the key it gave you. For another server that speaks the OpenAI format, also give its address.",
   "models.form.keyNote":
     "The key is kept encrypted and is never shown again. To change it, replace it.",
+  "models.field.provider": "Provider",
+  "models.provider.other": "Other server (OpenAI format)",
+  "models.check.providerDown":
+    "The provider did not answer as expected. Try again in a few minutes.",
+  "models.invalidKey": "This key is not valid. Check it and paste it again.",
   "models.field.label": "Name",
   "models.field.baseUrl": "Address",
   "models.field.baseUrlExample": "https://…/v1",
