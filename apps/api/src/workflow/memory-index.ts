@@ -125,12 +125,9 @@ export function hindsightIndex(
           {
             content: `${document.title}\n\n${document.text}`,
             document_id: documentIdOf(document),
+            // No metadata: Hindsight's HTTP reference does not list it on retain items, and the
+            // document id already names the request, draft and digest.
             context: "Décision d’architecture acceptée, registre du projet",
-            metadata: {
-              requestId: document.requestId,
-              draftVersion: String(document.draftVersion),
-              sha256: document.sha256,
-            },
           },
         ],
         async: false,

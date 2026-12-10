@@ -129,14 +129,14 @@ it("E10-H2-01 retains, lists, recalls and deletes one document per reference, in
   expect(hindsight.seen.filter((s) => s.method === "PUT")).toHaveLength(1);
   expect(hindsight.seen.every((s) => s.auth === "Bearer hsk_test")).toBe(true);
   const retained = hindsight.seen.find((s) => s.url.endsWith("/memories"))?.body as {
-    items: { content: string; document_id: string; metadata: Record<string, string> }[];
+    items: Record<string, unknown>[];
     async: boolean;
   };
   expect(retained.async).toBe(false);
-  expect(retained.items[0]).toMatchObject({
+  expect(retained.items[0]).toEqual({
     content: "Décision 1\n\nLes barres d’outils se ferment avec Échap.",
     document_id: documentIdOf(doc(1)),
-    metadata: { requestId: doc(1).requestId, draftVersion: "1", sha256: doc(1).sha256 },
+    context: "Décision d’architecture acceptée, registre du projet",
   });
   expect(hindsight.seen[0]?.url).toBe(
     `/v1/default/banks/crewmunk-${PROJECT}/documents?limit=100&offset=0`,

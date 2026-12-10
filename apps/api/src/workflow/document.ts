@@ -939,8 +939,9 @@ export function startMemoryIndexer(
           client.release();
         }
       }
-    } catch {
-      // The database is away: the next sweep tries again.
+    } catch (error) {
+      // The database is away, or not yet migrated: the next sweep tries again.
+      app.log.warn({ code: (error as { code?: unknown }).code }, "memory index sweep");
     } finally {
       running = false;
     }
