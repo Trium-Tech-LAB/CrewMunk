@@ -20,6 +20,11 @@ export interface MemoryIndex {
   retain(bank: string, document: MemoryIndexDocument): Promise<void>;
   /** Deletes one document; one already gone is not an error. */
   remove(bank: string, documentId: string): Promise<void>;
+  /**
+   * Deletes the whole bank: its documents and everything Hindsight derived from them (facts,
+   * entities, observations). An absent bank is not an error.
+   */
+  dropBank(bank: string): Promise<void>;
   /** The document ids that answer the query, best first, without repeats. */
   recall(bank: string, query: string): Promise<string[]>;
   /** The model provider the deployment named at install (`none`: no model call), if any. */
@@ -224,6 +229,10 @@ export function hindsightIndex(
     async remove(bank, documentId) {
       await call("DELETE", `${bankPath(bank)}/documents/${encodeURIComponent(documentId)}`);
     },
+    async dropBank(bank) {
+      await call("DELETE", bankPath(bank));
+      ensured.delete(bank);
+    },
     async recall(bank, query) {
       const answer = (await call("POST", `${bankPath(bank)}/memories/recall`, {
         body: { query, budget: "low", max_tokens: 4096, types: ["world", "experience"] },
@@ -249,6 +258,20 @@ export async function reconcileProject(
   wanted: MemoryIndexDocument[],
 ) {
   const bank = bankOf(projectId);
+  if (wanted.length === 0) {
+    // Switched off, or nothing accepted any more: the bank goes as a whole, so nothing derived
+    // from a removed document stays behind, and a bank past the listing cap empties too.
+    let held: string[];
+    try {
+      held = await index.documents(bank);
+    } catch (error) {
+      if (!(error instanceof MemoryIndexError && error.status === "too_many")) throw error;
+      await index.dropBank(bank);
+      return { removed: MAX_DOCUMENTS, retained: 0 };
+    }
+    if (held.length > 0) await index.dropBank(bank);
+    return { removed: held.length, retained: 0 };
+  }
   const held = new Set(await index.documents(bank));
   const keep = new Set(wanted.map(documentIdOf));
   let removed = 0;

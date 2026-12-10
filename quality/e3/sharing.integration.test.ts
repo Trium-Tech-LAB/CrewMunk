@@ -1064,6 +1064,10 @@ it("E10-H2-08 with an index, the indexer brings the bank to the register and a s
     }
     const held = banks.get(bank);
     if (!held) return res.writeHead(404).end();
+    if (req.method === "DELETE" && rest === "") {
+      banks.delete(bank);
+      return json({ success: true });
+    }
     if (req.method === "GET" && rest === "/documents") {
       const offset = Number(url.searchParams.get("offset"));
       return json({ items: [...held].slice(offset, offset + 100).map((id) => ({ id })) });
