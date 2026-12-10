@@ -112,16 +112,32 @@ class Proposal extends Error {
 }
 
 // The checks set aside after an unexpected failure are left out, so they never fill the window
-// and starve the ones behind them (PR 25 review).
-export async function pendingExtraChecks(c: PoolClient, setAside: string[] = []) {
+// and starve the ones behind them (PR 25 review). A server decides only the checks it could run:
+// a simulation server the simulated ones, a pilot server (D82) its own modes and projects, so a
+// check is never decided once and for all by a server of the other kind (PR 27 review).
+export function extraCheckScope(pilot: GoPilotConfig | undefined) {
+  return pilot
+    ? {
+        modes: [pilot.mode, ...(pilot.secondProfile ? [pilot.secondProfile.mode] : [])],
+        projectIds: [...pilot.projectIds],
+      }
+    : { modes: ["simulation"], projectIds: null };
+}
+export async function pendingExtraChecks(
+  c: PoolClient,
+  setAside: string[] = [],
+  scope: ReturnType<typeof extraCheckScope> = extraCheckScope(undefined),
+) {
   return (
     await c.query<Pending>(
       `SELECT ec.id,r.project_id AS "projectId" FROM workflow_extra_checks ec
          JOIN workflow_runs p ON p.id=ec.parent_run_id
          JOIN workflow_requests r ON r.id=p.request_id
        WHERE ec.decision IS NULL AND NOT (ec.id=ANY($1::uuid[]))
+         AND p.execution_mode=ANY($2::text[])
+         AND ($3::uuid[] IS NULL OR r.project_id=ANY($3::uuid[]))
        ORDER BY ec.proposed_at,ec.parent_run_id,ec.ordinal LIMIT 20`,
-      [setAside],
+      [setAside, scope.modes, scope.projectIds],
     )
   ).rows;
 }
@@ -321,7 +337,15 @@ async function admit(
   // The pilot account cap binds the check's hold as it binds a task run's (D82).
   if (metered && pilot) await assertGoPilotBinding(c, pilot, runId);
   await reserveWorkflowSlot(c, runId, run.lease_until);
-  await enqueueWorkflow(boss, c, runId, request.priority, parallelWorkers);
+  // A metered check is delivered once, never retried, expiring with its lease, as a task run is.
+  await enqueueWorkflow(
+    boss,
+    c,
+    runId,
+    request.priority,
+    parallelWorkers,
+    metered && pilot ? { leaseSeconds: goPilotLeaseSeconds(pilot) } : undefined,
+  );
   await outbox(c, projectId, actor, "workflow.run_admitted", runId);
   await updateRequestRunState(c, requestId, "queued");
 }

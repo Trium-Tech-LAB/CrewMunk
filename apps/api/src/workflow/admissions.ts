@@ -15,7 +15,7 @@ import { assertSimulationAdmission } from "../simulation-admissions.js";
 import { reserveWorkflowSlot } from "./capacity.js";
 import { authority, generation, outbox, runDto, updateRequestRunState, version } from "./data.js";
 import { assertEffortPriced, pilotAffordable } from "./effort-price.js";
-import { decideExtraCheck, pendingExtraChecks } from "./extra-checks.js";
+import { decideExtraCheck, extraCheckScope, pendingExtraChecks } from "./extra-checks.js";
 import {
   type GoPilotConfig,
   assertGoPilotAdmission,
@@ -255,7 +255,11 @@ export class WorkflowAdmissions {
   async decideExtraChecks(c: PoolClient, assertHealthy: () => void) {
     const now = Date.now();
     for (const [id, until] of this.stuckChecks) if (until < now) this.stuckChecks.delete(id);
-    for (const pending of await pendingExtraChecks(c, [...this.stuckChecks.keys()])) {
+    for (const pending of await pendingExtraChecks(
+      c,
+      [...this.stuckChecks.keys()],
+      extraCheckScope(this.pilot),
+    )) {
       assertHealthy();
       await c.query("BEGIN");
       try {

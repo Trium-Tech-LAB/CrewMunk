@@ -5824,11 +5824,18 @@ it("E10-EXTRA-08 on the pilot (D82), a task run's suggested check runs on its ow
       expect(
         (
           await pool.query(
-            "SELECT budget_reserved_cents,execution_mode FROM workflow_runs WHERE id=$1",
+            `SELECT run.budget_reserved_cents,run.execution_mode,job.retry_limit,job.expire_seconds
+             FROM workflow_runs run JOIN crewmunk_e3_jobs.job job ON job.id=run.id WHERE run.id=$1`,
             [childId],
           )
         ).rows[0],
-      ).toEqual({ budget_reserved_cents: 50, execution_mode: "e4-go-pilot" });
+        // One delivery, never retried, expiring with the pilot lease (600 s attempt + 120 s).
+      ).toEqual({
+        budget_reserved_cents: 50,
+        execution_mode: "e4-go-pilot",
+        retry_limit: 0,
+        expire_seconds: 720,
+      });
       const second = randomUUID();
       expect(await next.authorize(second)).toBeUndefined();
       await next.outcome(second, "settled", goUsage);
