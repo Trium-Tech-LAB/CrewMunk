@@ -180,13 +180,26 @@ it("E10-H2-03 reconciling follows the register: a withdrawn or superseded source
   expect(await index.documents(bankOf(PROJECT))).toEqual([]);
 });
 
-it("E10-H2-04 a restore that lost documents the bank still holds is repaired from the register", async () => {
+it("E10-H2-04 a restore on either side is repaired from the register, without a restart", async () => {
   const hindsight = await fakeHindsight();
   const index = hindsightIndex({ origin: hindsight.origin });
   await reconcileProject(index, PROJECT, [doc(1), doc(2), doc(3)]);
   // The database came back from a backup taken when only decision 1 was accepted.
   expect(await reconcileProject(index, PROJECT, [doc(1)])).toEqual({ removed: 2, retained: 0 });
   expect(await index.documents(bankOf(PROJECT))).toEqual([documentIdOf(doc(1))]);
+  // Hindsight lost its data (volume wiped): the bank is created again and rebuilt, without a
+  // restart of this process, whether a listing or a retain finds it gone first.
+  hindsight.banks.clear();
+  expect(await reconcileProject(index, PROJECT, [doc(1), doc(2)])).toEqual({
+    removed: 0,
+    retained: 2,
+  });
+  expect((await index.documents(bankOf(PROJECT))).sort()).toEqual(
+    [doc(1), doc(2)].map(documentIdOf).sort(),
+  );
+  hindsight.banks.clear();
+  await index.retain(bankOf(PROJECT), doc(3));
+  expect(await index.documents(bankOf(PROJECT))).toEqual([documentIdOf(doc(3))]);
 });
 
 it("E10-H2-05 document ids parse only as written; hits merge index first, without repeats, within the limit", () => {
@@ -226,8 +239,11 @@ it("E10-H2-06 the deployment switch is off unless a plain URL is set, and a key 
     "http://user:pass@127.0.0.1",
     "http://127.0.0.1/?key=x",
     "http://127.0.0.1/#x",
+    "not a url",
   ])
-    expect(() => memoryIndexFromEnvironment({ CREWMUNK_MEMORY_INDEX_URL: url })).toThrow();
+    expect(() => memoryIndexFromEnvironment({ CREWMUNK_MEMORY_INDEX_URL: url })).toThrow(
+      "CREWMUNK_MEMORY_INDEX_URL must be a plain http(s) URL",
+    );
   const dir = mkdtempSync(path.join(tmpdir(), "crewmunk-memory-index-"));
   const good = path.join(dir, "good");
   const bad = path.join(dir, "bad");

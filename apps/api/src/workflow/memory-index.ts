@@ -24,7 +24,7 @@ export interface MemoryIndex {
   recall(bank: string, query: string): Promise<string[]>;
 }
 export class MemoryIndexError extends Error {
-  constructor(readonly status: number | "invalid") {
+  constructor(readonly status: number | "invalid" | "too_many") {
     super(`Hindsight answered ${status}`);
   }
 }
@@ -60,7 +60,13 @@ export function memoryIndexFromEnvironment(
 ): MemoryIndex | undefined {
   const raw = env.CREWMUNK_MEMORY_INDEX_URL;
   if (raw === undefined || raw === "") return undefined;
-  const url = new URL(raw);
+  const plain = new Error("CREWMUNK_MEMORY_INDEX_URL must be a plain http(s) URL");
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw plain;
+  }
   if (
     !["http:", "https:"].includes(url.protocol) ||
     url.username ||
@@ -68,7 +74,7 @@ export function memoryIndexFromEnvironment(
     url.search ||
     url.hash
   )
-    throw new Error("CREWMUNK_MEMORY_INDEX_URL must be a plain http(s) URL");
+    throw plain;
   const keyFile = env.CREWMUNK_MEMORY_INDEX_KEY_FILE;
   const key = keyFile ? readFileSync(keyFile, "utf8").trim() : undefined;
   if (key !== undefined && !KEY.test(key))
@@ -107,7 +113,34 @@ export function hindsightIndex(
     const text = await response.text();
     return text ? JSON.parse(text) : undefined;
   };
+  // Banks this process created. A bank Hindsight no longer has (its volume lost or wiped) is
+  // forgotten here as soon as a listing or a retain finds it absent, so the next retain creates it
+  // again and the sweep rebuilds it.
   const ensured = new Set<string>();
+  const memories = (bank: string, document: MemoryIndexDocument) =>
+    call("POST", `${bankPath(bank)}/memories`, {
+      timeoutMs: RETAIN_TIMEOUT_MS,
+      body: {
+        items: [
+          {
+            content: `${document.title}\n\n${document.text}`,
+            document_id: documentIdOf(document),
+            context: "Décision d’architecture acceptée, registre du projet",
+            metadata: {
+              requestId: document.requestId,
+              draftVersion: String(document.draftVersion),
+              sha256: document.sha256,
+            },
+          },
+        ],
+        async: false,
+      },
+    });
+  const ensure = async (bank: string) => {
+    if (ensured.has(bank)) return;
+    await call("PUT", bankPath(bank), { body: {} });
+    ensured.add(bank);
+  };
   return {
     async documents(bank) {
       const ids: string[] = [];
@@ -116,36 +149,27 @@ export function hindsightIndex(
           "GET",
           `${bankPath(bank)}/documents?limit=${PAGE}&offset=${offset}`,
         )) as { items?: { id?: unknown }[] } | undefined;
-        if (page === undefined) return ids;
+        if (page === undefined) {
+          ensured.delete(bank);
+          return ids;
+        }
         if (!Array.isArray(page.items)) throw new MemoryIndexError("invalid");
         for (const item of page.items) if (typeof item.id === "string") ids.push(item.id);
         if (page.items.length < PAGE) return ids;
       }
-      throw new MemoryIndexError("invalid");
+      // More than a register can hold: a distinct status in the log, for the operator to drain.
+      throw new MemoryIndexError("too_many");
     },
     async retain(bank, document) {
-      if (!ensured.has(bank)) {
-        await call("PUT", bankPath(bank), { body: {} });
-        ensured.add(bank);
+      await ensure(bank);
+      try {
+        await memories(bank, document);
+      } catch (error) {
+        if (!(error instanceof MemoryIndexError && error.status === 404)) throw error;
+        ensured.delete(bank);
+        await ensure(bank);
+        await memories(bank, document);
       }
-      await call("POST", `${bankPath(bank)}/memories`, {
-        timeoutMs: RETAIN_TIMEOUT_MS,
-        body: {
-          items: [
-            {
-              content: `${document.title}\n\n${document.text}`,
-              document_id: documentIdOf(document),
-              context: "Décision d’architecture acceptée, registre du projet",
-              metadata: {
-                requestId: document.requestId,
-                draftVersion: String(document.draftVersion),
-                sha256: document.sha256,
-              },
-            },
-          ],
-          async: false,
-        },
-      });
     },
     async remove(bank, documentId) {
       await call("DELETE", `${bankPath(bank)}/documents/${encodeURIComponent(documentId)}`);
