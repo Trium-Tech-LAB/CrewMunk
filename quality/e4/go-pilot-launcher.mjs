@@ -956,9 +956,11 @@ export async function startGoPilotHost(
   // After a run finished with a candidate: the checks the server admits for it, each a run of its
   // own that the owner covers with a fresh Console review, as any run. A check comes on its own
   // within CHECK_WAIT_MS, or none will.
-  const runChecks = async (parent) => {
+  // `previous` is the review the last run used and when it ended: each check needs a newer one.
+  const runChecks = async (parent, taskReview) => {
     if (parent.attemptStatus !== "finished" || !parent.candidate) return [];
     const done = [];
+    let previous = taskReview;
     const prepare = prepareCheck({
       stateRoot,
       lot,
@@ -975,9 +977,13 @@ export async function startGoPilotHost(
       }
       if (ended.signal.aborted) return done;
       let admission;
+      let prepared;
       try {
         if (!irisLaunch) checkLot(stateRoot, lot);
-        admission = await nextReview(attestation);
+        admission = await nextReview(attestation, previous);
+        const now = await pilotProfile(checkout);
+        if (now.profileSha256 !== profileSha256 || now.gitBaseSha !== gitBaseSha)
+          throw refused("PROFILE_CHANGED");
       } catch (error) {
         if (!error?.message?.startsWith(`${PREFIX}_`)) throw error;
         console.error(
@@ -1003,6 +1009,7 @@ export async function startGoPilotHost(
             throw refused("CHECK_EXPECTED");
           },
           prepare: async (start) => {
+            prepared = start.runId;
             const { attemptTimeoutMs, exercise: checkExercise } = await prepare(start);
             const run = checkDrive(checkExercise);
             return {
@@ -1014,8 +1021,12 @@ export async function startGoPilotHost(
         },
         fixture,
       );
+      previous = { endedAt: Date.now(), evidenceRef: admission.evidenceRef };
       console.log(summary("check", receipt));
-      const checkExercise = checkRuns.get(receipt.attemptId);
+      // A run refused after its bundle was made has no attempt id: its start's run id names it.
+      const key = receipt.attemptId ?? prepared;
+      const checkExercise = checkRuns.get(key);
+      checkRuns.delete(key);
       if (checkExercise) {
         await keepCandidate(receipt, { exercise: checkExercise, candidates: candidatesDir });
         await rm(checkExercise.bundle, { force: true });
@@ -1093,7 +1104,13 @@ export async function startGoPilotHost(
           continue;
         }
         receipts.push(receipt);
-        if (extraChecks) receipts.push(...(await runChecks(receipt)));
+        if (extraChecks)
+          receipts.push(
+            ...(await runChecks(receipt, {
+              endedAt: Date.now(),
+              evidenceRef: admission.evidenceRef,
+            })),
+          );
         break;
       }
     }

@@ -487,8 +487,10 @@ async function extraChecks() {
   await writeFile(security, `#!/bin/sh\nprintf '%s\\n' '${KEY}'\n`, { mode: 0o700 });
   const stateRoot = await privateRoot(t);
   const attestation = path.join(await privateDir("crewmunk-attest-"), "attestation.json");
-  const attest = (evidenceRef) =>
-    writeFile(
+  // A review written after the last run ended (the host refuses one from the same millisecond).
+  const attest = async (evidenceRef) => {
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    await writeFile(
       attestation,
       JSON.stringify({
         admission: { ...admission(Date.now()), evidenceRef },
@@ -496,6 +498,7 @@ async function extraChecks() {
       }),
       { mode: 0o600 },
     );
+  };
   await attest("review-launch");
   const go = await fakeGo(t, stateRoot);
   const candidates = path.join(await privateDir("crewmunk-candidates-"), "candidates");

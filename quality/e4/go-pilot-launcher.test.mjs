@@ -2172,6 +2172,12 @@ test("D82-LAUNCH-03 --extra-checks: the stack is told, and the server's check of
   const candidates = path.join(await privateDir(t, "crewmunk-candidates-"), "candidates");
   const { patch, candidate } = await exerciseCandidate(exercise);
   const asked = [];
+  const refusals = [];
+  const error = console.error;
+  console.error = (...items) => refusals.push(items.join(" "));
+  t.after(() => {
+    console.error = error;
+  });
   const host = await module.startGoPilotHost(
     [...args({ checkout, stateRoot, file }), "--extra-checks"],
     {
@@ -2180,12 +2186,13 @@ test("D82-LAUNCH-03 --extra-checks: the stack is told, and the server's check of
       candidates,
       async confirm({ phase }) {
         asked.push(phase);
-        // One check, then the owner stops the launch.
-        if (asked.length > 2) {
+        // The task run's review does not cover the check: the owner reviews again, then one check
+        // runs and the owner stops the launch.
+        if (asked.length > 3) {
           await host.stop();
           return;
         }
-        await writeFresh(file, `review-${asked.length}`);
+        if (asked.length !== 2) await writeFresh(file, `review-${asked.length}`);
       },
       async drive({ baseUrl, capability, attemptId, check, exercise: checked }) {
         const response = await client(baseUrl.replace(/\/v1$/, ""), capability)(metered);
@@ -2248,6 +2255,10 @@ test("D82-LAUNCH-03 --extra-checks: the stack is told, and the server's check of
     (await readdir(dir)).filter((name) => name.startsWith("check-")),
     [],
   );
-  assert.deepEqual(asked, ["first", "check", "check"]);
+  assert.deepEqual(asked, ["first", "check", "check", "check"]);
+  assert.deepEqual(
+    refusals.filter((line) => line.includes("check not started")),
+    ["e4-host: check not started (E4_HOST_REVIEW_REUSED); fix it, then press Enter again"],
+  );
   await host.stop();
 });

@@ -43,11 +43,11 @@ process.stdin.on("end", () => {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, Buffer.from(file.content, "base64"), { flag: "wx" });
   }
-  fs.mkdirSync("/work/.tmp");
+  const scratch = fs.mkdtempSync("/work/.tmp-");
   const run = spawnSync(process.execPath, ["--test"], {
     cwd: "/work",
     stdio: ["ignore", 2, 2],
-    env: { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/work/.tmp", TMPDIR: "/work/.tmp", NODE_ENV: "test" },
+    env: { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: scratch, TMPDIR: scratch, NODE_ENV: "test" },
   });
   process.stdout.write(JSON.stringify({ exitCode: run.status === null ? 255 : run.status }));
 });
