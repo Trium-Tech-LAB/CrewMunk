@@ -1,0 +1,129 @@
+import { z } from "zod";
+import { UserDtoSchema } from "./e1.js";
+
+// D70 (D68's plan, "Connect a provider account"): the organisation's accounts at model providers,
+// shown in Settings as its connected models. One account per organisation and provider (an
+// OpenAI-compatible server is a provider per address). Its key is
+// encrypted with a key the host holds outside the database, written once and never read back: no
+// route returns it, only its last four characters to the person who may replace it. The
+// organisation's budget manager (`can_reconcile_budget`) adds, replaces and removes accounts,
+// since an account lets the organisation spend; every project member sees which ones exist.
+// Connecting a provider spends nothing: a call still goes through admission, the caps and a
+// reservation, and a model serves attempts only once its profile is qualified (ADR-013).
+
+// Lot 1 ships the generic adapter only; named providers come in batches, each with its own GO.
+export const ModelProviderSchema = z.enum(["openai_compatible"]);
+export type ModelProvider = z.infer<typeof ModelProviderSchema>;
+export const MODEL_ACCOUNTS_PER_ORGANIZATION = 32;
+
+// IPv4 literals a team server reaches on its own network, where plain http is accepted.
+function privateIpv4(host: string) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  if (m.slice(1).some((part) => Number(part) > 255)) return false;
+  return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+/**
+ * The key travels in clear over http, so http is accepted only for an address on the server's own
+ * machine or private network: localhost, a private IPv4 literal, IPv6 loopback, or a name without
+ * a dot (a service of the same Compose project, such as `ollama`). Anything else needs https.
+ */
+export function plainHttpAllowed(hostname: string) {
+  const host = hostname.toLowerCase();
+  return (
+    host === "localhost" ||
+    host === "[::1]" ||
+    privateIpv4(host) ||
+    /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(host)
+  );
+}
+/** The address as stored: http(s), no credentials, query or fragment, no trailing slash. */
+export function normalizeModelBaseUrl(raw: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return undefined;
+  }
+  if (url.username || url.password || url.search || url.hash || raw.includes("#")) return undefined;
+  if (url.protocol === "http:" && !plainHttpAllowed(url.hostname)) return undefined;
+  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+  const value = url.href.replace(/\/+$/, "");
+  return value.length <= 300 ? value : undefined;
+}
+const BaseUrlSchema = z
+  .string()
+  .max(300)
+  .transform((raw, ctx) => {
+    const value = normalizeModelBaseUrl(raw);
+    if (value === undefined) {
+      ctx.addIssue({ code: "custom", message: "invalid base URL" });
+      return z.NEVER;
+    }
+    return value;
+  });
+// Provider keys are printable ASCII tokens; spaces around a paste are dropped.
+export const ModelSecretSchema = z
+  .string()
+  .max(4096)
+  .transform((v) => v.trim())
+  .pipe(z.string().regex(/^[\x21-\x7e]{8,4096}$/));
+const LabelSchema = z
+  .string()
+  .transform((v) => v.trim())
+  .pipe(z.string().min(1).max(60));
+
+export const ModelAccountCreateBodySchema = z
+  .strictObject({
+    provider: ModelProviderSchema,
+    label: LabelSchema,
+    baseUrl: BaseUrlSchema.optional(),
+    secret: ModelSecretSchema,
+  })
+  .refine((v) => (v.provider === "openai_compatible") === (v.baseUrl !== undefined), {
+    message: "an OpenAI-compatible server needs its address, and only it takes one",
+  });
+export const ModelAccountUpdateBodySchema = z
+  .strictObject({ label: LabelSchema.optional(), secret: ModelSecretSchema.optional() })
+  .refine((v) => v.label !== undefined || v.secret !== undefined, {
+    message: "nothing to change",
+  });
+export const ModelAccountParamsSchema = z.strictObject({
+  projectId: z.uuid(),
+  accountId: z.uuid(),
+});
+export const ModelAccountDtoSchema = z.strictObject({
+  id: z.uuid(),
+  provider: ModelProviderSchema,
+  label: z.string().min(1).max(60),
+  baseUrl: z.string().nullable(),
+  // The key's last four characters, for the budget manager only; null for everyone else.
+  hint: z.string().max(4).nullable(),
+  // `unreadable`: the host's key is missing or not the one the key was saved with (a restore on a
+  // new host without its key file); the key must be entered again.
+  state: z.enum(["ready", "unreadable"]),
+  updatedAt: z.iso.datetime({ offset: true }),
+  updatedBy: UserDtoSchema,
+});
+export const ModelAccountsResponseSchema = z.strictObject({
+  // False when this server has no key to encrypt with (CREWMUNK_MODEL_SECRETS_KEY_FILE unset).
+  available: z.boolean(),
+  canEdit: z.boolean(),
+  accounts: z.array(ModelAccountDtoSchema).max(MODEL_ACCOUNTS_PER_ORGANIZATION),
+});
+export const ModelAccountResponseSchema = z.strictObject({
+  account: ModelAccountDtoSchema,
+});
+// A free listing call (`GET <address>/models`) that tells whether the address and key work. It
+// never sends a prompt. `refused`: the provider refused the key; `not_found`: nothing answers
+// there as an OpenAI-compatible server; `unreachable`: no answer in time; `unexpected`: any other
+// answer.
+export const ModelAccountCheckResponseSchema = z.strictObject({
+  result: z.enum(["ok", "refused", "not_found", "unreachable", "unexpected"]),
+  modelCount: z.number().int().nonnegative(),
+  models: z.array(z.string().min(1).max(200)).max(50),
+});
+export type ModelAccountDto = z.infer<typeof ModelAccountDtoSchema>;
+export type ModelAccountsResponse = z.infer<typeof ModelAccountsResponseSchema>;
+export type ModelAccountCheckResponse = z.infer<typeof ModelAccountCheckResponseSchema>;

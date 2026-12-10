@@ -550,6 +550,34 @@ const cases: Case[] = [
     },
     admitted: 200,
   },
+  // D70: this app holds no host key, so an admitted creation stops at the next check, and the
+  // other routes at an unknown account; nothing is written.
+  {
+    route: "POST /api/e3/projects/:projectId/model-accounts",
+    send: (who) =>
+      call(who, "POST", `${e3()}/model-accounts`, {
+        provider: "openai_compatible",
+        label: "Recette",
+        baseUrl: "http://127.0.0.1:9/v1",
+        secret: "sk-recette-00000000",
+      }),
+    admitted: 422,
+  },
+  {
+    route: "PUT /api/e3/projects/:projectId/model-accounts/:accountId",
+    send: (who) => call(who, "PUT", `${e3()}/model-accounts/${randomUUID()}`, { label: "Recette" }),
+    admitted: 404,
+  },
+  {
+    route: "DELETE /api/e3/projects/:projectId/model-accounts/:accountId",
+    send: (who) => call(who, "DELETE", `${e3()}/model-accounts/${randomUUID()}`),
+    admitted: 404,
+  },
+  {
+    route: "POST /api/e3/projects/:projectId/model-accounts/:accountId/check",
+    send: (who) => call(who, "POST", `${e3()}/model-accounts/${randomUUID()}/check`, {}),
+    admitted: 404,
+  },
   ...(["PUT", "DELETE"] as const).map((method) => ({
     route: `${method} /api/e3/projects/:projectId/roles/:userId/:role`,
     send: (who: Who) => call(who, method, `${e3()}/roles/${absent}/quality`),

@@ -72,6 +72,11 @@ export const ROUTE_CAPABILITIES: Record<string, readonly Pair[]> = {
   "POST /api/e3/git/projects": ["org.can_create_projects"],
   [`PUT ${P}/idea`]: ["project.submit_requests"],
   [`PUT ${P}/organization-default-cap`]: ["org.can_reconcile_budget"],
+  // D70: the organisation's model accounts, managed by its budget manager (model-accounts.ts).
+  [`POST ${P}/model-accounts`]: ["org.can_reconcile_budget"],
+  [`PUT ${P}/model-accounts/:accountId`]: ["org.can_reconcile_budget"],
+  [`DELETE ${P}/model-accounts/:accountId`]: ["org.can_reconcile_budget"],
+  [`POST ${P}/model-accounts/:accountId/check`]: ["org.can_reconcile_budget"],
   [`PUT ${P}/roles/:userId/:role`]: ["project.manage_roles"],
   [`DELETE ${P}/roles/:userId/:role`]: ["project.manage_roles"],
   // Sharing and requests (submissions.ts).
