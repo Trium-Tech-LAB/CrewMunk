@@ -2227,7 +2227,10 @@ test("D82-LAUNCH-03 --extra-checks: the stack is told, and the server's check of
   );
   const receipts = await host.attempts;
   assert.deepEqual(
-    (await lines(path.join(checkout, "quality/e3/stack.log")))[0].env,
+    // macOS adds __CF_USER_TEXT_ENCODING to every process, as the other stack checks allow.
+    (await lines(path.join(checkout, "quality/e3/stack.log")))[0].env.filter(
+      (name) => !name.startsWith("__CF"),
+    ),
     stackEnv("CREWMUNK_E4_PILOT_EXTRA_CHECKS"),
   );
   assert.equal(receipts.length, 2);

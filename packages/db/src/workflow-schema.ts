@@ -1519,3 +1519,16 @@ export const localGalleryMandates = pgTable(
     check("e6_local_gallery_mandate_distinct", sql`${t.reviewerId}<>${t.deciderId}`),
   ],
 );
+// E10 lot 5 (H2): a project's choice for the private Hindsight index of its register. On by default
+// (owner, 2026-12-10) wherever the deployment runs an index; a row with enabled=false opts the
+// project out, and the indexer then empties its bank.
+export const projectMemoryIndex = pgTable("project_memory_index", {
+  projectId: uuid("project_id")
+    .primaryKey()
+    .references(() => projects.id),
+  enabled: boolean("enabled").notNull(),
+  changedBy: text("changed_by")
+    .notNull()
+    .references(() => user.id),
+  changedAt: at("changed_at"),
+});

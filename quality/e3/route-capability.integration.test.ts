@@ -355,6 +355,12 @@ const cases: Case[] = [
     admitted: 200,
   },
   {
+    // Keeping the index on, as by default: a success that changes no behaviour.
+    route: "PUT /api/e6/projects/:projectId/memory-index",
+    send: (who) => call(who, "PUT", `/api/e6/projects/${G}/memory-index`, { enabled: true }),
+    admitted: 200,
+  },
+  {
     route: "PUT /api/e1/projects/:projectId/test-settings",
     send: (who) =>
       call(who, "PUT", `${e1()}/test-settings`, { mode: "propose", expectedRevision: stale }),
