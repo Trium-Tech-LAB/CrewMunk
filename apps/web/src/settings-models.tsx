@@ -36,6 +36,9 @@ export const MODEL_PROVIDER_CHOICES = [
   "openai_compatible",
 ] as const;
 const isNamed = (provider: string) => Object.hasOwn(MODEL_PROVIDERS, provider);
+/** Whether this version can send the account anywhere, as the server decides (modelAccountBaseUrl). */
+const sendable = (account: ModelAccountDto) =>
+  account.provider === "openai_compatible" ? account.baseUrl !== null : isNamed(account.provider);
 /** A provider's name as a person knows it. */
 export function providerName(provider: string) {
   if (isNamed(provider)) return MODEL_PROVIDERS[provider as keyof typeof MODEL_PROVIDERS].name;
@@ -248,11 +251,14 @@ export type ModelsActions = ReturnType<typeof modelsActions>;
 function AccountRow({
   account,
   canEdit,
+  available,
   state,
   on,
 }: {
   account: ModelAccountDto;
   canEdit: boolean;
+  /** Whether this server holds a host key: replacing and checking need it, removing does not. */
+  available: boolean;
   state: ModelsState;
   on: ModelsActions;
 }) {
@@ -322,7 +328,7 @@ function AccountRow({
           </div>
         ) : (
           <div className="actions">
-            {account.state === "ready" && (
+            {available && account.state === "ready" && sendable(account) && (
               <button
                 type="button"
                 className="button primary"
@@ -333,14 +339,16 @@ function AccountRow({
                 {t("models.check")}
               </button>
             )}
-            <button
-              type="button"
-              className="button secondary"
-              disabled={state.busy}
-              onClick={() => on.startReplace(account.id)}
-            >
-              {t("models.replace")}
-            </button>
+            {available && sendable(account) && (
+              <button
+                type="button"
+                className="button secondary"
+                disabled={state.busy}
+                onClick={() => on.startReplace(account.id)}
+              >
+                {t("models.replace")}
+              </button>
+            )}
             <button
               type="button"
               className="button secondary"
@@ -411,6 +419,7 @@ function AddForm({ state, on }: { state: ModelsState; on: ModelsActions }) {
         <input
           type="text"
           autoComplete="off"
+          maxLength={60}
           placeholder={defaultLabel(draft.provider)}
           value={draft.label}
           onChange={(event) => on.typeDraft({ label: event.currentTarget.value })}
@@ -462,7 +471,8 @@ export function ModelsView({ state, on }: { state: ModelsState; on: ModelsAction
             <AccountRow
               key={account.id}
               account={account}
-              canEdit={canEdit && available}
+              canEdit={canEdit}
+              available={available}
               state={state}
               on={on}
             />

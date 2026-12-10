@@ -68,7 +68,7 @@ test("MODELS-01 says what it is for and lists each account with a plain state", 
   expect(text(html(ready({ accounts: [] })))).toContain(t("models.none"));
 });
 
-test("MODELS-02 a member reads without the key's end or any button; a server without a host key says so", () => {
+test("MODELS-02 a member reads without the key's end or any button; a server without a host key says so and only offers Remove", () => {
   lang("en");
   const member = html(ready({ canEdit: false, accounts: [account({ hint: null })] }));
   expect(text(member)).toContain(t("models.readOnly"));
@@ -76,7 +76,9 @@ test("MODELS-02 a member reads without the key's end or any button; a server wit
   expect(member).not.toContain("ending in");
   const keyless = html(ready({ available: false, accounts: [account({ state: "unreadable" })] }));
   expect(text(keyless)).toContain(t("models.noHostKey"));
-  expect(keyless).not.toContain("<button");
+  // Removing needs no host key: it is the one button left.
+  expect(keyless.match(/<button/g)).toHaveLength(1);
+  expect(text(keyless)).toContain("Remove");
   expect(text(html({ load: { state: "unavailable" } }))).toContain(t("models.unavailable"));
 });
 
@@ -247,4 +249,27 @@ test("MODELS-09 a named provider is picked from a list and asks for its key only
   expect(get().notices.form).toBe(t("models.invalidKey"));
   await on.check(ID);
   expect(get().notices[ID]).toBe(t("models.check.providerDown"));
+});
+
+test("MODELS-10 without a host key the manager can still remove; a row never sent offers no Check", () => {
+  lang("fr");
+  const keyless = text(
+    html(ready({ available: false, accounts: [account({ state: "unreadable" })] })),
+  );
+  expect(keyless).toContain("Retirer");
+  expect(keyless).not.toContain("Remplacer la clé");
+  expect(keyless).not.toContain("Vérifier");
+  expect(keyless).toContain(t("models.noHostKey"));
+  // A provider a newer version added: only Remove.
+  const unknown = text(
+    html(ready({ accounts: [account({ provider: "zai", label: "Z", baseUrl: null })] })),
+  );
+  expect(unknown).toContain("Retirer");
+  expect(unknown).not.toContain("Vérifier");
+  expect(unknown).not.toContain("Remplacer la clé");
+  const form = html({
+    ...ready(),
+    adding: { provider: "openai", label: "", baseUrl: "", secret: "" },
+  });
+  expect(form).toContain('maxLength="60"');
 });
