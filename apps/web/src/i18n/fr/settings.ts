@@ -16,6 +16,22 @@ export const settings = {
   "settings.legend": "Tests suggérés par la mémoire",
   "settings.save": "Enregistrer le réglage",
   "settings.reload": "Recharger le réglage",
+  "memoryIndex.legend": "Mémoire du projet",
+  "memoryIndex.choice": "Indexer les décisions et conventions retenues",
+  "memoryIndex.hint":
+    "La recherche des décisions retrouve alors aussi celles écrites avec d’autres mots. Seuls les membres du projet voient les résultats.",
+  "memoryIndex.provider.none":
+    "Tout reste sur le serveur de CrewMunk : aucun texte n’est envoyé à l’extérieur.",
+  "memoryIndex.provider.named":
+    "Les décisions retenues sont envoyées à « {provider} », le fournisseur de modèles choisi à l’installation, pour être indexées.",
+  "memoryIndex.provider.unknown":
+    "Les décisions retenues peuvent être envoyées au fournisseur de modèles choisi à l’installation, pour être indexées.",
+  "memoryIndex.on": "Mémoire du projet : activée",
+  "memoryIndex.off": "Mémoire du projet : désactivée",
+  "memoryIndex.saving": "Enregistrement…",
+  "memoryIndex.saved": "Choix enregistré.",
+  "memoryIndex.refused": "La modification a été refusée. Vos droits ont été actualisés.",
+  "memoryIndex.unavailable": "Ce réglage est indisponible pour le moment.",
   "repos.mode.read_only": "Lecture seule (référence)",
   "repos.mode.read_write": "Lecture et écriture",
   "repos.loadFailed": "Impossible de charger les dépôts du projet.",

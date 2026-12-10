@@ -2,6 +2,7 @@ import type { ProjectTestMode, ProjectTestSettings } from "@crewmunk/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "./api";
 import { t } from "./i18n";
+import { ProjectMemoryIndex } from "./project-memory-index";
 import { ProjectRepositories } from "./project-repositories";
 
 const modeLabel = (mode: ProjectTestMode) => t(`settings.mode.${mode}`);
@@ -37,6 +38,7 @@ export function ProjectTestSettingsPanel({
         {open && (
           <>
             <SettingsForm {...props} />
+            <ProjectMemoryIndex {...props} />
             {/* D11: solo registers no forge route. */}
             {!solo && <ProjectRepositories {...props} />}
           </>

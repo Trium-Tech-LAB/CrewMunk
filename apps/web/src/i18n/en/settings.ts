@@ -16,6 +16,21 @@ export const settings = {
   "settings.legend": "Tests suggested by memory",
   "settings.save": "Save the setting",
   "settings.reload": "Reload the setting",
+  "memoryIndex.legend": "Project memory",
+  "memoryIndex.choice": "Index the accepted decisions and conventions",
+  "memoryIndex.hint":
+    "Searching decisions then also finds those written in other words. Only the project’s members see the results.",
+  "memoryIndex.provider.none": "Everything stays on the CrewMunk server: no text is sent outside.",
+  "memoryIndex.provider.named":
+    "Accepted decisions are sent to “{provider}”, the model provider chosen at installation, to be indexed.",
+  "memoryIndex.provider.unknown":
+    "Accepted decisions may be sent to the model provider chosen at installation, to be indexed.",
+  "memoryIndex.on": "Project memory: on",
+  "memoryIndex.off": "Project memory: off",
+  "memoryIndex.saving": "Saving…",
+  "memoryIndex.saved": "Choice saved.",
+  "memoryIndex.refused": "The change was refused. Your rights have been refreshed.",
+  "memoryIndex.unavailable": "This setting is unavailable for now.",
   "repos.mode.read_only": "Read only (reference)",
   "repos.mode.read_write": "Read and write",
   "repos.loadFailed": "The project's repositories could not be loaded.",
