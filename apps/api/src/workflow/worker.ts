@@ -42,6 +42,7 @@ import {
   settleTerminalEffectRun,
 } from "./effect-settlement.js";
 import {
+  extraCheckDeliverable,
   extraCheckHoldCents,
   recordExtraCheckSuggestions,
   requireAutomaticTests,
@@ -113,6 +114,14 @@ function pilotCandidate(text: string) {
   }
 }
 
+// D82: a check run's test result, as the executor kept it from the host's receipt.
+function pilotCheck(text: string) {
+  const check = (JSON.parse(text) as { check?: Record<string, unknown> }).check;
+  if (!check) return undefined;
+  const { parentRunId: _parent, family: _family, ...result } = check;
+  return result;
+}
+
 // E10 lot 4: a task run's agent may suggest extra checks for its candidate (never a check's run).
 type RecipeResult = { text: string; costCents?: number; extraChecks?: unknown };
 type LocalOutcome = { text?: string; costCents?: number; extraChecks?: E3ExtraCheckSuggestion[] };
@@ -129,6 +138,9 @@ export interface RecipeExecutor {
     signal: AbortSignal,
     effects?: LocalEffectCalls | GoPilotCalls,
   ): Promise<RecipeResult>;
+  // The pilot's: whether a trusted-host driver is connected and idle, so a check admitted now
+  // finds one (D82). Absent: always ready.
+  ready?(): boolean;
 }
 export const deterministicExecutor: RecipeExecutor = {
   protocol: RECIPE_EXECUTOR_PROTOCOL,
@@ -356,7 +368,10 @@ export class WorkflowWorker {
           // The pilot instance has no task scheduler: only a human POST admits a metered task
           // run; D82 lets it admit extra checks within the approved envelope, when configured.
           // A quarantined copy schedules nothing either (COLLAB19); a failed entry stops the pass.
-          quarantined || (this.pilot && !this.pilot.extraChecks)
+          // A check is decided only while a driver waits for it: admitted with none, it would
+          // fail at its claim, and a check is decided once.
+          quarantined ||
+          (this.pilot && (!this.pilot.extraChecks || this.executor.ready?.() === false))
             ? undefined
             : this.withLease((lease) =>
                 this.pilot
@@ -520,7 +535,7 @@ export class WorkflowWorker {
       task: {
         key: task.key,
         title: task.title,
-        deliverable: `Vérification complémentaire (${check.family})`,
+        deliverable: extraCheckDeliverable(check.family),
         criteria: [check.title],
         dependencies: [],
       },
@@ -533,7 +548,11 @@ export class WorkflowWorker {
         profileSha256: String(r.execution_profile_sha256),
         gitBaseSha: String(r.git_base_sha),
       },
-      deadline: new Date(r.lease_until as Date).getTime() - GO_PILOT_LEASE_MARGIN_SECONDS * 1000,
+      // The envelope's maxMinutes bounds the check, inside the lease like any pilot attempt.
+      deadline: Math.min(
+        new Date(r.lease_until as Date).getTime() - GO_PILOT_LEASE_MARGIN_SECONDS * 1000,
+        Date.now() + envelope.maxMinutes * 60_000,
+      ),
       check: { parentRunId: String(check.parent_run_id), family: check.family, title: check.title },
     };
   }
@@ -890,6 +909,7 @@ export class WorkflowWorker {
       await this.terminal(c, r, "uncertain", "RECOVERY_REQUIRED", null, cost);
       return;
     }
+    const check = r.extra_check_id != null ? pilotCheck(text) : undefined;
     const receipt = E4PilotReceiptSchema.parse({
       // The run's own mode names its receipt (0063 checks the two agree).
       kind: r.execution_mode,
@@ -902,6 +922,8 @@ export class WorkflowWorker {
       gitBaseSha: r.git_base_sha,
       ...counts,
       modelCostEur: 0,
+      // D82: the executor checked this against the check the run was admitted for.
+      ...(check && { check }),
     });
     await this.terminal(c, r, "completed", null, receipt, cost);
     // D82: a task run that produced a candidate may leave checks for it; a check's run never.

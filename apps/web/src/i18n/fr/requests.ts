@@ -798,6 +798,8 @@ export const requests = {
   "suggestedChecks.run.failed": "échec",
   "suggestedChecks.run.cancelled": "arrêtée",
   "suggestedChecks.run.uncertain": "issue inconnue",
+  "suggestedChecks.testPassed": "le test passe",
+  "suggestedChecks.testFailed": "le test échoue",
   "suggestedChecks.howTo":
     "Pour lancer une vérification laissée à l’équipe, ajoutez-la au plan : la nouvelle version du plan repasse par l’approbation habituelle.",
   "suggestedChecks.reason.MODE_PROPOSE": "le projet propose les tests sans les lancer seul",

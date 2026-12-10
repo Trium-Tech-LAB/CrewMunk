@@ -5,7 +5,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { piGoProfile } from "../pi-go/pi-go-host.mjs";
-import { QUALIFIED, readPilotStackInputs, requalificationTask } from "./go-pilot-stack.mjs";
+import {
+  PILOT_EXTRA_CHECKS,
+  QUALIFIED,
+  readPilotStackInputs,
+  requalificationTask,
+} from "./go-pilot-stack.mjs";
 
 const base = {
   CREWMUNK_E4_PILOT_PROFILE_SHA256: "a".repeat(64),
@@ -170,4 +175,29 @@ test("RT-STACK-01 the request's deliverable and criteria come from requalificati
       /E4 pilot stack inputs invalid/,
       `RT-STACK-01 ${name}`,
     );
+});
+
+test("D82-STACK-01 the extra-checks opt-in: exactly 1, the E4 pilot alone, and an envelope one Go call covers", () => {
+  assert.equal(readPilotStackInputs(base).extraChecks, undefined);
+  assert.equal(
+    readPilotStackInputs({ ...base, CREWMUNK_E4_PILOT_EXTRA_CHECKS: "1" }).extraChecks,
+    true,
+  );
+  for (const env of [
+    { ...base, CREWMUNK_E4_PILOT_EXTRA_CHECKS: "true" },
+    { ...base, CREWMUNK_E4_PILOT_EXTRA_CHECKS: "1", CREWMUNK_E4_PILOT_PI_CAP_CENTS: "120" },
+    { ...base, CREWMUNK_E4_PILOT_EXTRA_CHECKS: "1", CREWMUNK_E4_PILOT_TWO_HARNESS: "1" },
+  ])
+    assert.throws(
+      () => readPilotStackInputs(env),
+      /E4 pilot stack inputs invalid/,
+      JSON.stringify(env),
+    );
+  // Each check's share of the envelope covers at least one 25-cent call; its minutes fit the
+  // server's 10-minute attempt; the task keeps EUR 3.50 of the plan's 4.50.
+  const { maxCostEur, maxChecks, maxMinutes, families } = PILOT_EXTRA_CHECKS;
+  assert.ok(Math.floor((maxCostEur * 100) / maxChecks) >= 25);
+  assert.ok(maxMinutes * 60 < 600);
+  assert.deepEqual(families, ["unit"]);
+  assert.equal(4.5 - maxCostEur, 3.5);
 });

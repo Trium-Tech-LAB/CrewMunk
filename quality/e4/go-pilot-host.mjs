@@ -83,6 +83,33 @@ function checkedCandidate(reported) {
     : undefined;
 }
 
+// D82: a check run's result as its drive reports it, on the run's own candidate (the test it
+// wrote): the exit code of the test in the isolated sandbox, its wall time and that sandbox's
+// resources. Undefined when it reports anything else.
+function checkedResult(reported, candidate) {
+  const result = reported?.check;
+  if (typeof result !== "object" || result === null || Array.isArray(result) || !candidate)
+    return undefined;
+  const { exitCode, durationMs, resources } = result;
+  const int = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
+  return Object.keys(result).length === 3 &&
+    int(exitCode, 0, 255) &&
+    int(durationMs, 0, 7200000) &&
+    typeof resources === "object" &&
+    resources !== null &&
+    Object.keys(resources).length === 3 &&
+    int(resources.cpus, 1, 8) &&
+    int(resources.memoryMiB, 64, 8192) &&
+    resources.network === "none"
+    ? {
+        testSha256: candidate.diffSha256,
+        exitCode,
+        durationMs,
+        resources: { cpus: resources.cpus, memoryMiB: resources.memoryMiB, network: "none" },
+      }
+    : undefined;
+}
+
 /**
  * R2: the patch a real-task recipe wrote beside the exercise bundle (candidate-<runId>.patch),
  * read once and checked against the candidate it reported on this run's base: a private regular
@@ -122,7 +149,7 @@ export async function readCandidatePatch(file, candidate, base) {
 
 // Status and usage only: no prompt, output, key, prefix, capability or account reference. R1: the
 // candidate patch's digest, checked here (R2), or null.
-function normalize(kind, ledger, attemptId, transport, reconciliation, candidate) {
+function normalize(kind, ledger, attemptId, transport, reconciliation, candidate, check) {
   return {
     format: kind.format,
     ...kind.fields,
@@ -143,6 +170,8 @@ function normalize(kind, ledger, attemptId, transport, reconciliation, candidate
     },
     reconciliation,
     candidate,
+    // D82: a check run's test result; a task run's receipt has none.
+    ...(check && { check }),
     admissionGranted: false,
     pilotQualified: false,
   };
@@ -183,6 +212,8 @@ export async function runGoRelayAttempt(lot, options, fixture) {
     briefSha256,
     // The Go calls this run may send (PI_RUN_MAX_CALLS for a Pi run); none: no bound of its own.
     maxRunCalls = Number.POSITIVE_INFINITY,
+    // D82: the start frame's check, for a check run: its drive must report the test's result.
+    check,
   } = options ?? {};
   if (typeof drive !== "function") return { status: "STOP", reason: "DRIVE_REQUIRED" };
   // Unset (no bound of its own) or a positive safe integer: any other value, NaN or a string,
@@ -204,6 +235,9 @@ export async function runGoRelayAttempt(lot, options, fixture) {
     return { status: "STOP", reason: "AUTHORITY_REQUIRED" };
   if ((lot === "pi-go") === (profileRoot === undefined))
     return { status: "STOP", reason: "PROFILE_ROOT_INVALID" };
+  // A check runs only as a server-admitted run, on a task run's candidate it names.
+  if (check !== undefined && (offline || !uuid.test(check?.parentRunId ?? "")))
+    return { status: "STOP", reason: "CHECK_INVALID" };
   let serverGrants = 0;
   let asking = 0;
   const counted = authority && {
@@ -279,6 +313,7 @@ export async function runGoRelayAttempt(lot, options, fixture) {
     const { baseUrl, capability, deadline } = attempt;
     let reported;
     let candidate = null;
+    let result;
     const deadlineReached = new Promise((resolve) =>
       signal.addEventListener("abort", resolve, { once: true }),
     );
@@ -296,10 +331,14 @@ export async function runGoRelayAttempt(lot, options, fixture) {
       // A drive that ignores its signal must not hold the receipt or the relay past the deadline.
       driving.catch(() => {});
       reported = await Promise.race([driving, deadlineReached]);
-      // A malformed candidate is no result: the attempt is cancelled, never finished.
+      // A malformed candidate is no result: the attempt is cancelled, never finished. So is a
+      // check run without its test's result.
       candidate = signal.aborted ? null : checkedCandidate(reported);
-      if (signal.aborted || candidate === undefined) relay.cancelAttempt(id);
-      else relay.finishAttempt(id);
+      result = check && !signal.aborted ? checkedResult(reported, candidate) : undefined;
+      if (signal.aborted || candidate === undefined || (check && !result)) {
+        relay.cancelAttempt(id);
+        if (check) candidate = null;
+      } else relay.finishAttempt(id);
     } catch {
       relay.cancelAttempt(id);
     }
@@ -318,6 +357,7 @@ export async function runGoRelayAttempt(lot, options, fixture) {
         authority ? serverGrants : undefined,
       ),
       candidate ?? null,
+      result && { parentRunId: check.parentRunId, family: check.family, ...result },
     );
     writeReceipt(stateRoot, kind, receipt);
     return receipt;

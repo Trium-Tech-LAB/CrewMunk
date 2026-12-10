@@ -2016,7 +2016,7 @@ async function frameDriver(socketPath: string) {
       attemptId: string,
       format: string,
       outcomes: string[],
-      extra: { candidate?: unknown; extraChecks?: unknown } = {},
+      extra: { candidate?: unknown; extraChecks?: unknown; check?: unknown } = {},
     ) {
       send({
         type: "finished",
@@ -2027,6 +2027,8 @@ async function frameDriver(socketPath: string) {
           calls: outcomes.map((outcome) => ({ outcome })),
           reconciliation: { consistent: true },
           ...(extra.candidate !== undefined && { candidate: extra.candidate }),
+          // D82: a check run's test result, run by the host on its parent's candidate.
+          ...(extra.check !== undefined && { check: extra.check }),
         },
         ...(extra.extraChecks !== undefined && { extraChecks: extra.extraChecks }),
       });
@@ -5799,6 +5801,7 @@ it("E10-EXTRA-08 on the pilot (D82), a task run's suggested check runs on its ow
         candidate: { baseSha: "b".repeat(40), diffSha256: "c".repeat(64), files: 1, bytes: 120 },
         extraChecks: [
           { family: "unit", title: "Le bouton répond au clavier" },
+          { family: "unit", title: "Le total reste juste" },
           { family: "browser", title: "Hors des familles du plan" },
         ],
       });
@@ -5807,11 +5810,21 @@ it("E10-EXTRA-08 on the pilot (D82), a task run's suggested check runs on its ow
         "SELECT decision FROM workflow_extra_checks WHERE parent_run_id=$1 ORDER BY ordinal",
         [parentId],
       );
-      expect(checks.rows).toEqual([{ decision: null }, { decision: null }]);
-      const next = await frameDriver(socketPath);
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(checks.rows).toEqual([{ decision: null }, { decision: null }, { decision: null }]);
+      // Undrained but with no driver connected, the pilot worker decides nothing: a check admitted
+      // now would fail at its claim.
       await setExecutionDrain(pool, false);
       drained = false;
+      await new Promise((resolve) => setTimeout(resolve, 4500));
+      expect(
+        (
+          await pool.query(
+            "SELECT decision FROM workflow_extra_checks WHERE parent_run_id=$1 ORDER BY ordinal",
+            [parentId],
+          )
+        ).rows,
+      ).toEqual(checks.rows);
+      const next = await frameDriver(socketPath);
       // No human POST: the pilot worker admits the check, on the task run's profile and base.
       const start = await next.startFrame();
       expect(start).toMatchObject({
@@ -5821,6 +5834,9 @@ it("E10-EXTRA-08 on the pilot (D82), a task run's suggested check runs on its ow
         check: { parentRunId: parentId, family: "unit", title: "Le bouton répond au clavier" },
       });
       const childId = String(start.runId);
+      // The envelope's 5 minutes bound the check, well inside the pilot lease.
+      expect(Number(start.deadline)).toBeLessThanOrEqual(Date.now() + 5 * 60_000);
+      expect(Number(start.deadline)).toBeGreaterThan(Date.now() + 4 * 60_000);
       expect(
         (
           await pool.query(
@@ -5839,8 +5855,43 @@ it("E10-EXTRA-08 on the pilot (D82), a task run's suggested check runs on its ow
       const second = randomUUID();
       expect(await next.authorize(second)).toBeUndefined();
       await next.outcome(second, "settled", goUsage);
-      next.finish(childId, "crewmunk-go-pilot-receipt-v1", ["settled"]);
+      const test = { baseSha: "d".repeat(40), diffSha256: "e".repeat(64), files: 1, bytes: 80 };
+      const result = {
+        parentRunId: parentId,
+        family: "unit",
+        testSha256: test.diffSha256,
+        exitCode: 1,
+        durationMs: 4200,
+        resources: { cpus: 2, memoryMiB: 1024, network: "none" },
+      };
+      // The second check waits for its own driver, as the first did.
+      await setExecutionDrain(pool, true);
+      drained = true;
+      next.finish(childId, "crewmunk-go-pilot-receipt-v1", ["settled"], {
+        candidate: test,
+        check: result,
+      });
       await expect.poll(async () => (await lab.run(childId)).state, bridgePoll).toBe("completed");
+      const last = await frameDriver(socketPath);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await setExecutionDrain(pool, false);
+      drained = false;
+      const other = await last.startFrame();
+      expect(other.check).toEqual({
+        parentRunId: parentId,
+        family: "unit",
+        title: "Le total reste juste",
+      });
+      // A check run's receipt without its test result is no result: the run fails.
+      last.finish(String(other.runId), "crewmunk-go-pilot-receipt-v1", [], { candidate: test });
+      await expect
+        .poll(async () => (await lab.run(String(other.runId))).state, bridgePoll)
+        .toBe("failed");
+      const { parentRunId: _parent, family: _family, ...kept } = result;
+      expect(
+        (await pool.query("SELECT receipt->'check' AS c FROM workflow_runs WHERE id=$1", [childId]))
+          .rows[0].c,
+      ).toEqual(kept);
       const view = await (await call(x.a, "GET", x.R, undefined, undefined, modern)).json();
       expect(
         view.request.extraChecks.map(
@@ -5852,13 +5903,102 @@ it("E10-EXTRA-08 on the pilot (D82), a task run's suggested check runs on its ow
         ),
       ).toEqual([
         ["admitted", null, "completed"],
+        ["admitted", null, "failed"],
         ["proposed", "SCOPE_EXCEEDED", null],
       ]);
+      // The failing test is the check's result, not a failed run: the page says so.
+      expect(view.request.extraChecks[0].run.test).toEqual({ exitCode: 1, durationMs: 4200 });
       // The task's own run is the only one the request's runs list.
       expect(view.request.runs.map((r: { id: string }) => r.id)).toEqual([parentId]);
     } finally {
       if (drained) await setExecutionDrain(pool, false);
     }
+  } finally {
+    await lab.cleanup();
+  }
+}, 60000);
+
+// D82: a pilot task run on its own envelope, finished with a candidate and one unit suggestion.
+async function pilotParentWithSuggestion(
+  lab: Awaited<ReturnType<typeof bridgeLab>>,
+  serveExtra: Record<string, unknown>,
+  extraChecks: {
+    families: ("unit" | "integration" | "browser" | "accessibility")[];
+    maxChecks: number;
+    maxMinutes: number;
+    maxCostEur: number;
+  },
+) {
+  const projectId = await lab.project("opencode", 4_500_000);
+  const { socketPath } = await lab.serve("e4-go-pilot", [projectId], serveExtra);
+  const path = `/api/e1/projects/${projectId}/test-settings`;
+  const cookie = await login();
+  const current = await (await call(cookie, "GET", path)).json();
+  const settings = await (
+    await call(cookie, "PUT", path, {
+      mode: "auto_within_budget",
+      expectedRevision: current.revision,
+    })
+  ).json();
+  const driver = await frameDriver(socketPath);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const x = await prepared(
+    () => ({
+      format: "e3-plan-v1",
+      budgetEur: 4.5,
+      testSettings: { mode: settings.mode, revision: settings.revision },
+      tasks: [{ ...task("pilot", 4.5), extraChecks }],
+    }),
+    projectId,
+    modern,
+  );
+  const admitted = await call(x.a, "POST", `${x.R}/tasks/pilot/runs`, x.admitBody);
+  expect(admitted.status).toBe(202);
+  const parentId = (await admitted.json()).run.id as string;
+  expect(await driver.start()).toBe(parentId);
+  driver.finish(parentId, "crewmunk-go-pilot-receipt-v1", [], {
+    candidate: { baseSha: "b".repeat(40), diffSha256: "c".repeat(64), files: 1, bytes: 120 },
+    extraChecks: [{ family: "unit", title: "Le total reste juste" }],
+  });
+  await expect.poll(async () => (await lab.run(parentId)).state, bridgePoll).toBe("completed");
+  // The pilot worker decides checks only while a driver waits, as the launcher's does.
+  await frameDriver(socketPath);
+  const decisions = async () =>
+    (
+      await pool.query(
+        "SELECT decision,reason FROM workflow_extra_checks WHERE parent_run_id=$1 ORDER BY ordinal",
+        [parentId],
+      )
+    ).rows;
+  return { decisions };
+}
+it("E10-EXTRA-09 on the pilot, a per-check share below one Go call is left to the team", async () => {
+  const lab = await bridgeLab();
+  try {
+    // EUR 0.40 for 2 checks: 20 cents each, below the 25 cents of one call.
+    const { decisions } = await pilotParentWithSuggestion(
+      lab,
+      { extraChecks: true },
+      { families: ["unit"], maxChecks: 2, maxMinutes: 5, maxCostEur: 0.4 },
+    );
+    await expect
+      .poll(decisions, bridgePoll)
+      .toEqual([{ decision: "proposed", reason: "BUDGET_TOO_SMALL" }]);
+  } finally {
+    await lab.cleanup();
+  }
+}, 60000);
+it("E10-EXTRA-10 a pilot server without the D82 switch decides no check: it stays pending", async () => {
+  const lab = await bridgeLab();
+  try {
+    const { decisions } = await pilotParentWithSuggestion(
+      lab,
+      {},
+      { families: ["unit"], maxChecks: 2, maxMinutes: 5, maxCostEur: 1 },
+    );
+    // Two sweeps of the pilot worker, and of the simulation worker, which leaves pilot checks be.
+    await new Promise((resolve) => setTimeout(resolve, 4500));
+    expect(await decisions()).toEqual([{ decision: null, reason: null }]);
   } finally {
     await lab.cleanup();
   }

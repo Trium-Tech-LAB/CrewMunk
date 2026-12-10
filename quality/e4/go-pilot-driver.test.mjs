@@ -328,3 +328,182 @@ test("RT-HOST-01 the host checks the drive's candidate: a malformed one cancels 
     );
   }
 });
+
+// D82: an extra check's run names its check and the task run whose candidate it examines.
+const CHECK = {
+  parentRunId: "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b",
+  family: "unit",
+  title: "Le total reste juste",
+};
+const TEST = { baseSha: "a".repeat(40), diffSha256: "c".repeat(64), files: 1, bytes: 80 };
+const RESULT = {
+  exitCode: 1,
+  durationMs: 4200,
+  resources: { cpus: 2, memoryMiB: 1024, network: "none" },
+};
+// The driver's last frame, once the worker has read it.
+async function lastFrame(worker) {
+  for (let tries = 0; tries < 200; tries++) {
+    const last = worker.frames.at(-1);
+    if (last?.type === "finished" || last?.type === "stopped") return last;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.fail("no last frame");
+}
+const ledgerAttempts = async (stateRoot) => {
+  const ledger = path.join(stateRoot, "budget.json");
+  return existsSync(ledger) ? JSON.parse(await readFile(ledger, "utf8")).attempts : [];
+};
+
+test("D82-DRIVER-01 a check run is prepared before any attempt: a refusal or no preparation stops it with no call", async (t) => {
+  const stateRoot = await privateRoot(t);
+  const { seen, fixture } = await fakeGo(t, stateRoot);
+  const never = () => assert.fail("drive must not start");
+  for (const [prepare, reason] of [
+    [undefined, "CHECK_UNSUPPORTED"],
+    [
+      async () => {
+        throw new Error("E4_HOST_CANDIDATE_UNAVAILABLE");
+      },
+      "CANDIDATE_UNAVAILABLE",
+    ],
+    [async () => ({ notAfter: 1 }), "AUTHORITY_REQUIRED"],
+  ]) {
+    const worker = await fakeWorker(t, { profileSha256: PROFILE, start: { check: CHECK } });
+    const result = await runGoPilotDriver(
+      { ...options(stateRoot, worker.socketPath, never), prepare },
+      fixture,
+    );
+    assert.deepEqual(result, { status: "STOP", reason }, `D82-DRIVER-01 ${reason}`);
+    assert.deepEqual(
+      (await delivered(worker, 1)).at(-1),
+      { type: "stopped", reason },
+      `D82-DRIVER-01 ${reason} told to the worker`,
+    );
+  }
+  // A malformed check is no start frame at all.
+  for (const check of [
+    { ...CHECK, family: "e2e" },
+    { ...CHECK, title: "x".repeat(201) },
+    { ...CHECK, title: " " },
+    { ...CHECK, parentRunId: "not-a-run" },
+    { ...CHECK, extra: true },
+  ]) {
+    const worker = await fakeWorker(t, { profileSha256: PROFILE, start: { check } });
+    const result = await runGoPilotDriver(
+      { ...options(stateRoot, worker.socketPath, never), prepare: async () => ({}) },
+      fixture,
+    );
+    assert.deepEqual(
+      result,
+      { status: "STOP", reason: "WORKER_UNAVAILABLE" },
+      "D82-DRIVER-01 check",
+    );
+  }
+  assert.equal(seen.connections, 0, "D82-DRIVER-01 the upstream was contacted");
+  assert.deepEqual(await ledgerAttempts(stateRoot), [], "D82-DRIVER-01 an attempt was begun");
+});
+
+test("D82-DRIVER-02 a check run reports its test's result in its receipt; without one it is cancelled", async (t) => {
+  for (const [reported, status] of [
+    [{ candidate: TEST, check: RESULT }, "finished"],
+    [{ candidate: TEST }, "cancelled"],
+    [{ candidate: null, check: RESULT }, "cancelled"],
+    [{ candidate: TEST, check: { ...RESULT, exitCode: 256 } }, "cancelled"],
+    [
+      {
+        candidate: TEST,
+        check: { ...RESULT, resources: { ...RESULT.resources, network: "host" } },
+      },
+      "cancelled",
+    ],
+    [{ candidate: TEST, check: { ...RESULT, output: "tail" } }, "cancelled"],
+  ]) {
+    const stateRoot = await privateRoot(t);
+    const { fixture } = await fakeGo(t, stateRoot);
+    const worker = await fakeWorker(t, { profileSha256: PROFILE, start: { check: CHECK } });
+    let seenCheck;
+    let prepared;
+    const receipt = await runGoPilotDriver(
+      {
+        ...options(stateRoot, worker.socketPath, () => assert.fail("the host's own drive runs")),
+        prepare: async (start) => {
+          prepared = start.check;
+          return {
+            attemptTimeoutMs: 120000,
+            drive: async (sandbox) => {
+              seenCheck = sandbox.check;
+              await client(sandbox.baseUrl.replace(/\/v1$/, ""), sandbox.capability)();
+              return { guestBridgeRequests: 1, hostBridgeReceipts: 1, ...reported };
+            },
+          };
+        },
+      },
+      fixture,
+    );
+    const label = `D82-DRIVER-02 ${JSON.stringify(reported).slice(0, 80)}`;
+    assert.deepEqual(prepared, CHECK, `${label}: prepare sees the check`);
+    assert.deepEqual(seenCheck, CHECK, `${label}: the drive sees the check`);
+    assert.equal(receipt.attemptStatus, status, label);
+    if (status === "finished") {
+      assert.deepEqual(receipt.check, {
+        parentRunId: CHECK.parentRunId,
+        family: "unit",
+        testSha256: TEST.diffSha256,
+        ...RESULT,
+      });
+      assert.deepEqual(receipt.candidate, TEST, label);
+    } else {
+      assert.equal(receipt.check, undefined, label);
+      assert.equal(receipt.candidate, null, label);
+    }
+    // A cancelled attempt still ends with its receipt; the worker refuses it without a result.
+    const last = await lastFrame(worker);
+    assert.equal(last.type, "finished", label);
+    assert.equal(last.extraChecks, undefined, `${label}: a check suggests nothing`);
+  }
+});
+
+test("D82-DRIVER-03 a task run's suggestions reach the worker with a candidate only; a quiet worker ends the wait", async (t) => {
+  const suggestions = [{ family: "unit", title: "Le total reste juste" }];
+  for (const [candidate, sent] of [
+    [TEST, suggestions],
+    [null, undefined],
+  ]) {
+    const stateRoot = await privateRoot(t);
+    const { fixture } = await fakeGo(t, stateRoot);
+    const worker = await fakeWorker(t, { profileSha256: PROFILE });
+    await runGoPilotDriver(
+      options(stateRoot, worker.socketPath, async (sandbox) => {
+        assert.equal(sandbox.check, undefined, "D82-DRIVER-03 a task run has no check");
+        await client(sandbox.baseUrl.replace(/\/v1$/, ""), sandbox.capability)();
+        return {
+          guestBridgeRequests: 1,
+          hostBridgeReceipts: 1,
+          candidate,
+          extraChecks: suggestions,
+        };
+      }),
+      fixture,
+    );
+    const last = await lastFrame(worker);
+    assert.equal(last.type, "finished");
+    assert.deepEqual(last.extraChecks, sent, `D82-DRIVER-03 candidate ${candidate && "set"}`);
+  }
+  // No run comes: the driver gives up after startTimeoutMs, before any attempt.
+  const stateRoot = await privateRoot(t);
+  const { fixture } = await fakeGo(t, stateRoot);
+  const silent = await fakeWorker(t, {
+    profileSha256: PROFILE,
+    answer: () => true,
+    start: { type: "noop" },
+  });
+  const result = await runGoPilotDriver(
+    {
+      ...options(stateRoot, silent.socketPath, () => assert.fail("no drive")),
+      startTimeoutMs: 200,
+    },
+    fixture,
+  );
+  assert.deepEqual(result, { status: "STOP", reason: "NO_RUN" });
+});

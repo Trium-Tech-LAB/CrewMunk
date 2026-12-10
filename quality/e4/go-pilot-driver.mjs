@@ -13,6 +13,25 @@ const MAX_BRIEF = 3072;
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const hex = (length) => new RegExp(`^[0-9a-f]{${length}}$`);
 
+// D82: the families an extra check may have, and its title's bound (E3ExtraCheckTitleBytes).
+const CHECK_FAMILIES = new Set(["unit", "integration", "browser", "accessibility"]);
+const MAX_CHECK_TITLE = 200;
+
+// An extra check's run names its check and the task run whose candidate it examines.
+function validCheck(check) {
+  return (
+    typeof check === "object" &&
+    check !== null &&
+    !Array.isArray(check) &&
+    Object.keys(check).length === 3 &&
+    uuid.test(check.parentRunId) &&
+    CHECK_FAMILIES.has(check.family) &&
+    typeof check.title === "string" &&
+    check.title.trim() !== "" &&
+    Buffer.byteLength(check.title) <= MAX_CHECK_TITLE
+  );
+}
+
 function validStart(frame) {
   return (
     frame?.type === "start" &&
@@ -21,10 +40,16 @@ function validStart(frame) {
     hex(64).test(frame.profileSha256) &&
     hex(40).test(frame.gitBaseSha) &&
     Number.isSafeInteger(frame.deadline) &&
+    (frame.check === undefined || validCheck(frame.check)) &&
     typeof frame.brief === "string" &&
     Buffer.byteLength(frame.brief) <= MAX_BRIEF
   );
 }
+
+const code = (error) => {
+  const match = /^(?:E4_HOST_)?([A-Z_]{1,64})$/.exec(error?.message ?? "");
+  return match ? match[1] : "CHECK_REFUSED";
+};
 
 /**
  * The worker's per-call authority over the socket. Each request carries its own request ID and a
@@ -103,14 +128,22 @@ export function workerAuthority(write) {
  * (either harness in E9's own probed root). The rest are runGoRelayAttempt options without
  * attemptId, authority, notAfter or the brief, which come from the worker. The second parameter
  * is solely the relay's in-memory test fixture.
+ *
+ * D82: prepare(start) runs once the start frame is valid and its profile this host's, before any
+ * attempt begins. It resolves with this run's own runGoRelayAttempt options (a check run's
+ * shorter attempt, say), or rejects with a code: the run then stops with it, before the ledger
+ * counts an attempt and with no Go call. A check run needs it: without one it stops
+ * CHECK_UNSUPPORTED. startTimeoutMs: how long to wait for a start frame (default: until closed).
+ * The drive gets the start frame's check, and a task run's drive may report `extraChecks`, the
+ * checks it suggests, which go to the worker with the receipt.
  */
 export async function runGoPilotDriver(
-  { socketPath, profileSha256, lot = "e4", ...host },
+  { socketPath, profileSha256, lot = "e4", prepare, startTimeoutMs, ...host },
   fixture,
 ) {
   if (!hex(64).test(profileSha256 ?? "")) return { status: "STOP", reason: "PROFILE_REQUIRED" };
   if (
-    ["attemptId", "authority", "notAfter", "signal", "brief", "briefSha256"].some(
+    ["check", "attemptId", "authority", "notAfter", "signal", "brief", "briefSha256"].some(
       (key) => key in host,
     )
   )
@@ -166,18 +199,54 @@ export async function runGoPilotDriver(
       return recorded;
     },
   };
+  let waited;
   try {
-    const start = await startFrame;
+    const start = await (startTimeoutMs === undefined
+      ? startFrame
+      : Promise.race([
+          startFrame,
+          new Promise((resolve) => {
+            waited = setTimeout(resolve, startTimeoutMs, "NO_RUN");
+          }),
+        ]));
+    if (start === "NO_RUN") return { status: "STOP", reason: "NO_RUN" };
     if (!validStart(start)) return { status: "STOP", reason: "WORKER_UNAVAILABLE" };
     // The server pins the profile at admission: a host running another profile never begins.
     if (start.profileSha256 !== profileSha256) {
       write({ type: "stopped", reason: "PROFILE_MISMATCH" });
       return { status: "STOP", reason: "PROFILE_MISMATCH" };
     }
+    const stop = (reason) => {
+      write({ type: "stopped", reason });
+      return { status: "STOP", reason };
+    };
+    if (start.check && typeof prepare !== "function") return stop("CHECK_UNSUPPORTED");
+    let own = {};
+    if (typeof prepare === "function") {
+      try {
+        own = (await prepare(start)) ?? {};
+      } catch (error) {
+        return stop(code(error));
+      }
+      if (
+        ["attemptId", "authority", "notAfter", "signal", "brief", "check"].some((key) => key in own)
+      )
+        return stop("AUTHORITY_REQUIRED");
+    }
+    let suggested;
+    const drive = own.drive ?? host.drive;
     const receipt = await runGoRelayAttempt(
       lot,
       {
         ...host,
+        ...own,
+        // The drive sees the check it performs; a task run's drive may report suggestions.
+        drive: async (sandbox) => {
+          const reported = await drive({ ...sandbox, ...(start.check && { check: start.check }) });
+          if (!start.check) suggested = reported?.extraChecks;
+          return reported;
+        },
+        ...(start.check && { check: start.check }),
         attemptId: start.runId,
         authority,
         notAfter: start.deadline,
@@ -193,10 +262,18 @@ export async function runGoPilotDriver(
     write(
       receipt.status === "STOP"
         ? { type: "stopped", reason: receipt.reason }
-        : { type: "finished", receipt },
+        : {
+            type: "finished",
+            receipt,
+            // Only with a candidate: a check examines one (the worker checks each suggestion).
+            ...(receipt.candidate && Array.isArray(suggested) && suggested.length > 0
+              ? { extraChecks: suggested }
+              : {}),
+          },
     );
     return receipt;
   } finally {
+    clearTimeout(waited);
     socket.end();
   }
 }

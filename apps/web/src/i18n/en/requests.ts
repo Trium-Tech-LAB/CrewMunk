@@ -783,6 +783,8 @@ export const requests = {
   "suggestedChecks.run.failed": "failed",
   "suggestedChecks.run.cancelled": "stopped",
   "suggestedChecks.run.uncertain": "outcome unknown",
+  "suggestedChecks.testPassed": "the test passes",
+  "suggestedChecks.testFailed": "the test fails",
   "suggestedChecks.howTo":
     "To run a check left to the team, add it to the plan: the new plan version goes through the usual approval.",
   "suggestedChecks.reason.MODE_PROPOSE":

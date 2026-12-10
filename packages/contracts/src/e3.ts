@@ -405,6 +405,12 @@ export const E3ExtraCheckRunSchema = z.strictObject({
   finishedAt: time.nullable(),
   // The digest of what the check produced, once it ran to its end.
   artifactHash: hash.nullable(),
+  // D82: a pilot check's own test, run by the host in its isolated sandbox; null otherwise,
+  // absent from an API that predates it.
+  test: z
+    .strictObject({ exitCode: z.int().min(0).max(255), durationMs: z.int().min(0) })
+    .nullable()
+    .optional(),
 });
 export const E3ExtraCheckDtoSchema = z
   .strictObject({
@@ -602,6 +608,19 @@ export const E4PilotReceiptSchema = z.strictObject({
   goCalls: z.int().min(0).max(18),
   notSentCalls: z.int().min(0).max(18),
   modelCostEur: z.literal(0),
+  // D82: an extra check's run records its test's result from the host's receipt.
+  check: z
+    .strictObject({
+      testSha256: hash,
+      exitCode: z.int().min(0).max(255),
+      durationMs: z.int().min(0).max(7_200_000),
+      resources: z.strictObject({
+        cpus: z.int().min(1).max(8),
+        memoryMiB: z.int().min(64).max(8192),
+        network: z.literal("none"),
+      }),
+    })
+    .optional(),
 });
 // D33: model and effort from the run's pinned profile, phase from its plan revision; null where
 // none is recorded (a simulation has no model, a revision written before D33 no phase).

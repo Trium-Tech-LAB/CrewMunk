@@ -23,6 +23,7 @@ import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants, lstatSync } from "node:fs";
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -40,6 +41,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import { IRIS_LAUNCH_FILE, lotCarry, lotCostKnown, lotKindIs } from "./budget.mjs";
+import { runCheckRecette } from "./check-recette.mjs";
 import { runGoPilotDriver } from "./go-pilot-driver.mjs";
 import { readCandidatePatch } from "./go-pilot-host.mjs";
 import {
@@ -50,6 +52,7 @@ import {
 import { readBoundGoProbeReceipt } from "./go-receipt.mjs";
 import { GO_MODEL, GO_RELAY_LIMITS } from "./go-usage.mjs";
 import {
+  KEYCHAIN_TIMEOUT_MS,
   SIGNALS,
   assertPlainRuntime,
   assertPrivate,
@@ -461,7 +464,10 @@ export async function keepCandidate(receipt, { exercise, candidates, host = "e4-
  * reach the recipe in its environment, and the patch it wrote is re-checked here before its
  * candidate goes to the receipt.
  */
-export function dispatchDrive(checkout, { command = ["python3", "-B"], results, exercise }) {
+export function dispatchDrive(
+  checkout,
+  { command = ["python3", "-B"], results, exercise, suggest = false, recette = runCheckRecette },
+) {
   return async ({
     baseUrl,
     capability,
@@ -471,6 +477,7 @@ export function dispatchDrive(checkout, { command = ["python3", "-B"], results, 
     contextPath,
     brief,
     briefSha256,
+    check,
   }) => {
     if (exercise && (typeof brief !== "string" || !/^[0-9a-f]{64}$/.test(briefSha256 ?? "")))
       throw refused("RECIPE_RESULT_INVALID");
@@ -525,23 +532,153 @@ export function dispatchDrive(checkout, { command = ["python3", "-B"], results, 
       throw refused("RECIPE_RESULT_INVALID");
     const { guestBridgeRequests, hostBridgeReceipts } = result?.pilotBridge ?? {};
     if (!exercise) return { guestBridgeRequests, hostBridgeReceipts };
+    let patch;
     try {
       await readCandidatePatch(
         candidatePatch(exercise, attemptId),
         result.candidate,
         exercise.base,
       );
+      // D82: a check's test, the same bytes checked again, goes to the sandbox.
+      if (check)
+        patch = await readCandidatePatch(
+          candidatePatch(exercise, attemptId),
+          result.candidate,
+          exercise.base,
+        );
     } catch {
       throw refused("CANDIDATE_INVALID");
     }
-    return { guestBridgeRequests, hostBridgeReceipts, candidate: result.candidate };
+    const done = { guestBridgeRequests, hostBridgeReceipts, candidate: result.candidate };
+    // D82: a check run's candidate is its test, on its task run's candidate (exercise is then the
+    // check bundle, prepareCheck): the exercise's own test command runs it in the isolated
+    // sandbox. A task run suggests one unit check on its candidate.
+    if (check)
+      return {
+        ...done,
+        check: await recette({
+          bundle: exercise.bundle,
+          base: exercise.base,
+          patch,
+          runId: attemptId,
+          signal,
+          outputFile: path.join(results, `check-${attemptId}.out`),
+        }),
+      };
+    return suggest ? { ...done, extraChecks: [SUGGESTED_CHECK] } : done;
+  };
+}
+
+// D82: the one check a pilot task run suggests on its candidate. Its run's agent writes the test.
+export const SUGGESTED_CHECK = Object.freeze({
+  family: "unit",
+  title: "Un test unitaire couvre le changement proposé et passe",
+});
+// A check run's shortest attempt; how long the host waits for the server to start a check; and
+// the most check runs it drives after one task run (the plan's envelope bounds them first).
+const CHECK_MIN_ATTEMPT_MS = 60000;
+const CHECK_WAIT_MS = 60000;
+const MAX_CHECK_RUNS = 3;
+
+const receiptFile = (stateRoot, lot, runId) =>
+  path.join(stateRoot, `${lot === "e9" ? "e9" : "go-pilot"}-receipt-${runId}.json`);
+
+/**
+ * D82: before a check run's attempt, its task run's candidate as this host committed it: the
+ * task run's own receipt in this lot (finished, with a candidate on the exercise base, no check
+ * itself), its patch re-read beside the bundle, and the branch crewmunk/<parent> in the candidates
+ * repository whose parent is the base and whose tree is the base with that patch. A check bundle,
+ * main only at that commit, goes beside the exercise bundle; the run's attempt is shortened to the
+ * check's deadline. Any doubt: CANDIDATE_UNAVAILABLE, before any attempt or call.
+ */
+export function prepareCheck({ stateRoot, lot, exercise, candidates, runs }) {
+  return async (start) => {
+    if (!start.check) throw refused("CHECK_EXPECTED");
+    const { parentRunId } = start.check;
+    const unavailable = () => refused("CANDIDATE_UNAVAILABLE");
+    let parent;
+    try {
+      parent = JSON.parse(await readFile(receiptFile(stateRoot, lot, parentRunId), "utf8"));
+    } catch {
+      throw unavailable();
+    }
+    const candidate = parent?.candidate;
+    if (
+      parent?.attemptId !== parentRunId ||
+      parent.attemptStatus !== "finished" ||
+      parent.check !== undefined ||
+      candidate?.baseSha !== exercise.base
+    )
+      throw unavailable();
+    let patch;
+    try {
+      patch = await readCandidatePatch(
+        candidatePatch(exercise, parentRunId),
+        candidate,
+        exercise.base,
+      );
+    } catch {
+      throw unavailable();
+    }
+    const scratch = await mkdtemp(path.join(tmpdir(), "crewmunk-check-"));
+    const bundle = path.join(path.dirname(exercise.bundle), `check-${start.runId}.bundle`);
+    let commit;
+    try {
+      const repo = (args, options) => exerciseGit(["-C", scratch, ...args], options);
+      await exerciseGit(["init", "-q", "--bare", "--template=", scratch]);
+      await repo([
+        "fetch",
+        "-q",
+        "--no-tags",
+        candidates,
+        `refs/heads/crewmunk/${parentRunId}:refs/heads/main`,
+      ]);
+      await repo(["symbolic-ref", "HEAD", "refs/heads/main"]);
+      commit = (await repo(["rev-parse", "--verify", "refs/heads/main^{commit}"])).trim();
+      if ((await repo(["rev-parse", "--verify", `${commit}^`])).trim() !== exercise.base)
+        throw new Error();
+      const env = { GIT_INDEX_FILE: path.join(scratch, "check.index") };
+      await repo(["read-tree", exercise.base], { env });
+      await repo(["apply", "--cached", "-"], { env, input: patch });
+      const tree = (await repo(["write-tree"], { env })).trim();
+      if ((await repo(["rev-parse", `${commit}^{tree}`])).trim() !== tree) throw new Error();
+      await repo(["bundle", "create", "-q", bundle, "HEAD", "refs/heads/main"]);
+    } catch {
+      await rm(bundle, { force: true });
+      throw unavailable();
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+    const checkExercise = await (async () => {
+      try {
+        await chmod(bundle, 0o600);
+        return await readExercise(path.dirname(exercise.bundle), bundle, commit);
+      } catch {
+        await rm(bundle, { force: true });
+        throw unavailable();
+      }
+    })();
+    // The attempt ends by the check's deadline, after the run-start key read.
+    const attemptTimeoutMs = Math.min(
+      HOST_ATTEMPT_TIMEOUT_MS,
+      start.deadline - Date.now() - KEYCHAIN_TIMEOUT_MS - 2000,
+    );
+    if (attemptTimeoutMs < CHECK_MIN_ATTEMPT_MS) {
+      await rm(bundle, { force: true });
+      throw refused("CHECK_DEADLINE_TOO_SHORT");
+    }
+    runs.set(start.runId, checkExercise);
+    return { attemptTimeoutMs, exercise: checkExercise };
   };
 }
 
 // The stack's whole environment: its inputs by name, and nothing else of the key holder's.
 const STACK_ENV = ["PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL"];
 
-function startStack(checkout, { profileSha256, gitBaseSha, socketPath, irisSocket, memoryTests }) {
+function startStack(
+  checkout,
+  { profileSha256, gitBaseSha, socketPath, irisSocket, memoryTests, extraChecks },
+) {
   const child = spawn(process.execPath, [path.join(checkout, "quality/e3/run.mjs"), "e4-pilot"], {
     cwd: checkout,
     // Its own session: a closed terminal reaches the launcher only, which stops the stack in order.
@@ -560,6 +697,8 @@ function startStack(checkout, { profileSha256, gitBaseSha, socketPath, irisSocke
       ...(irisSocket && { CREWMUNK_E4_PILOT_IRIS_SOCKET: irisSocket }),
       // D32 memory tests: projects R and J, where Iris learns (IRIS_CHAT_REAL_RUN.md).
       ...(memoryTests && { CREWMUNK_E4_PILOT_IRIS_MEMORY_TESTS: "1" }),
+      // D82: the server admits a finished run's suggested checks on its own, in its plan's envelope.
+      ...(extraChecks && { CREWMUNK_E4_PILOT_EXTRA_CHECKS: "1" }),
     },
   });
   const exited = new Promise((resolve) => {
@@ -719,6 +858,7 @@ export async function startGoPilotHost(
       lot: { type: "string" },
       "exercise-bundle": { type: "string" },
       "exercise-base": { type: "string" },
+      "extra-checks": { type: "boolean" },
     },
   });
   const {
@@ -731,6 +871,7 @@ export async function startGoPilotHost(
     lot,
     "exercise-bundle": bundle,
     "exercise-base": base,
+    "extra-checks": extraChecks,
   } = values;
   const absolute = (value) =>
     typeof value === "string" && path.isAbsolute(value) && path.resolve(value) === value;
@@ -743,6 +884,8 @@ export async function startGoPilotHost(
     (irisOnly && irisSocket === undefined) ||
     // E9's lot only, and never with Iris, whose launch would close it.
     (lot !== undefined && (lot !== "e9" || irisSocket !== undefined)) ||
+    // D82: checks follow a run; an Iris-only launch drives none.
+    (extraChecks && irisOnly) ||
     // R2: every run works on the named exercise.
     !absolute(bundle) ||
     base === undefined
@@ -768,6 +911,7 @@ export async function startGoPilotHost(
     socketPath,
     irisSocket,
     memoryTests,
+    extraChecks,
   });
   const ended = new AbortController();
   void stack.exited.then(() => ended.abort());
@@ -800,7 +944,107 @@ export async function startGoPilotHost(
   console.log(
     `e4-host: stack ready at ${info.webOrigin}; sign in as identity "a" (in ${info.fixturePath}); account cap ${info.accountCapId}, EUR ${(info.accountCapMicros / 1e6).toFixed(2)} in the database${info.irisProjectId ? `; Iris in Chat on project ${info.irisProjectId}` : ""}${info.irisRecallProjectId ? `; D32 memory tests on projects R ${info.irisRecallProjectId} and J ${info.irisInjectionProjectId}` : ""}`,
   );
-  const driveRun = drive ?? dispatchDrive(checkout, { results: installRoot, exercise });
+  const driveRun =
+    drive ?? dispatchDrive(checkout, { results: installRoot, exercise, suggest: !!extraChecks });
+  // D82: a check run's drive, on the check bundle prepareCheck made for it.
+  const checkDrive = (checkExercise) =>
+    drive
+      ? (sandbox) => drive({ ...sandbox, exercise: checkExercise })
+      : dispatchDrive(checkout, { results: installRoot, exercise: checkExercise });
+  const candidatesDir = candidates ?? path.join(homedir(), CANDIDATES_DIR);
+  const checkRuns = new Map();
+  // After a run finished with a candidate: the checks the server admits for it, each a run of its
+  // own that the owner covers with a fresh Console review, as any run. A check comes on its own
+  // within CHECK_WAIT_MS, or none will.
+  // `previous` is the review the last run used and when it ended: each check needs a newer one.
+  const runChecks = async (parent, taskReview) => {
+    if (parent.attemptStatus !== "finished" || !parent.candidate) return [];
+    const done = [];
+    let previous = taskReview;
+    const prepare = prepareCheck({
+      stateRoot,
+      lot,
+      exercise,
+      candidates: candidatesDir,
+      runs: checkRuns,
+    });
+    for (let n = 0; n < MAX_CHECK_RUNS; ) {
+      try {
+        await confirm({ phase: "check", ...info }, ended.signal);
+      } catch (error) {
+        if (ended.signal.aborted) return done;
+        throw error;
+      }
+      if (ended.signal.aborted) return done;
+      let admission;
+      let prepared;
+      try {
+        if (!irisLaunch) checkLot(stateRoot, lot);
+        admission = await nextReview(attestation, previous);
+        const now = await pilotProfile(checkout);
+        if (now.profileSha256 !== profileSha256 || now.gitBaseSha !== gitBaseSha)
+          throw refused("PROFILE_CHANGED");
+      } catch (error) {
+        if (!error?.message?.startsWith(`${PREFIX}_`)) throw error;
+        console.error(
+          `e4-host: check not started (${error.message}); fix it, then press Enter again`,
+        );
+        continue;
+      }
+      console.log(
+        `e4-host: driver waiting for a check of run ${parent.attemptId}; the server starts it on its own within the approved plan`,
+      );
+      const receipt = await runGoPilotDriver(
+        {
+          socketPath,
+          profileSha256,
+          stateRoot,
+          lot,
+          admission,
+          getKey,
+          getCostAssurance: costAssuranceFrom(attestation),
+          attemptTimeoutMs: HOST_ATTEMPT_TIMEOUT_MS,
+          startTimeoutMs: CHECK_WAIT_MS,
+          drive: () => {
+            throw refused("CHECK_EXPECTED");
+          },
+          prepare: async (start) => {
+            prepared = start.runId;
+            const { attemptTimeoutMs, exercise: checkExercise } = await prepare(start);
+            const run = checkDrive(checkExercise);
+            return {
+              attemptTimeoutMs,
+              drive: (sandbox) =>
+                run({ ...sandbox, phase: "check", contextPath: info.contextPath }),
+            };
+          },
+        },
+        fixture,
+      );
+      previous = { endedAt: Date.now(), evidenceRef: admission.evidenceRef };
+      console.log(summary("check", receipt));
+      // A run refused after its bundle was made has no attempt id: its start's run id names it.
+      const key = receipt.attemptId ?? prepared;
+      const checkExercise = checkRuns.get(key);
+      checkRuns.delete(key);
+      if (checkExercise) {
+        await keepCandidate(receipt, { exercise: checkExercise, candidates: candidatesDir });
+        await rm(checkExercise.bundle, { force: true });
+      }
+      if (receipt.status === "STOP") {
+        if (receipt.reason === "NO_RUN" || FINAL_STOPS.has(receipt.reason)) return done;
+        n++;
+        continue;
+      }
+      if (receipt.check)
+        console.log(
+          `e4-host: check ${receipt.attemptId}: test ${receipt.check.exitCode === 0 ? "passed" : `failed (exit ${receipt.check.exitCode})`} in ${receipt.check.durationMs} ms; output in check-${receipt.attemptId}.out`,
+        );
+      done.push(receipt);
+      n++;
+    }
+    return done;
+  };
   const runs = async () => {
     const receipts = [];
     // An Iris-only launch (D64) serves Chat until Ctrl-C: no pilot prompt, no run.
@@ -860,6 +1104,13 @@ export async function startGoPilotHost(
           continue;
         }
         receipts.push(receipt);
+        if (extraChecks)
+          receipts.push(
+            ...(await runChecks(receipt, {
+              endedAt: Date.now(),
+              evidenceRef: admission.evidenceRef,
+            })),
+          );
         break;
       }
     }

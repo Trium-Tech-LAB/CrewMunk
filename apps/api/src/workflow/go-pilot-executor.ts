@@ -4,7 +4,7 @@
 import { lstat, unlink } from "node:fs/promises";
 import { type Server, type Socket, createConnection, createServer } from "node:net";
 import { dirname } from "node:path";
-import { canonicalJson } from "@crewmunk/contracts";
+import { E3ExtraCheckFamilySchema, canonicalJson } from "@crewmunk/contracts";
 import { z } from "zod";
 import {
   E9_RECEIPT_FORMAT,
@@ -66,6 +66,22 @@ const driverReceipt = z.looseObject({
       bytes: z.int().min(1).max(65536),
     })
     .nullable()
+    .optional(),
+  // D82: a check run's own result, run by the host in its isolated test sandbox: the test's
+  // digest (the run's candidate), its exit code, wall time and the sandbox's resources.
+  check: z
+    .strictObject({
+      parentRunId: z.uuid(),
+      family: E3ExtraCheckFamilySchema,
+      testSha256: hex(64),
+      exitCode: z.int().min(0).max(255),
+      durationMs: z.int().min(0).max(7_200_000),
+      resources: z.strictObject({
+        cpus: z.int().min(1).max(8),
+        memoryMiB: z.int().min(64).max(8192),
+        network: z.literal("none"),
+      }),
+    })
     .optional(),
 });
 
@@ -167,6 +183,17 @@ export function createGoPilotExecutor({ socketPath }: { socketPath: string }) {
               const receipt = driverReceipt.safeParse(frame.receipt);
               if (!receipt.success || receipt.data.attemptId !== runId)
                 throw new Error("GO_PILOT_RECEIPT_INVALID");
+              // A check run's receipt carries its test's result on the test it wrote; a task run's
+              // carries none.
+              const result = receipt.data.check;
+              if (
+                input.check
+                  ? result?.parentRunId !== input.check.parentRunId ||
+                    result.family !== input.check.family ||
+                    result.testSha256 !== receipt.data.candidate?.diffSha256
+                  : result !== undefined
+              )
+                throw new Error("GO_PILOT_RECEIPT_INVALID");
               end(
                 undefined,
                 canonicalJson({
@@ -177,6 +204,7 @@ export function createGoPilotExecutor({ socketPath }: { socketPath: string }) {
                   settledCalls: receipt.data.calls.filter((call) => call.outcome === "settled")
                     .length,
                   candidate: receipt.data.candidate ?? null,
+                  ...(result && { check: result }),
                 }),
                 frame.extraChecks,
               );
@@ -220,6 +248,7 @@ export function createGoPilotExecutor({ socketPath }: { socketPath: string }) {
   return Object.freeze({
     protocol: GO_PILOT_EXECUTOR_PROTOCOL,
     run,
+    ready: () => !!driver && !driver.destroyed && !busy,
     async listen() {
       if (server) throw new Error("GO_PILOT_SOCKET_STATE");
       // The directory is the trust boundary: private to this user.

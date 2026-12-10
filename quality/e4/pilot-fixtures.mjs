@@ -442,6 +442,7 @@ export const PILOT_INSTALL = Object.freeze([
   "quality/e4/host-guards.mjs",
   "quality/e4/go-pilot-limits.mjs",
   "quality/e4/sandbox-drive.mjs",
+  "quality/e4/check-recette.mjs",
   "quality/e4/go-pilot-driver.mjs",
   "quality/e4/go-pilot-host.mjs",
   "quality/e4/go-transport.mjs",

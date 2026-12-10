@@ -119,6 +119,10 @@ export function readPilotStackInputs(env, table = QUALIFIED) {
   const pi = env.CREWMUNK_E4_PILOT_PI_CAP_CENTS;
   const memory = env.CREWMUNK_E4_PILOT_IRIS_MEMORY_TESTS;
   const two = env.CREWMUNK_E4_PILOT_TWO_HARNESS;
+  // D82: the E4 pilot alone may also run a finished run's suggested checks on its own.
+  const checks = env.CREWMUNK_E4_PILOT_EXTRA_CHECKS;
+  if (checks !== undefined && (checks !== "1" || pi !== undefined || two !== undefined))
+    throw new Error("E4 pilot stack inputs invalid.");
   const inputs = {
     mode: pi === undefined || two !== undefined ? GO_PILOT_MODE : PI_GO_MODE,
     profileSha256: env.CREWMUNK_E4_PILOT_PROFILE_SHA256,
@@ -127,6 +131,7 @@ export function readPilotStackInputs(env, table = QUALIFIED) {
     irisSocket: env.CREWMUNK_E4_PILOT_IRIS_SOCKET,
     piCapCents: pi === undefined ? undefined : Number(pi),
     irisMemoryTests: memory === "1",
+    ...(checks && { extraChecks: true }),
   };
   if (memory !== undefined && (memory !== "1" || inputs.irisSocket === undefined))
     throw new Error("E4 pilot stack inputs invalid.");
@@ -200,6 +205,7 @@ export async function provisionGoPilot(
     piCapCents,
     irisMemoryTests,
     secondProfile,
+    extraChecks,
   },
 ) {
   const { organizationId, projects, identities } = fixtureOf(context);
@@ -372,6 +378,7 @@ export async function provisionGoPilot(
       ...(secondProfile
         ? { secondProfile: { ...secondProfile, maxRunCents: piCapCents } }
         : { qualifiesProfile: true }),
+      ...(extraChecks && { extraChecks: true }),
     }),
     { flag: "wx", mode: 0o600 },
   );
@@ -402,9 +409,20 @@ export async function provisionGoPilot(
       }),
       ...(piProjectId && { piProjectId, piProjectCapMicros }),
       ...(secondProfile && { secondProfile, piProjectCapMicros }),
+      ...(extraChecks && { extraChecks: true }),
     },
   };
 }
+
+// D82: what a pilot task may add on its own once the project runs its tests: one unit check on
+// the run's candidate, EUR 1.00 of the task's EUR 4.50 (four Go calls), 9 minutes, within the
+// server's 10-minute attempt.
+export const PILOT_EXTRA_CHECKS = Object.freeze({
+  families: Object.freeze(["unit"]),
+  maxChecks: 1,
+  maxMinutes: 9,
+  maxCostEur: 1,
+});
 
 /**
  * Once the server is up: one approved request per run, each with a single metered task, through
@@ -454,6 +472,16 @@ export async function prepareGoPilotRequests(context, ready = {}) {
   const author = await login(identities.a);
   const reviewer = await login(identities.b);
   const ruleManager = await login(identities.c);
+  // D82: the project adds and runs its tests within the approved plan, and each plan says so.
+  let testSettings;
+  if (ready.extraChecks) {
+    const route = `/api/e1/projects/${project}/test-settings`;
+    const { value: current } = await json(author, "GET", route, 200);
+    ({ value: testSettings } = await json(author, "PUT", route, 200, {
+      mode: "auto_within_budget",
+      expectedRevision: current.revision,
+    }));
+  }
   return withPool(context, async (pool) => {
     const requests = [];
     for (const [index, title] of titles.entries()) {
@@ -501,6 +529,9 @@ export async function prepareGoPilotRequests(context, ready = {}) {
         plan: {
           format: "e3-plan-v1",
           budgetEur: maxCostEur,
+          ...(testSettings && {
+            testSettings: { mode: testSettings.mode, revision: testSettings.revision },
+          }),
           tasks: [
             {
               key: "pilot",
@@ -508,8 +539,10 @@ export async function prepareGoPilotRequests(context, ready = {}) {
               deliverable: task.deliverable,
               criteria: task.criteria,
               dependencies: [],
-              maxCostEur,
+              // D82: the task keeps the rest of the plan's budget; its check holds the envelope.
+              maxCostEur: testSettings ? maxCostEur - PILOT_EXTRA_CHECKS.maxCostEur : maxCostEur,
               ...(harness && { harness }),
+              ...(testSettings && { extraChecks: PILOT_EXTRA_CHECKS }),
             },
           ],
         },
