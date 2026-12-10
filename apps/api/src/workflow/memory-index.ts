@@ -22,6 +22,8 @@ export interface MemoryIndex {
   remove(bank: string, documentId: string): Promise<void>;
   /** The document ids that answer the query, best first, without repeats. */
   recall(bank: string, query: string): Promise<string[]>;
+  /** The model provider the deployment named at install (`none`: no model call), if any. */
+  readonly provider?: string;
 }
 export class MemoryIndexError extends Error {
   constructor(readonly status: number | "invalid" | "too_many" | "daily_cap") {
@@ -90,6 +92,9 @@ export function memoryIndexFromEnvironment(
     }
     if (!KEY.test(key)) throw new Error(unreadable);
   }
+  const provider = env.CREWMUNK_MEMORY_INDEX_PROVIDER;
+  if (provider !== undefined && !/^[a-z][a-z0-9-]{1,39}$/.test(provider))
+    throw new Error("CREWMUNK_MEMORY_INDEX_PROVIDER must be a provider name such as none");
   const cap = env.CREWMUNK_MEMORY_INDEX_MAX_RETAINS_PER_DAY;
   if (cap !== undefined && !/^(0|[1-9][0-9]{0,5})$/.test(cap))
     throw new Error(
@@ -100,6 +105,7 @@ export function memoryIndexFromEnvironment(
       origin: url.href.replace(/\/+$/, ""),
       key,
       maxRetainsPerDay: cap === undefined ? DEFAULT_MAX_RETAINS_PER_DAY : Number(cap),
+      provider,
     },
     fetchImpl,
   );
@@ -111,7 +117,14 @@ export function hindsightIndex(
     key,
     maxRetainsPerDay = DEFAULT_MAX_RETAINS_PER_DAY,
     now = Date.now,
-  }: { origin: string; key?: string; maxRetainsPerDay?: number; now?: () => number },
+    provider,
+  }: {
+    origin: string;
+    key?: string;
+    maxRetainsPerDay?: number;
+    now?: () => number;
+    provider?: string;
+  },
   fetchImpl: typeof fetch = fetch,
 ): MemoryIndex {
   // Retains counted per UTC day in this process; a restart starts the count again.
@@ -170,6 +183,7 @@ export function hindsightIndex(
     ensured.add(bank);
   };
   return {
+    ...(provider === undefined ? {} : { provider }),
     async documents(bank) {
       const ids: string[] = [];
       for (let offset = 0; offset < MAX_DOCUMENTS; offset += PAGE) {

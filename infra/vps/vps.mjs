@@ -329,6 +329,9 @@ export function writeMemory({ dir, dataDir, provider }, { chown = chownSync, rea
   chown(keyDir, API_UID, API_UID);
   chown(join(keyDir, "key"), API_UID, API_UID);
   mkdirSync(join(dataDir, "pg0"), { recursive: true, mode: 0o700 });
+  // Docker may have made them already (root, 0755) when the profile started early: 0700 anyway.
+  chmodSync(dataDir, 0o700);
+  chmodSync(join(dataDir, "pg0"), 0o700);
   chown(dataDir, MEMORY_UID, MEMORY_UID);
   chown(join(dataDir, "pg0"), MEMORY_UID, MEMORY_UID);
   const apiEnv = join(dir, "api.env");
@@ -340,7 +343,11 @@ export function writeMemory({ dir, dataDir, provider }, { chown = chownSync, rea
       const last = readFileSync(apiEnv).at(-1);
       appendFileSync(
         apiEnv,
-        `${last === undefined || last === 0x0a ? "" : "\n"}# E10 lot 5: the memory index (vps.mjs memory).\n${MEMORY_INDEX_LINES.join("\n")}\n`,
+        `${last === undefined || last === 0x0a ? "" : "\n"}# E10 lot 5: the memory index (vps.mjs memory).\n${[
+          ...MEMORY_INDEX_LINES,
+          // Shown to people beside the project's switch: where accepted decisions go.
+          `CREWMUNK_MEMORY_INDEX_PROVIDER=${provider?.name ?? "none"}`,
+        ].join("\n")}\n`,
       );
       apiLines = "added";
     }

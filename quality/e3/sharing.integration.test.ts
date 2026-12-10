@@ -997,7 +997,10 @@ it("E10-H2-07 a project's index choice: on by default, switched off by whoever m
     expect(E6MemoryIndexResponseSchema.parse(await ok("e", "GET", url))).toEqual({
       available: false,
       enabled: true,
+      canManage: false,
+      provider: null,
     });
+    expect(E6MemoryIndexResponseSchema.parse(await ok("a", "GET", url)).canManage).toBe(true);
     const body = { enabled: false };
     expect((await call(people.e, "PUT", url, body, screens)).status).toBe(403);
     expect((await call(people.d, "GET", url, undefined, screens)).status).toBe(404);
@@ -1006,6 +1009,8 @@ it("E10-H2-07 a project's index choice: on by default, switched off by whoever m
     expect(E6MemoryIndexResponseSchema.parse(await ok("a", "PUT", url, body))).toEqual({
       available: false,
       enabled: false,
+      canManage: true,
+      provider: null,
     });
     expect(E6MemoryIndexResponseSchema.parse(await ok("e", "GET", url)).enabled).toBe(false);
     const { rows } = await pool.query(
@@ -1089,7 +1094,11 @@ it("E10-H2-08 with an index, the indexer brings the bank to the register and a s
   const services = createApplicationServices(context);
   indexed.addHook("onClose", () => services.pool.end());
   registerE1(indexed, services, context);
-  registerWorkflowDocument(indexed, services, hindsightIndex({ origin: origin(recall) }));
+  registerWorkflowDocument(
+    indexed,
+    services,
+    hindsightIndex({ origin: origin(recall), provider: "opencode-go" }),
+  );
   const sweep = startMemoryIndexer(
     indexed,
     services,
@@ -1116,6 +1125,16 @@ it("E10-H2-08 with an index, the indexer brings the bank to the register and a s
   const documentId = (requestId: string, current: { draft: { version: number; sha256: string } }) =>
     `${requestId}:${current.draft.version}:${current.draft.sha256}`;
   try {
+    // Where an index runs, people see it, and the provider the deployment named at install.
+    const answer = await fetch(`${indexedOrigin}/api/e6/projects/${projectId}/memory-index`, {
+      headers: { cookie: people.e, origin: context.webOrigin, "x-crewmunk-csrf": "1", ...screens },
+    });
+    expect(E6MemoryIndexResponseSchema.parse(await answer.json())).toEqual({
+      available: true,
+      enabled: true,
+      canManage: false,
+      provider: "opencode-go",
+    });
     const kept = await submit("Journal des accès");
     const first = await document(kept.id, "Chaque accès est consigné avec son auteur.");
     const later = await document(kept.id, "Chaque accès est consigné avec son auteur et sa date.");

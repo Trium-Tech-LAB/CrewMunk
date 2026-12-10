@@ -10,6 +10,8 @@ import {
   type E2ErrorCode,
   type E3ErrorCode,
   E3ErrorResponseSchema,
+  E6MemoryIndexBodySchema,
+  E6MemoryIndexResponseSchema,
   ErrorResponseSchema,
   GitBranchesResponseSchema,
   GitRepositoriesResponseSchema,
@@ -231,6 +233,22 @@ export const api = {
     request(`/projects/${encodeURIComponent(id)}`, ProjectResponseSchema, signal),
   testSettings: (id: string, signal: AbortSignal) =>
     request(`/projects/${encodeURIComponent(id)}/test-settings`, ProjectTestSettingsSchema, signal),
+  // E10 lot 5: the project's switch for the deployment's memory index (Hindsight).
+  memoryIndex: (id: string, signal: AbortSignal) =>
+    requestJson(
+      `/api/e6/projects/${encodeURIComponent(id)}/memory-index`,
+      E6MemoryIndexResponseSchema,
+      signal,
+    ),
+  setMemoryIndex: (id: string, enabled: boolean, signal: AbortSignal) =>
+    requestJson(
+      `/api/e6/projects/${encodeURIComponent(id)}/memory-index`,
+      E6MemoryIndexResponseSchema,
+      signal,
+      "PUT",
+      E6MemoryIndexBodySchema.parse({ enabled }),
+      E3ErrorResponseSchema,
+    ),
   setTestSettings: (
     id: string,
     mode: ProjectTestMode,

@@ -268,6 +268,23 @@ it("E10-H2-06 the deployment switch is off unless a plain URL is set, and a key 
       CREWMUNK_MEMORY_INDEX_KEY_FILE: path.join(dir, "absent"),
     }),
   ).toThrow("CREWMUNK_MEMORY_INDEX_KEY_FILE must be a readable file");
+  // The provider named at install is shown to people; only a plain name is taken.
+  expect(
+    memoryIndexFromEnvironment({
+      CREWMUNK_MEMORY_INDEX_URL: "http://127.0.0.1:8888",
+      CREWMUNK_MEMORY_INDEX_PROVIDER: "opencode-go",
+    })?.provider,
+  ).toBe("opencode-go");
+  expect(
+    memoryIndexFromEnvironment({ CREWMUNK_MEMORY_INDEX_URL: "http://127.0.0.1:8888" })?.provider,
+  ).toBeUndefined();
+  for (const provider of ["Open Go", "", "x"])
+    expect(() =>
+      memoryIndexFromEnvironment({
+        CREWMUNK_MEMORY_INDEX_URL: "http://127.0.0.1:8888",
+        CREWMUNK_MEMORY_INDEX_PROVIDER: provider,
+      }),
+    ).toThrow("CREWMUNK_MEMORY_INDEX_PROVIDER must be a provider name");
   for (const cap of ["-1", "1.5", "x", "01", "1000000"])
     expect(() =>
       memoryIndexFromEnvironment({

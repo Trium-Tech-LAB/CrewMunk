@@ -647,14 +647,22 @@ export function registerWorkflowDocument(
 
   // E10 lot 5 (H2): the project's choice for the index; kept even where none runs.
   const memoryIndexPath = `${projectPath}/memory-index`;
+  const memoryIndexAnswer = (enabled: boolean, canManage: boolean) =>
+    E6MemoryIndexResponseSchema.parse({
+      available: index !== undefined,
+      enabled,
+      canManage,
+      provider: index?.provider ?? null,
+    });
   app.get(memoryIndexPath, { onRequest: services.access.gate() }, async (req) => {
     const { projectId } = ProjectIdParamsSchema.parse(req.params);
-    return readTransaction(services, req, projectId, async (client) =>
-      E6MemoryIndexResponseSchema.parse({
-        available: index !== undefined,
-        enabled: await memoryIndexEnabled(client, projectId),
-      }),
-    );
+    return readTransaction(services, req, projectId, async (client, userId) => {
+      const project = await services.access.projectFor(client, userId, projectId);
+      return memoryIndexAnswer(
+        await memoryIndexEnabled(client, projectId),
+        project.capabilities.includes("project.manage_workflow"),
+      );
+    });
   });
   app.put(memoryIndexPath, { onRequest: services.access.gate(true) }, async (req) => {
     const { projectId } = ProjectIdParamsSchema.parse(req.params);
@@ -671,7 +679,7 @@ export function registerWorkflowDocument(
            WHERE project_memory_index.enabled<>$2`,
           [projectId, enabled, actorId],
         );
-        return E6MemoryIndexResponseSchema.parse({ available: index !== undefined, enabled });
+        return memoryIndexAnswer(enabled, true);
       },
     );
   });
