@@ -261,4 +261,45 @@ it("E10-H2-06 the deployment switch is off unless a plain URL is set, and a key 
       CREWMUNK_MEMORY_INDEX_KEY_FILE: bad,
     }),
   ).toThrow("one printable token");
+  // A missing or unreadable key file names the setting, not only the path.
+  expect(() =>
+    memoryIndexFromEnvironment({
+      CREWMUNK_MEMORY_INDEX_URL: "http://127.0.0.1:8888",
+      CREWMUNK_MEMORY_INDEX_KEY_FILE: path.join(dir, "absent"),
+    }),
+  ).toThrow("CREWMUNK_MEMORY_INDEX_KEY_FILE must be a readable file");
+  for (const cap of ["-1", "1.5", "x", "01", "1000000"])
+    expect(() =>
+      memoryIndexFromEnvironment({
+        CREWMUNK_MEMORY_INDEX_URL: "http://127.0.0.1:8888",
+        CREWMUNK_MEMORY_INDEX_MAX_RETAINS_PER_DAY: cap,
+      }),
+    ).toThrow("CREWMUNK_MEMORY_INDEX_MAX_RETAINS_PER_DAY");
+});
+
+it("E10-H2-10 retains stop at the daily cap, for every project together, until the next UTC day", async () => {
+  const hindsight = await fakeHindsight();
+  let clock = Date.parse("2026-12-10T23:59:00Z");
+  const index = hindsightIndex({
+    origin: hindsight.origin,
+    maxRetainsPerDay: 2,
+    now: () => clock,
+  });
+  await index.retain(bankOf(PROJECT), doc(1));
+  await index.retain(bankOf("99999999-2222-4333-8444-555555555555"), doc(2));
+  await expect(index.retain(bankOf(PROJECT), doc(3))).rejects.toMatchObject({
+    status: "daily_cap",
+  });
+  // The reconcile stops there too: what it could not retain waits for the next day.
+  await expect(reconcileProject(index, PROJECT, [doc(1), doc(3)])).rejects.toMatchObject({
+    status: "daily_cap",
+  });
+  const posts = () => hindsight.seen.filter((s) => s.url.endsWith("/memories")).length;
+  expect(posts()).toBe(2);
+  clock = Date.parse("2026-12-11T00:00:01Z");
+  expect(await reconcileProject(index, PROJECT, [doc(1), doc(3)])).toEqual({
+    removed: 0,
+    retained: 1,
+  });
+  expect(posts()).toBe(3);
 });

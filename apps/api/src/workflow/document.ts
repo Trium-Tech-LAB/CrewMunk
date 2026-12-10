@@ -931,8 +931,10 @@ export function startMemoryIndexer(
             );
           }
         } catch (error) {
+          // A Hindsight outage (a socket error) or a database error has no status: the error
+          // itself is logged. Nothing in it is secret: the key travels in a header only.
           app.log.warn(
-            { projectId, status: (error as { status?: unknown }).status },
+            { err: error, projectId, status: (error as { status?: unknown }).status },
             "memory index",
           );
         } finally {

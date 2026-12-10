@@ -28,8 +28,10 @@ const {
   preflight,
   renderBridge,
   renderEnv,
+  renderMemory,
   renderSite,
   writeEnvFiles,
+  writeMemory,
 } = vps;
 const here = dirname(fileURLToPath(import.meta.url));
 const host = "crewmunk.example.org";
@@ -76,6 +78,7 @@ test("infra/vps holds CrewMunk's own files only, no other project's (D51)", () =
     "vps.test.mjs",
   ]);
   assert.deepEqual(Object.keys(vps).sort(), [
+    "MEMORY_INDEX_LINES",
     "checkDedicatedHost",
     "goProvision",
     "goReconcile",
@@ -83,8 +86,10 @@ test("infra/vps holds CrewMunk's own files only, no other project's (D51)", () =
     "preflight",
     "renderBridge",
     "renderEnv",
+    "renderMemory",
     "renderSite",
     "writeEnvFiles",
+    "writeMemory",
   ]);
 });
 
@@ -267,12 +272,12 @@ test("only CrewMunk's edge publishes ports, 80 and 443; the rest shares one loop
   assert.match(compose, /^name: crewmunk$/m);
   const block = compose.slice(compose.indexOf("\nservices:\n"), compose.indexOf("\nvolumes:\n"));
   const services = [...block.matchAll(/^ {2}([a-z]+):$/gm)].map(([, name]) => name);
-  assert.deepEqual(services.sort(), ["api", "edge", "pod", "postgres", "web"]);
+  assert.deepEqual(services.sort(), ["api", "edge", "memory", "pod", "postgres", "web"]);
   // Docker-published ports bypass ufw: the edge's two are the host's only ones (D51).
   assert.equal(compose.match(/^\s*(ports|expose):/gm).length, 1);
   const edge = service("edge");
   assert.match(edge, /^ {4}ports: \["80:80", "443:443"\]$/m);
-  for (const name of ["pod", "postgres", "api", "web"])
+  for (const name of ["pod", "postgres", "api", "web", "memory"])
     assert.doesNotMatch(service(name), /^\s*(ports|expose):/m, name);
   assert.equal(compose.match(/network_mode: service:pod/g).length, 3);
   assert.doesNotMatch(edge, /network_mode/);
@@ -307,9 +312,137 @@ test("the edge runs the rendered site file from a read-only mount, with no capab
 test("compose pins every image by digest, none left as a placeholder", () => {
   assert.doesNotMatch(compose, /TECH LEAD/);
   const images = [...compose.matchAll(/^\s+image: (\S+)/gm)].map(([, image]) => image);
-  assert.equal(images.length, 5);
+  assert.equal(images.length, 6);
   for (const image of images)
-    assert.match(image, /^docker\.io\/library\/[a-z]+@sha256:[0-9a-f]{64}$/);
+    assert.match(
+      image,
+      /^(docker\.io\/library\/[a-z]+|ghcr\.io\/vectorize-io\/hindsight-api)@sha256:[0-9a-f]{64}$/,
+    );
+});
+
+test("the memory index (Hindsight) is optional, unpublished, keyed and outside the updater's reach", () => {
+  const memory = service("memory");
+  // Started only with its profile, once its env file exists; a host without it still loads.
+  assert.match(memory, /^ {4}profiles: \[memory\]$/m);
+  assert.match(memory, /- path: \/etc\/crewmunk\/memory\.env\n {8}required: false/);
+  // Reached by the API on the edge network, by name; nothing published.
+  assert.match(memory, /^ {4}networks:\n {6}edge:\n {8}aliases: \[crewmunk-memory\]$/m);
+  assert.doesNotMatch(memory, /network_mode/);
+  // Fixed above the env file: every request needs the tenant key; no MCP endpoint, no UI.
+  assert.match(
+    memory,
+    /HINDSIGHT_API_TENANT_EXTENSION: hindsight_api\.extensions\.builtin\.tenant:ApiKeyTenantExtension/,
+  );
+  assert.match(memory, /HINDSIGHT_API_MCP_ENABLED: "false"/);
+  assert.match(memory, /HINDSIGHT_ENABLE_CP: "false"/);
+  assert.doesNotMatch(memory, /^ {4}user:/m);
+  assert.match(memory, /^ {4}mem_limit: 3g$/m);
+  assert.match(memory, /^ {4}cap_drop: \[ALL\]$/m);
+  assert.match(memory, /no-new-privileges:true/);
+  // Derived data on a host directory: no new top-level volume or network, which the P5 updater
+  // compares between releases (update-host-release.mjs candidateCompose), and no dependency.
+  assert.match(memory, /- \/var\/lib\/crewmunk\/memory\/pg0:\/home\/hindsight\/\.pg0$/m);
+  assert.match(compose, /\nvolumes:\n {2}pgdata:\n\nnetworks:/);
+  assert.doesNotMatch(memory, /depends_on/);
+  // CrewMunk never waits for the index: no service depends on it.
+  for (const name of ["pod", "postgres", "api", "web", "edge"])
+    assert.doesNotMatch(service(name), /^\s+(- )?memory:?$|\[memory\]/m, name);
+  // The API reads the key from its own read-only mount.
+  assert.match(service("api"), /- \/etc\/crewmunk\/memory:\/etc\/crewmunk-memory:ro$/m);
+});
+
+test("renderMemory: no provider means no model call; a provider file names provider, model and key", (t) => {
+  const none = parseEnv(renderMemory({ key: "k".repeat(43) })["memory.env"]);
+  assert.deepEqual(none, {
+    HINDSIGHT_API_TENANT_API_KEY: "k".repeat(43),
+    HINDSIGHT_API_TEXT_SEARCH_EXTENSION_NATIVE_LANGUAGE: "french",
+    HINDSIGHT_API_EMBEDDINGS_PROVIDER: "onnx",
+    HINDSIGHT_API_LLM_MAX_CONCURRENT: "1",
+    HINDSIGHT_API_LLM_PROVIDER: "none",
+  });
+  const fresh = [renderMemory({}).key, renderMemory({}).key];
+  assert.notEqual(fresh[0], fresh[1]);
+  assert.match(fresh[0], /^[A-Za-z0-9_-]{43}\n$/);
+  const dir = lab(t);
+  const keyFile = join(dir, "go.key");
+  writeFileSync(keyFile, "sk-go-123\n");
+  const go = parseEnv(
+    renderMemory({
+      key: "k".repeat(43),
+      provider: { name: "opencode-go", model: "deepseek-v4-flash", apiKeyFile: keyFile },
+    })["memory.env"],
+  );
+  assert.equal(go.HINDSIGHT_API_LLM_PROVIDER, "opencode-go");
+  assert.equal(go.HINDSIGHT_API_LLM_API_KEY, "sk-go-123");
+  assert.equal(go.HINDSIGHT_API_LLM_MODEL, "deepseek-v4-flash");
+  // Without a model, the provider's own default.
+  assert.equal(
+    parseEnv(renderMemory({ provider: { name: "opencode-go", apiKeyFile: keyFile } })["memory.env"])
+      .HINDSIGHT_API_LLM_MODEL,
+    undefined,
+  );
+  // Nothing that could break or extend an env file line, and nothing unexpected.
+  writeFileSync(join(dir, "bad.key"), "two words\n");
+  for (const [provider, message] of [
+    [{ name: "opencode-go", apiKeyFile: join(dir, "bad.key") }, /one printable token/],
+    [{ name: "opencode-go", apiKeyFile: "go.key" }, /absolute/],
+    [{ name: "Open Go", apiKeyFile: keyFile }, /provider name/],
+    [{ name: "none", apiKeyFile: keyFile }, /no provider file means none/],
+    [{ name: "opencode-go", model: "a#b", apiKeyFile: keyFile }, /model/],
+    [{ name: "opencode-go", model: "a\nHINDSIGHT_API_X=1", apiKeyFile: keyFile }, /model/],
+    [
+      { name: "opencode-go", apiKeyFile: keyFile, baseUrl: "http://x" },
+      /name, model and apiKeyFile only/,
+    ],
+    [["opencode-go"], /one JSON object/],
+  ])
+    assert.throws(() => renderMemory({ provider }), message);
+});
+
+test("writeMemory writes Hindsight's env, the API's key and data directory once, then api.env's two lines", (t) => {
+  const dir = join(lab(t), "etc");
+  const dataDir = join(dirname(dir), "data");
+  mkdirSync(dir, { mode: 0o700 });
+  writeFileSync(join(dir, "api.env"), "NODE_ENV=production\n", { mode: 0o600 });
+  const owners = [];
+  const chown = (path, uid, gid) => owners.push([path.slice(dirname(dir).length), uid, gid]);
+  assert.deepEqual(writeMemory({ dir, dataDir }, { chown }), {
+    status: "written",
+    provider: "none",
+    files: [join(dir, "memory.env"), join(dir, "memory/key")],
+    data: join(dataDir, "pg0"),
+    apiEnv: "added",
+  });
+  assert.equal(mode(join(dir, "memory.env")), 0o600);
+  assert.equal(mode(join(dir, "memory")), 0o700);
+  assert.equal(mode(join(dir, "memory/key")), 0o600);
+  assert.equal(mode(join(dataDir, "pg0")), 0o700);
+  assert.deepEqual(owners, [
+    ["/etc/memory", 10001, 10001],
+    ["/etc/memory/key", 10001, 10001],
+    ["/data", 1000, 1000],
+    ["/data/pg0", 1000, 1000],
+  ]);
+  // The key Hindsight checks is the one the API sends.
+  assert.equal(
+    parseEnv(readFileSync(join(dir, "memory.env"), "utf8")).HINDSIGHT_API_TENANT_API_KEY,
+    readFileSync(join(dir, "memory/key"), "utf8").trim(),
+  );
+  const api = parseEnv(readFileSync(join(dir, "api.env"), "utf8"));
+  assert.equal(api.CREWMUNK_MEMORY_INDEX_URL, "http://crewmunk-memory:8888");
+  assert.equal(api.CREWMUNK_MEMORY_INDEX_KEY_FILE, "/etc/crewmunk-memory/key");
+  // A second run overwrites nothing.
+  assert.throws(() => writeMemory({ dir, dataDir }, { chown }), /exists; never overwritten/);
+  // api.env lines already there are left as they are.
+  const other = join(lab(t), "etc");
+  mkdirSync(other);
+  writeFileSync(join(other, "api.env"), "CREWMUNK_MEMORY_INDEX_URL=http://elsewhere:8888\n");
+  assert.equal(writeMemory({ dir: other, dataDir: join(other, "d") }, { chown }).apiEnv, "present");
+  assert.equal(
+    readFileSync(join(other, "api.env"), "utf8"),
+    "CREWMUNK_MEMORY_INDEX_URL=http://elsewhere:8888\n",
+  );
+  assert.throws(() => writeMemory({ dir: "etc", dataDir }, { chown }), /absolute/);
 });
 
 // `docker ps -a --format '{{.Label "com.docker.compose.project"}}\t{{.Names}}'` and `ss -Hltn`

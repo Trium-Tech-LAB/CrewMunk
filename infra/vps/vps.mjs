@@ -7,9 +7,18 @@
 //   bridge <key file> <dir>     D65: the bridge account's key line and sshd drop-in (runbook §21)
 //   go-provision <input> <config>          in the api container: E9's projects, profiles, caps, config
 //   go-reconcile <run> <call> <line|-> <actor email>  in the api container: one unknown Go call
+//   memory <dir> <data dir> [<provider file>]  E10 lot 5: Hindsight's env and key, api.env's two lines
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  chownSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -208,6 +217,111 @@ export function renderBridge({ publicKey }) {
   };
 }
 
+// E10 lot 5: Hindsight's settings. A value goes into a Docker env file line as written, so none may
+// hold a space, a quote, a `#` or a control character.
+const envValue = /^[\x21\x24-\x26\x28-\x7e]{1,512}$/;
+const providerName = /^[a-z][a-z0-9-]{1,39}$/;
+// The API's uid in compose.yaml (api: user 10001) and the image's own user for Hindsight's data.
+const API_UID = 10001;
+const MEMORY_UID = 1000;
+export const MEMORY_INDEX_LINES = [
+  "CREWMUNK_MEMORY_INDEX_URL=http://crewmunk-memory:8888",
+  "CREWMUNK_MEMORY_INDEX_KEY_FILE=/etc/crewmunk-memory/key",
+];
+
+/**
+ * Hindsight's env file and the key the API sends it. Without a provider file Hindsight calls no
+ * model (`none`: it keeps passages and searches them, nothing leaves the VPS). With one, the
+ * provider (e.g. `opencode-go`), an optional model and the provider's key file: accepted text and
+ * search queries then go to that provider, outside CrewMunk's own spend ledger.
+ */
+export function renderMemory({
+  provider,
+  key = randomBytes(32).toString("base64url"),
+  readFile = (file) => readFileSync(file, "utf8"),
+}) {
+  const lines = [
+    "# /etc/crewmunk/memory.env, mode 0600, owned by root. Written once by `vps.mjs memory`;",
+    "# read by the memory service (compose.yaml). Never commit, print or copy it.",
+    `HINDSIGHT_API_TENANT_API_KEY=${key}`,
+    // French text search and a multilingual embedding model (the defaults are English).
+    "HINDSIGHT_API_TEXT_SEARCH_EXTENSION_NATIVE_LANGUAGE=french",
+    "HINDSIGHT_API_EMBEDDINGS_PROVIDER=onnx",
+    "HINDSIGHT_API_LLM_MAX_CONCURRENT=1",
+  ];
+  if (provider === undefined) lines.push("HINDSIGHT_API_LLM_PROVIDER=none");
+  else {
+    check(
+      typeof provider === "object" && provider !== null && !Array.isArray(provider),
+      "the provider file holds one JSON object",
+    );
+    const { name, model, apiKeyFile, ...rest } = provider;
+    check(
+      Object.keys(rest).length === 0,
+      "the provider file holds name, model and apiKeyFile only",
+    );
+    check(typeof name === "string" && providerName.test(name), "invalid provider name");
+    check(name !== "none", "no provider file means none");
+    check(
+      model === undefined || (typeof model === "string" && envValue.test(model)),
+      "invalid provider model",
+    );
+    check(
+      typeof apiKeyFile === "string" && isAbsolute(apiKeyFile),
+      "the provider's key file path must be absolute",
+    );
+    const apiKey = readFile(apiKeyFile).trim();
+    check(envValue.test(apiKey), "the provider's key file must hold one printable token");
+    lines.push(`HINDSIGHT_API_LLM_PROVIDER=${name}`, `HINDSIGHT_API_LLM_API_KEY=${apiKey}`);
+    if (model !== undefined) lines.push(`HINDSIGHT_API_LLM_MODEL=${model}`);
+  }
+  return { "memory.env": `${lines.join("\n")}\n`, key: `${key}\n` };
+}
+
+/**
+ * Runbook memory step, as root: DIR/memory.env (0600 root), DIR/memory/key (0600 in a 0700
+ * directory, both uid 10001 for the API), DATA (uid 1000, Hindsight's pg0), then the two api.env
+ * lines when api.env has none yet. Nothing is overwritten; a second run is refused.
+ */
+export function writeMemory({ dir, dataDir, provider }, { chown = chownSync, readFile } = {}) {
+  check(isAbsolute(dir) && isAbsolute(dataDir), "memory: absolute directories only");
+  const files = renderMemory({ provider, readFile });
+  const keyDir = join(dir, "memory");
+  check(
+    !existsSync(join(dir, "memory.env")),
+    `${join(dir, "memory.env")} exists; never overwritten`,
+  );
+  check(!existsSync(join(keyDir, "key")), `${join(keyDir, "key")} exists; never overwritten`);
+  writeEnvFiles(dir, { "memory.env": files["memory.env"] });
+  writeEnvFiles(keyDir, { key: files.key });
+  // Docker may have made it already (root, 0755) for the api mount: it becomes the API's, 0700.
+  chmodSync(keyDir, 0o700);
+  chown(keyDir, API_UID, API_UID);
+  chown(join(keyDir, "key"), API_UID, API_UID);
+  mkdirSync(join(dataDir, "pg0"), { recursive: true, mode: 0o700 });
+  chown(dataDir, MEMORY_UID, MEMORY_UID);
+  chown(join(dataDir, "pg0"), MEMORY_UID, MEMORY_UID);
+  const apiEnv = join(dir, "api.env");
+  let apiLines = "absent";
+  if (existsSync(apiEnv)) {
+    if (/^CREWMUNK_MEMORY_INDEX_URL=/m.test(readFileSync(apiEnv, "utf8"))) apiLines = "present";
+    else {
+      appendFileSync(
+        apiEnv,
+        `# E10 lot 5: the memory index (vps.mjs memory).\n${MEMORY_INDEX_LINES.join("\n")}\n`,
+      );
+      apiLines = "added";
+    }
+  }
+  return {
+    status: "written",
+    provider: provider?.name ?? "none",
+    files: [join(dir, "memory.env"), join(keyDir, "key")],
+    data: join(dataDir, "pg0"),
+    apiEnv: apiLines,
+  };
+}
+
 // The Go bridge steps run the API's own code from the release, so this helper keeps no dependency.
 const goBridge = (releaseRoot) =>
   import(pathToFileURL(join(releaseRoot, "apps/api/dist/go-bridge.js")).href);
@@ -237,7 +351,8 @@ export async function goReconcile({ releaseRoot, env, runId, callId, line, actor
 const usage =
   "usage: vps.mjs env <public host> <dir> | site <public host> <file> | preflight | init-instance" +
   " | bridge <public key file> <dir> | go-provision <input file> <config file>" +
-  " | go-reconcile <run id> <call id> <ledger line file or -> <actor email>";
+  " | go-reconcile <run id> <call id> <ledger line file or -> <actor email>" +
+  " | memory <dir> <data dir> [<provider file>]";
 
 async function main([command, ...args]) {
   if (command === "env" && args.length === 2) {
@@ -282,6 +397,13 @@ async function main([command, ...args]) {
       actorEmail,
     });
   }
+  if (command === "memory" && (args.length === 2 || args.length === 3))
+    return writeMemory({
+      dir: resolve(args[0]),
+      dataDir: resolve(args[1]),
+      provider:
+        args[2] === undefined ? undefined : JSON.parse(readFileSync(resolve(args[2]), "utf8")),
+    });
   throw new Error(usage);
 }
 
