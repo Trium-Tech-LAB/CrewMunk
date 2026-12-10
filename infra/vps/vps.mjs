@@ -219,8 +219,9 @@ export function renderBridge({ publicKey }) {
 }
 
 // E10 lot 5: Hindsight's settings. A value goes into a Docker env file line as written, so none may
-// hold a space, a quote, a `#` or a control character.
-const envValue = /^[\x21\x24-\x26\x28-\x7e]{1,512}$/;
+// hold a space, a quote, a `#` or a control character, nor a `$`: Compose interpolates env_file
+// values, and `abc$def` would reach Hindsight as `abc`, silently.
+const envValue = /^[\x21\x25\x26\x28-\x7e]{1,512}$/;
 const providerName = /^[a-z][a-z0-9-]{1,39}$/;
 // The API's uid in compose.yaml (api: user 10001) and the image's own user for Hindsight's data.
 const API_UID = 10001;
@@ -265,14 +266,17 @@ export function renderMemory({
     check(name !== "none", "no provider file means none");
     check(
       model === undefined || (typeof model === "string" && envValue.test(model)),
-      "invalid provider model",
+      "invalid provider model (no space, quote, # or $)",
     );
     check(
       typeof apiKeyFile === "string" && isAbsolute(apiKeyFile),
       "the provider's key file path must be absolute",
     );
     const apiKey = readFile(apiKeyFile).trim();
-    check(envValue.test(apiKey), "the provider's key file must hold one printable token");
+    check(
+      envValue.test(apiKey),
+      "the provider's key file must hold one printable token (no quote, # or $)",
+    );
     lines.push(`HINDSIGHT_API_LLM_PROVIDER=${name}`, `HINDSIGHT_API_LLM_API_KEY=${apiKey}`);
     if (model !== undefined) lines.push(`HINDSIGHT_API_LLM_MODEL=${model}`);
   }

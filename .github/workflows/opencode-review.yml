@@ -102,8 +102,10 @@ jobs:
           # The CLI ran the build agent despite AGENT, so the rules cover both agents, and file
           # edits are denied. Inline config is above a pull request's own opencode.json.
           # Every "ask" hangs here until the timeout (no one answers in CI): each one is decided.
-          # Reading env files is opencode's other default "ask": tracked templates (*.env.in,
-          # *.env.example) hold no secret and are allowed, any other env file is refused.
+          # Reading env files is opencode's other default "ask": the read tool now allows tracked
+          # templates (*.env.in, *.env.example) and refuses other env files. This is not a leak
+          # guard: bash, grep and the diff itself still show any file, and no tracked env file
+          # holds a secret.
           OPENCODE_CONFIG_CONTENT: >-
             {"permission":{"edit":"deny","external_directory":"deny","question":"deny",
             "doom_loop":"deny","read":{"*":"allow","*.env":"deny","*.env.*":"deny",

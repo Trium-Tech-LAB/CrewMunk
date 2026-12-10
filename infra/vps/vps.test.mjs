@@ -383,8 +383,12 @@ test("renderMemory: no provider means no model call; a provider file names provi
   );
   // Nothing that could break or extend an env file line, and nothing unexpected.
   writeFileSync(join(dir, "bad.key"), "two words\n");
+  // Compose would read `sk$go` as `sk`: refused, not passed on changed.
+  writeFileSync(join(dir, "dollar.key"), "sk$go\n");
   for (const [provider, message] of [
     [{ name: "opencode-go", apiKeyFile: join(dir, "bad.key") }, /one printable token/],
+    [{ name: "opencode-go", apiKeyFile: join(dir, "dollar.key") }, /one printable token/],
+    [{ name: "opencode-go", model: "m$x", apiKeyFile: keyFile }, /model/],
     [{ name: "opencode-go", apiKeyFile: "go.key" }, /absolute/],
     [{ name: "Open Go", apiKeyFile: keyFile }, /provider name/],
     [{ name: "none", apiKeyFile: keyFile }, /no provider file means none/],
