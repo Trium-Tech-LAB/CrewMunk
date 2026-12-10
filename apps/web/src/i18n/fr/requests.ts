@@ -811,6 +811,8 @@ export const requests = {
     "le plan n’autorise pas ce type de vérification, ou leur nombre maximal est atteint",
   "suggestedChecks.reason.COST_UNKNOWN": "le plan ne fixe pas de coût maximal",
   "suggestedChecks.reason.BUDGET_EXHAUSTED": "le budget du plan est épuisé",
+  "suggestedChecks.reason.BUDGET_TOO_SMALL":
+    "le coût maximal par vérification ne couvre pas un appel au modèle",
   "suggestedChecks.reason.PROFILE_UNAVAILABLE":
     "l’environnement d’exécution prévu n’est pas disponible",
   "suggestedChecks.reason.LIMIT_EXCEEDED": "la demande a atteint son nombre maximal d’exécutions",

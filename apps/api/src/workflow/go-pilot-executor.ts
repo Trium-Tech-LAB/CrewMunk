@@ -39,7 +39,12 @@ const driverFrame = z.discriminatedUnion("type", [
     outcome: z.enum(["settled", "unsent", "unknown"]),
     usage: z.unknown().optional(),
   }),
-  z.strictObject({ type: z.literal("finished"), receipt: z.unknown() }),
+  // E10 lot 4: a task run's agent may suggest extra checks with its result (parsed by the worker).
+  z.strictObject({
+    type: z.literal("finished"),
+    receipt: z.unknown(),
+    extraChecks: z.unknown().optional(),
+  }),
   z.strictObject({ type: z.literal("stopped"), reason: z.string().regex(/^[A-Z_]{1,64}$/) }),
 ]);
 const hex = (length: number) => z.string().regex(new RegExp(`^[0-9a-f]{${length}}$`));
@@ -98,99 +103,114 @@ export function createGoPilotExecutor({ socketPath }: { socketPath: string }) {
       if (!socket.destroyed) socket.write(`${JSON.stringify(frame)}\n`);
     };
     try {
-      return await new Promise<{ text: string; costCents: number }>((resolve, reject) => {
-        let done = false;
-        let work = Promise.resolve();
-        let buffer = "";
-        const end = (failure: Error | undefined, text?: string) => {
-          if (done) return;
-          done = true;
-          signal.removeEventListener("abort", onAbort);
-          // Flush a pending abort frame, then close: the driver cancels its attempt on close.
-          socket.end(() => socket.destroy());
-          // The run ends here: no granted call may stay without a recorded outcome.
-          void work
-            .then(() => calls.abandon())
-            .then(
-              () => (failure ? reject(failure) : resolve({ text: text ?? "", costCents: 0 })),
-              (error) => reject(failure ?? error),
-            );
-        };
-        const onAbort = () => {
-          write({ type: "abort" });
-          end(new Error("GO_PILOT_ABORTED"));
-        };
-        signal.addEventListener("abort", onAbort, { once: true });
-        socket.on("close", () => end(new Error("GO_PILOT_DRIVER_LOST")));
-        socket.on("error", () => end(new Error("GO_PILOT_DRIVER_LOST")));
-        const handle = async (raw: string) => {
-          let value: unknown;
-          try {
-            value = JSON.parse(raw);
-          } catch {
-            // The parser's message quotes the frame: the run's reason stays a bounded code.
-            throw new Error("GO_PILOT_FRAME_INVALID");
-          }
-          const parsed = driverFrame.safeParse(value);
-          if (!parsed.success) throw new Error("GO_PILOT_FRAME_INVALID");
-          const frame = parsed.data;
-          if (frame.type === "authorize" || frame.type === "recheck") {
-            const code = await calls[frame.type](frame.callId);
-            const reply = { callId: frame.callId, requestId: frame.requestId };
-            write(code ? { type: "refuse", ...reply, code } : { type: "grant", ...reply });
-          } else if (frame.type === "outcome") {
-            const report =
-              frame.outcome === "settled"
-                ? { outcome: frame.outcome, usage: frame.usage }
-                : { outcome: frame.outcome };
-            await calls.outcome(frame.callId, report);
-            write({ type: "recorded", callId: frame.callId, requestId: frame.requestId });
-          } else if (frame.type === "stopped") {
-            end(new Error(frame.reason));
-          } else {
-            const receipt = driverReceipt.safeParse(frame.receipt);
-            if (!receipt.success || receipt.data.attemptId !== runId)
-              throw new Error("GO_PILOT_RECEIPT_INVALID");
-            end(
-              undefined,
-              canonicalJson({
-                kind: "e4-go-pilot-driver",
-                format: receipt.data.format,
-                attemptId: runId,
-                goCalls: receipt.data.calls.length,
-                settledCalls: receipt.data.calls.filter((call) => call.outcome === "settled")
-                  .length,
-                candidate: receipt.data.candidate ?? null,
-              }),
-            );
-          }
-        };
-        socket.setEncoding("utf8");
-        socket.on("data", (chunk: string) => {
-          buffer += chunk;
-          if (buffer.length > MAX_FRAME * 4) return end(new Error("GO_PILOT_FRAME_INVALID"));
-          for (let at = buffer.indexOf("\n"); at >= 0 && !done; at = buffer.indexOf("\n")) {
-            const line = buffer.slice(0, at);
-            buffer = buffer.slice(at + 1);
-            if (line.length > MAX_FRAME) return end(new Error("GO_PILOT_FRAME_INVALID"));
-            // Frames are handled one at a time, in order, so outcomes follow their grants.
-            work = work.then(() =>
-              done ? undefined : handle(line).catch((error) => end(error as Error)),
-            );
-          }
-        });
-        write({
-          type: "start",
-          runId,
-          taskKey: task.key,
-          planHash,
-          profileSha256: pins.profileSha256,
-          gitBaseSha: pins.gitBaseSha,
-          // The driver refuses to begin an attempt that would outlast it.
-          deadline,
-          brief,
-        });
-      });
+      return await new Promise<{ text: string; costCents: number; extraChecks?: unknown }>(
+        (resolve, reject) => {
+          let done = false;
+          let work = Promise.resolve();
+          let buffer = "";
+          const end = (failure: Error | undefined, text?: string, extraChecks?: unknown) => {
+            if (done) return;
+            done = true;
+            signal.removeEventListener("abort", onAbort);
+            // Flush a pending abort frame, then close: the driver cancels its attempt on close.
+            socket.end(() => socket.destroy());
+            // The run ends here: no granted call may stay without a recorded outcome.
+            void work
+              .then(() => calls.abandon())
+              .then(
+                () =>
+                  failure
+                    ? reject(failure)
+                    : resolve({
+                        text: text ?? "",
+                        costCents: 0,
+                        ...(extraChecks !== undefined && { extraChecks }),
+                      }),
+                (error) => reject(failure ?? error),
+              );
+          };
+          const onAbort = () => {
+            write({ type: "abort" });
+            end(new Error("GO_PILOT_ABORTED"));
+          };
+          signal.addEventListener("abort", onAbort, { once: true });
+          socket.on("close", () => end(new Error("GO_PILOT_DRIVER_LOST")));
+          socket.on("error", () => end(new Error("GO_PILOT_DRIVER_LOST")));
+          const handle = async (raw: string) => {
+            let value: unknown;
+            try {
+              value = JSON.parse(raw);
+            } catch {
+              // The parser's message quotes the frame: the run's reason stays a bounded code.
+              throw new Error("GO_PILOT_FRAME_INVALID");
+            }
+            const parsed = driverFrame.safeParse(value);
+            if (!parsed.success) throw new Error("GO_PILOT_FRAME_INVALID");
+            const frame = parsed.data;
+            if (frame.type === "authorize" || frame.type === "recheck") {
+              // Named calls, never an index by the frame's type (CodeQL: unvalidated dynamic call).
+              const code = await (frame.type === "authorize"
+                ? calls.authorize(frame.callId)
+                : calls.recheck(frame.callId));
+              const reply = { callId: frame.callId, requestId: frame.requestId };
+              write(code ? { type: "refuse", ...reply, code } : { type: "grant", ...reply });
+            } else if (frame.type === "outcome") {
+              const report =
+                frame.outcome === "settled"
+                  ? { outcome: frame.outcome, usage: frame.usage }
+                  : { outcome: frame.outcome };
+              await calls.outcome(frame.callId, report);
+              write({ type: "recorded", callId: frame.callId, requestId: frame.requestId });
+            } else if (frame.type === "stopped") {
+              end(new Error(frame.reason));
+            } else {
+              const receipt = driverReceipt.safeParse(frame.receipt);
+              if (!receipt.success || receipt.data.attemptId !== runId)
+                throw new Error("GO_PILOT_RECEIPT_INVALID");
+              end(
+                undefined,
+                canonicalJson({
+                  kind: "e4-go-pilot-driver",
+                  format: receipt.data.format,
+                  attemptId: runId,
+                  goCalls: receipt.data.calls.length,
+                  settledCalls: receipt.data.calls.filter((call) => call.outcome === "settled")
+                    .length,
+                  candidate: receipt.data.candidate ?? null,
+                }),
+                frame.extraChecks,
+              );
+            }
+          };
+          socket.setEncoding("utf8");
+          socket.on("data", (chunk: string) => {
+            buffer += chunk;
+            if (buffer.length > MAX_FRAME * 4) return end(new Error("GO_PILOT_FRAME_INVALID"));
+            for (let at = buffer.indexOf("\n"); at >= 0 && !done; at = buffer.indexOf("\n")) {
+              const line = buffer.slice(0, at);
+              buffer = buffer.slice(at + 1);
+              if (line.length > MAX_FRAME) return end(new Error("GO_PILOT_FRAME_INVALID"));
+              // Frames are handled one at a time, in order, so outcomes follow their grants.
+              work = work.then(() =>
+                done ? undefined : handle(line).catch((error) => end(error as Error)),
+              );
+            }
+          });
+          write({
+            type: "start",
+            runId,
+            taskKey: task.key,
+            planHash,
+            profileSha256: pins.profileSha256,
+            gitBaseSha: pins.gitBaseSha,
+            // The driver refuses to begin an attempt that would outlast it.
+            deadline,
+            brief,
+            // D82: a check run names its check and the task run whose candidate it examines.
+            ...(input.check && { check: input.check }),
+          });
+        },
+      );
     } finally {
       busy = false;
       if (driver === socket) driver = undefined;

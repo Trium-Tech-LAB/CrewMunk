@@ -15,7 +15,7 @@ import { assertSimulationAdmission } from "../simulation-admissions.js";
 import { reserveWorkflowSlot } from "./capacity.js";
 import { authority, generation, outbox, runDto, updateRequestRunState, version } from "./data.js";
 import { assertEffortPriced, pilotAffordable } from "./effort-price.js";
-import { decideExtraCheck, pendingExtraChecks } from "./extra-checks.js";
+import { decideExtraCheck, extraCheckScope, pendingExtraChecks } from "./extra-checks.js";
 import {
   type GoPilotConfig,
   assertGoPilotAdmission,
@@ -252,10 +252,14 @@ export class WorkflowAdmissions {
 
   // E10 lot 4: each suggested extra check is decided once, in its own transaction; one that must
   // wait (a lock, the slot, a drain) stays pending for a later sweep.
-  private async decideExtraChecks(c: PoolClient, assertHealthy: () => void) {
+  async decideExtraChecks(c: PoolClient, assertHealthy: () => void) {
     const now = Date.now();
     for (const [id, until] of this.stuckChecks) if (until < now) this.stuckChecks.delete(id);
-    for (const pending of await pendingExtraChecks(c, [...this.stuckChecks.keys()])) {
+    for (const pending of await pendingExtraChecks(
+      c,
+      [...this.stuckChecks.keys()],
+      extraCheckScope(this.pilot),
+    )) {
       assertHealthy();
       await c.query("BEGIN");
       try {
@@ -265,7 +269,7 @@ export class WorkflowAdmissions {
           store: this.store,
           boss: this.boss,
           parallelWorkers: this.parallelWorkers,
-          metered: Boolean(this.pilot),
+          pilot: this.pilot,
         });
         assertHealthy();
         await c.query("COMMIT");

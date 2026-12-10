@@ -382,6 +382,8 @@ export const E3ExtraCheckReasonSchema = z.enum([
   "SCOPE_EXCEEDED",
   "COST_UNKNOWN",
   "BUDGET_EXHAUSTED",
+  // D82: on the pilot, the per-check share of the task's maximum cost buys no model call.
+  "BUDGET_TOO_SMALL",
   "PROFILE_UNAVAILABLE",
   "LIMIT_EXCEEDED",
   "UNAVAILABLE",

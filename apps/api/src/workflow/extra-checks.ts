@@ -19,6 +19,14 @@ import { WorkshopError } from "../workshop/errors.js";
 import { requireRunAuthority } from "./admissions.js";
 import { reserveWorkflowSlot } from "./capacity.js";
 import { outbox, updateRequestRunState, version } from "./data.js";
+import {
+  GO_PILOT_CALL_CENTS,
+  type GoPilotConfig,
+  assertGoPilotAdmission,
+  assertGoPilotBinding,
+  goPilotLeaseSeconds,
+  isGoPilotRun,
+} from "./go-pilot.js";
 import { harnessOffered, plannedHarness } from "./harness.js";
 import { cents, planBudget, reserveSharedBudget } from "./plan-budget.js";
 import { dto } from "./request-view.js";
@@ -55,7 +63,7 @@ export async function recordExtraCheckSuggestions(
     await c.query(
       `INSERT INTO workflow_extra_checks(id,parent_run_id,ordinal,family,title,source,test_sha256)
        SELECT $1,$2,$3,$4,$5,$6,$7 FROM workflow_runs
-         WHERE id=$2 AND state='simulated' AND extra_check_id IS NULL
+         WHERE id=$2 AND state IN ('simulated','completed') AND extra_check_id IS NULL
        ON CONFLICT (parent_run_id,ordinal) DO NOTHING`,
       [
         randomUUID(),
@@ -82,7 +90,8 @@ type Admission = {
   store: SnapshotStore;
   boss: ReturnType<typeof workflowBoss>;
   parallelWorkers: boolean;
-  metered: boolean;
+  // D82: a pilot server admits its own metered checks when its configuration allows it.
+  pilot: GoPilotConfig | undefined;
 };
 const known = new Set<string>(E3ExtraCheckReasonSchema.options);
 const transient = new Set([
@@ -103,16 +112,32 @@ class Proposal extends Error {
 }
 
 // The checks set aside after an unexpected failure are left out, so they never fill the window
-// and starve the ones behind them (PR 25 review).
-export async function pendingExtraChecks(c: PoolClient, setAside: string[] = []) {
+// and starve the ones behind them (PR 25 review). A server decides only the checks it could run:
+// a simulation server the simulated ones, a pilot server (D82) its own modes and projects, so a
+// check is never decided once and for all by a server of the other kind (PR 27 review).
+export function extraCheckScope(pilot: GoPilotConfig | undefined) {
+  return pilot
+    ? {
+        modes: [pilot.mode, ...(pilot.secondProfile ? [pilot.secondProfile.mode] : [])],
+        projectIds: [...pilot.projectIds],
+      }
+    : { modes: ["simulation"], projectIds: null };
+}
+export async function pendingExtraChecks(
+  c: PoolClient,
+  setAside: string[] = [],
+  scope: ReturnType<typeof extraCheckScope> = extraCheckScope(undefined),
+) {
   return (
     await c.query<Pending>(
       `SELECT ec.id,r.project_id AS "projectId" FROM workflow_extra_checks ec
          JOIN workflow_runs p ON p.id=ec.parent_run_id
          JOIN workflow_requests r ON r.id=p.request_id
        WHERE ec.decision IS NULL AND NOT (ec.id=ANY($1::uuid[]))
+         AND p.execution_mode=ANY($2::text[])
+         AND ($3::uuid[] IS NULL OR r.project_id=ANY($3::uuid[]))
        ORDER BY ec.proposed_at,ec.parent_run_id,ec.ordinal LIMIT 20`,
-      [setAside],
+      [setAside, scope.modes, scope.projectIds],
     )
   ).rows;
 }
@@ -128,7 +153,7 @@ export async function decideExtraCheck(c: PoolClient, pending: Pending, a: Admis
     await c.query(
       `SELECT ec.*,p.request_id,p.plan_revision,p.task_key AS parent_task_key,p.state AS parent_state,
          p.actor_id,p.admitted_session_id,p.admitted_generation,p.basis_hash,p.business_dependency_hash,
-         p.execution_mode
+         p.execution_mode,p.execution_profile_sha256,p.git_base_sha
        FROM workflow_extra_checks ec JOIN workflow_runs p ON p.id=ec.parent_run_id
        WHERE ec.id=$1 AND ec.decision IS NULL FOR UPDATE OF ec`,
       [pending.id],
@@ -178,13 +203,17 @@ async function admit(
   c: PoolClient,
   projectId: string,
   check: Record<string, unknown>,
-  { s, store, boss, parallelWorkers, metered }: Admission,
+  { s, store, boss, parallelWorkers, pilot }: Admission,
 ) {
   const requestId = String(check.request_id);
   const actor = String(check.actor_id);
-  // A metered (pilot) profile runs no agent-written check yet: lot 4's real executor comes later.
-  if (metered || check.execution_mode !== "simulation") throw new Proposal("PROFILE_UNAVAILABLE");
-  if (check.parent_state !== "simulated") throw new Proposal("REVISION_CONFLICT");
+  // A check runs in its task run's mode: a simulation server runs the simulated ones, a pilot
+  // server its own metered ones once configured to (D82), never the other's.
+  const metered = isGoPilotRun(check.execution_mode);
+  if (metered ? !pilot?.extraChecks : pilot || check.execution_mode !== "simulation")
+    throw new Proposal("PROFILE_UNAVAILABLE");
+  if (check.parent_state !== (metered ? "completed" : "simulated"))
+    throw new Proposal("REVISION_CONFLICT");
   await requireRunAuthority(c, {
     projectId,
     actor,
@@ -235,12 +264,30 @@ async function admit(
   if ((admitted.rowCount ?? 0) >= envelope.maxChecks) throw new Proposal("SCOPE_EXCEEDED");
   const hold = extraCheckHoldCents(envelope);
   if (hold === null) throw new Proposal("COST_UNKNOWN");
-  if (
-    !(await harnessOffered(
+  const revision = { requestId, revision: current.revision };
+  if (metered && pilot) {
+    // D82: the share must buy one call; the profile the pilot picks now is the task run's own,
+    // its actor still consents to spend, and the hold stays under that profile's run cap.
+    if (hold < GO_PILOT_CALL_CENTS) throw new Proposal("BUDGET_TOO_SMALL");
+    const profile = await assertGoPilotAdmission(
       c,
-      await plannedHarness(c, task, { requestId, revision: current.revision }),
-    ))
-  )
+      pilot,
+      { projectId, actor },
+      {
+        maxCostEur: hold / 100,
+        harness: task.harness,
+        deliverable: `Vérification complémentaire (${check.family})`,
+        criteria: [String(check.title)],
+      },
+      revision,
+    );
+    if (
+      profile.mode !== check.execution_mode ||
+      profile.profile_sha256 !== check.execution_profile_sha256 ||
+      pilot.gitBaseSha !== check.git_base_sha
+    )
+      throw new Proposal("PROFILE_UNAVAILABLE");
+  } else if (!(await harnessOffered(c, await plannedHarness(c, task, revision))))
     throw new Proposal("PROFILE_UNAVAILABLE");
   // Every run of the request counts against the plan's envelope, the task runs and their checks.
   const { rows: runs } = await c.query(
@@ -259,8 +306,10 @@ async function admit(
     await c.query(
       `INSERT INTO workflow_runs(id,request_id,plan_revision,task_key,actor_id,admitted_session_id,
          request_key,fingerprint,basis_hash,admitted_generation,business_dependency_hash,
-         admitted_request_version,execution_mode,budget_reserved_cents,extra_check_id,lease_until)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'simulation',$13,$14,clock_timestamp()+make_interval(secs=>30))
+         admitted_request_version,execution_mode,execution_profile_sha256,git_base_sha,
+         budget_reserved_cents,extra_check_id,lease_until)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
+         clock_timestamp()+make_interval(secs=>$18))
        RETURNING *`,
       [
         runId,
@@ -275,14 +324,28 @@ async function admit(
         check.admitted_generation,
         check.business_dependency_hash,
         request.version + 1,
+        check.execution_mode,
+        metered ? check.execution_profile_sha256 : null,
+        metered ? check.git_base_sha : null,
         hold,
         check.id,
+        metered && pilot ? goPilotLeaseSeconds(pilot) : 30,
       ],
     )
   ).rows[0];
   await reserveSharedBudget(c, projectId, runId);
+  // The pilot account cap binds the check's hold as it binds a task run's (D82).
+  if (metered && pilot) await assertGoPilotBinding(c, pilot, runId);
   await reserveWorkflowSlot(c, runId, run.lease_until);
-  await enqueueWorkflow(boss, c, runId, request.priority, parallelWorkers);
+  // A metered check is delivered once, never retried, expiring with its lease, as a task run is.
+  await enqueueWorkflow(
+    boss,
+    c,
+    runId,
+    request.priority,
+    parallelWorkers,
+    metered && pilot ? { leaseSeconds: goPilotLeaseSeconds(pilot) } : undefined,
+  );
   await outbox(c, projectId, actor, "workflow.run_admitted", runId);
   await updateRequestRunState(c, requestId, "queued");
 }

@@ -82,6 +82,8 @@ type RecipePlanInput = {
   pins?: { profileSha256: string; gitBaseSha: string };
   // E4 pilot only: the server's attempt deadline (epoch ms), the claim's lease minus its margin.
   deadline?: number;
+  // D82, pilot only: the check a check run performs, on the candidate of the task run it names.
+  check?: { parentRunId: string; family: string; title: string };
 };
 
 type AuthorityStop = "AUTHORIZATION_CHANGED" | "SESSION_ENDED";
@@ -100,6 +102,15 @@ function isAuthorityStop(reason: string | null) {
 
 function contextFailure(error: unknown) {
   return authorityStop(error) ?? "CONTEXT_CHANGED";
+}
+
+// D82: the driver's text names the exported candidate; a run without one has nothing to check.
+function pilotCandidate(text: string) {
+  try {
+    return (JSON.parse(text) as { candidate?: unknown }).candidate != null;
+  } catch {
+    return false;
+  }
 }
 
 // E10 lot 4: a task run's agent may suggest extra checks for its candidate (never a check's run).
@@ -342,12 +353,15 @@ export class WorkflowWorker {
           return quarantined;
         })
         .then((quarantined) =>
-          // The pilot instance has no scheduler: only a human POST admits a metered run. A
-          // quarantined copy schedules nothing either (COLLAB19); a failed entry stops the pass.
-          this.pilot || quarantined
+          // The pilot instance has no task scheduler: only a human POST admits a metered task
+          // run; D82 lets it admit extra checks within the approved envelope, when configured.
+          // A quarantined copy schedules nothing either (COLLAB19); a failed entry stops the pass.
+          quarantined || (this.pilot && !this.pilot.extraChecks)
             ? undefined
             : this.withLease((lease) =>
-                this.admissions.schedule(lease, () => this.assertHealthy()),
+                this.pilot
+                  ? this.admissions.decideExtraChecks(lease, () => this.assertHealthy())
+                  : this.admissions.schedule(lease, () => this.assertHealthy()),
               ),
         )
         .catch(() => {
@@ -473,13 +487,24 @@ export class WorkflowWorker {
   ): Promise<RecipePlanInput> {
     const check = (
       await c.query(
-        `SELECT ec.*,p.task_key AS parent_task_key,p.state AS parent_state
+        `SELECT ec.*,p.task_key AS parent_task_key,p.state AS parent_state,
+           p.execution_mode AS parent_mode,p.execution_profile_sha256 AS parent_profile,
+           p.git_base_sha AS parent_git_base
          FROM workflow_extra_checks ec JOIN workflow_runs p ON p.id=ec.parent_run_id
          WHERE ec.id=$1 AND ec.decision='admitted' AND p.request_id=$2 AND p.plan_revision=$3`,
         [r.extra_check_id, r.request_id, r.plan_revision],
       )
     ).rows[0];
-    if (!check || check.parent_state !== "simulated") throw new WorkflowError("REVISION_CONFLICT");
+    // A check runs in its task run's own mode, profile and Git base, on that run's candidate.
+    const pilot = isGoPilotRun(r.execution_mode);
+    if (
+      !check ||
+      check.parent_state !== (pilot ? "completed" : "simulated") ||
+      check.parent_mode !== r.execution_mode ||
+      check.parent_profile !== r.execution_profile_sha256 ||
+      check.parent_git_base !== r.git_base_sha
+    )
+      throw new WorkflowError("REVISION_CONFLICT");
     const task = payload.tasks.find((t) => t.key === check.parent_task_key);
     const envelope = task?.extraChecks;
     if (!task || !envelope || !envelope.families.includes(check.family))
@@ -491,7 +516,7 @@ export class WorkflowWorker {
     )
       throw new WorkflowError("REVISION_CONFLICT");
     await requireSharedBudget(c, String(r.project_id), r);
-    return {
+    const input: RecipePlanInput = {
       task: {
         key: task.key,
         title: task.title,
@@ -500,6 +525,16 @@ export class WorkflowWorker {
         dependencies: [],
       },
       planHash,
+    };
+    if (!pilot) return input;
+    return {
+      ...input,
+      pins: {
+        profileSha256: String(r.execution_profile_sha256),
+        gitBaseSha: String(r.git_base_sha),
+      },
+      deadline: new Date(r.lease_until as Date).getTime() - GO_PILOT_LEASE_MARGIN_SECONDS * 1000,
+      check: { parentRunId: String(check.parent_run_id), family: check.family, title: check.title },
     };
   }
 
@@ -801,7 +836,14 @@ export class WorkflowWorker {
         return;
       }
       if (isGoPilotRun(r.execution_mode)) {
-        await this.completePilot(c, stopped, outcome.promote, outcome.result.text, cost);
+        await this.completePilot(
+          c,
+          stopped,
+          outcome.promote,
+          outcome.result.text,
+          cost,
+          outcome.result.extraChecks,
+        );
         return;
       }
       const receipt = E3SimulationReceiptSchema.parse({
@@ -828,6 +870,7 @@ export class WorkflowWorker {
     input: RecipePlanInput,
     text: string,
     cost?: number,
+    extraChecks?: E3ExtraCheckSuggestion[],
   ) {
     const effects = await readEffectRunCost(c, String(r.id));
     if (pilotTerminalState(effects) !== "completed") {
@@ -850,7 +893,8 @@ export class WorkflowWorker {
     const receipt = E4PilotReceiptSchema.parse({
       // The run's own mode names its receipt (0063 checks the two agree).
       kind: r.execution_mode,
-      taskKey: r.task_key,
+      // An extra check's run is keyed apart from its task; its receipt names the task.
+      taskKey: input.task.key,
       planHash: input.planHash,
       artifactHash: hashCanonical({ text }),
       attemptId: r.id,
@@ -860,6 +904,9 @@ export class WorkflowWorker {
       modelCostEur: 0,
     });
     await this.terminal(c, r, "completed", null, receipt, cost);
+    // D82: a task run that produced a candidate may leave checks for it; a check's run never.
+    if (extraChecks && r.extra_check_id == null && pilotCandidate(text))
+      await recordExtraCheckSuggestions(c, String(r.id), extraChecks);
   }
 
   private observeLateStop(id: string, token: string, execution: LocalExecution) {
