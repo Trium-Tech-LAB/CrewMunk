@@ -35,6 +35,7 @@ const {
   renderSite,
   writeEnvFiles,
   writeMemory,
+  writeModelKey,
 } = vps;
 const here = dirname(fileURLToPath(import.meta.url));
 const host = "crewmunk.example.org";
@@ -83,6 +84,7 @@ test("infra/vps holds CrewMunk's own files only, no other project's (D51)", () =
   assert.deepEqual(Object.keys(vps).sort(), [
     "MEMORY_INDEX_LINES",
     "MEMORY_MODEL",
+    "MODEL_SECRETS_LINE",
     "checkDedicatedHost",
     "fetchMemoryModel",
     "goProvision",
@@ -95,6 +97,7 @@ test("infra/vps holds CrewMunk's own files only, no other project's (D51)", () =
     "renderSite",
     "writeEnvFiles",
     "writeMemory",
+    "writeModelKey",
   ]);
 });
 
@@ -369,6 +372,8 @@ test("the memory index (Hindsight) is optional, unpublished, keyed and outside t
     assert.doesNotMatch(service(name), /^\s+(- )?memory:?$|\[memory\]/m, name);
   // The API reads the key from its own read-only mount.
   assert.match(service("api"), /- \/etc\/crewmunk\/memory:\/etc\/crewmunk-memory:ro$/m);
+  // D70: and the model secrets key from its own.
+  assert.match(service("api"), /- \/etc\/crewmunk\/models:\/etc\/crewmunk-models:ro$/m);
 });
 
 test("renderMemory: no provider means no model call; a provider file names provider, model and key", (t) => {
@@ -1219,3 +1224,42 @@ test(
     );
   },
 );
+
+test("writeModelKey writes the API's model secrets key once, then api.env's line (D70)", (t) => {
+  const dir = join(lab(t), "etc");
+  mkdirSync(dir, { mode: 0o700 });
+  writeFileSync(join(dir, "api.env"), "NODE_ENV=production", { mode: 0o600 });
+  // As Docker leaves it when the api service started before this step: root's, 0755.
+  mkdirSync(join(dir, "models"), { mode: 0o755 });
+  const owners = [];
+  const chown = (path, uid, gid) => owners.push([path.slice(dir.length), uid, gid]);
+  assert.deepEqual(writeModelKey({ dir }, { chown }), {
+    status: "written",
+    file: join(dir, "models/key"),
+    apiEnv: "added",
+  });
+  assert.equal(mode(join(dir, "models")), 0o700);
+  assert.equal(mode(join(dir, "models/key")), 0o600);
+  assert.deepEqual(owners, [
+    ["/models", 10001, 10001],
+    ["/models/key", 10001, 10001],
+  ]);
+  assert.match(readFileSync(join(dir, "models/key"), "utf8"), /^[0-9a-f]{64}\n$/);
+  // The API reads exactly this file format, and the line names the container's mount.
+  assert.deepEqual(parseEnv(readFileSync(join(dir, "api.env"), "utf8")), {
+    NODE_ENV: "production",
+    CREWMUNK_MODEL_SECRETS_KEY_FILE: "/etc/crewmunk-models/key",
+  });
+  // Never twice: a new key would make every saved provider key unreadable.
+  const before = readFileSync(join(dir, "models/key"), "utf8");
+  assert.throws(() => writeModelKey({ dir }, { chown }), /exists; never overwritten/);
+  assert.equal(readFileSync(join(dir, "models/key"), "utf8"), before);
+  // A line already set is left as it is; no api.env yet is said.
+  const other = join(lab(t), "etc");
+  mkdirSync(other);
+  writeFileSync(join(other, "api.env"), "CREWMUNK_MODEL_SECRETS_KEY_FILE=/elsewhere\n");
+  assert.equal(writeModelKey({ dir: other }, { chown }).apiEnv, "present");
+  assert.equal(writeModelKey({ dir: join(lab(t), "none") }, { chown }).apiEnv, "absent");
+  assert.throws(() => writeModelKey({ dir: "etc" }, { chown }), /absolute/);
+  assert.throws(() => writeModelKey({ dir: join(lab(t), "bad") }, { chown, key: "x" }), /64 hex/);
+});

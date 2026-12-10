@@ -405,6 +405,26 @@ describe.skipIf(!bin)("solo start with PostgreSQL 18 binaries", () => {
   }, 60_000);
 });
 
+// D70: the desktop owner never sets up a key: solo makes the one that seals model provider keys,
+// once, in the private data dir, outside the database and its dumps, and keeps it across starts.
+describe.skipIf(!bin)("solo model secrets key", () => {
+  test("SOLO-MODELS-01 is made once at the first start and kept by the next", async () => {
+    const data = await dataDir();
+    const first = await started(data);
+    await stop(first.child);
+    const file = path.join(data, "model-secrets.key");
+    const key = await readFile(file, "utf8");
+    expect(key).toMatch(/^[0-9a-f]{64}\n$/);
+    if (posix) expect((await stat(file)).mode & 0o777).toBe(0o600);
+    const second = await started(data);
+    await stop(second.child);
+    expect(await readFile(file, "utf8")).toBe(key);
+    expect(await readdir(path.join(data, "backups")).catch(() => [])).not.toContain(
+      "model-secrets.key",
+    );
+  }, 90_000);
+});
+
 // D41 point 2 on real PostgreSQL. The solo owner holds `can_reconcile_budget`; the superuser plays
 // the operator, who binds projects and moves caps under drain (0037, 0039, 0061).
 type Pool = ReturnType<typeof createDatabase>["pool"];

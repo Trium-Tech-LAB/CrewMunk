@@ -10,6 +10,8 @@
 //   memory <dir> <data dir> [<provider file>]  E10 lot 5: Hindsight's env and key, api.env's two
 //                               lines, then its pinned embedding model
 //   memory-model <data dir>     the model alone: resumes a failed download, follows a new pin
+//   models <dir>                D70: the host key that seals the organisation's provider keys,
+//                               and api.env's line
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -509,11 +511,52 @@ export async function goReconcile({ releaseRoot, env, runId, callId, line, actor
   });
 }
 
+// D70: the key that seals the organisation's model provider keys (apps/api/src/model-secrets.ts).
+// It stays on the host, never in the database nor in its backups: a restore elsewhere reads every
+// provider key as "to enter again" until the operator puts this file back (runbook).
+export const MODEL_SECRETS_LINE = "CREWMUNK_MODEL_SECRETS_KEY_FILE=/etc/crewmunk-models/key";
+
+/**
+ * Runbook models step, as root: DIR/models/key (64 hex digits, 0600 in a 0700 directory, both uid
+ * 10001 for the API), then api.env's line when api.env has none yet. Never overwritten: a new key
+ * would make every saved provider key unreadable.
+ */
+export function writeModelKey(
+  { dir },
+  { chown = chownSync, key = randomBytes(32).toString("hex") } = {},
+) {
+  check(isAbsolute(dir), "models: an absolute directory only");
+  check(/^[0-9a-f]{64}$/.test(key), "models: the key must be 64 hex digits");
+  const keyDir = join(dir, "models");
+  check(!existsSync(join(keyDir, "key")), `${join(keyDir, "key")} exists; never overwritten`);
+  writeEnvFiles(keyDir, { key: `${key}\n` });
+  // Docker may have made it already (root, 0755) for the api mount: it becomes the API's, 0700.
+  chmodSync(keyDir, 0o700);
+  chown(keyDir, API_UID, API_UID);
+  chown(join(keyDir, "key"), API_UID, API_UID);
+  const apiEnv = join(dir, "api.env");
+  let apiLine = "absent";
+  if (existsSync(apiEnv)) {
+    const text = readFileSync(apiEnv, "utf8");
+    const name = MODEL_SECRETS_LINE.split("=")[0];
+    if (text.split("\n").some((line) => line.startsWith(`${name}=`))) apiLine = "present";
+    else {
+      const glue = text === "" || text.endsWith("\n") ? "" : "\n";
+      appendFileSync(
+        apiEnv,
+        `${glue}# D70: the key that seals model provider keys (vps.mjs models).\n${MODEL_SECRETS_LINE}\n`,
+      );
+      apiLine = "added";
+    }
+  }
+  return { status: "written", file: join(keyDir, "key"), apiEnv: apiLine };
+}
+
 const usage =
   "usage: vps.mjs env <public host> <dir> | site <public host> <file> | preflight | init-instance" +
   " | bridge <public key file> <dir> | go-provision <input file> <config file>" +
   " | go-reconcile <run id> <call id> <ledger line file or -> <actor email>" +
-  " | memory <dir> <data dir> [<provider file>] | memory-model <data dir>";
+  " | memory <dir> <data dir> [<provider file>] | memory-model <data dir> | models <dir>";
 
 async function main([command, ...args]) {
   if (command === "env" && args.length === 2) {
@@ -566,6 +609,7 @@ async function main([command, ...args]) {
     });
     return { ...written, model: await fetchMemoryModel({ dataDir: resolve(args[1]) }) };
   }
+  if (command === "models" && args.length === 1) return writeModelKey({ dir: resolve(args[0]) });
   if (command === "memory-model" && args.length === 1)
     return fetchMemoryModel({ dataDir: resolve(args[0]) });
   throw new Error(usage);
