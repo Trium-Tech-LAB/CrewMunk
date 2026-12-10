@@ -55,10 +55,11 @@ export function ProjectMemoryIndex({ projectId, disabled, onFailure }: Props) {
         setStatus(message);
       } catch (cause) {
         if (signal.aborted) return;
-        setSaved(undefined);
         setStatus("");
-        if (cause instanceof ApiError && [401, 404].includes(cause.status))
-          onFailure(cause, projectId);
+        if (cause instanceof ApiError && cause.status === 401) onFailure(cause, projectId);
+        // The switch is optional: a reading that fails (an older API, an index route away) hides
+        // it, and the project's own settings report the project's state. A save that fails says so.
+        else if (enabled === undefined) setSaved(undefined);
         else setError(t("memoryIndex.unavailable"));
       } finally {
         if (!signal.aborted) {
