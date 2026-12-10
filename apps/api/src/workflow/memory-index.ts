@@ -260,17 +260,12 @@ export async function reconcileProject(
   const bank = bankOf(projectId);
   if (wanted.length === 0) {
     // Switched off, or nothing accepted any more: the bank goes as a whole, so nothing derived
-    // from a removed document stays behind, and a bank past the listing cap empties too.
-    let held: string[];
-    try {
-      held = await index.documents(bank);
-    } catch (error) {
-      if (!(error instanceof MemoryIndexError && error.status === "too_many")) throw error;
-      await index.dropBank(bank);
-      return { removed: MAX_DOCUMENTS, retained: 0 };
-    }
-    if (held.length > 0) await index.dropBank(bank);
-    return { removed: held.length, retained: 0 };
+    // from its documents stays behind. It is dropped without being listed first: a bank emptied
+    // document by document (by an earlier version, or one past the listing cap) still holds what
+    // Hindsight derived from them, and an absent bank answers 404, which is not an error. That
+    // is one request per sweep, as the listing was.
+    await index.dropBank(bank);
+    return { dropped: true as const, retained: 0 };
   }
   const held = new Set(await index.documents(bank));
   const keep = new Set(wanted.map(documentIdOf));

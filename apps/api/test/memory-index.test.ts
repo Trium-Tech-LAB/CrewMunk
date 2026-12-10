@@ -181,7 +181,7 @@ it("E10-H2-03 reconciling follows the register: a withdrawn or superseded source
   // Switched off: the bank is emptied, and anything foreign to the register goes with it.
   hindsight.banks.get(bankOf(PROJECT))?.set("written-by-hand", "x");
   const before = hindsight.seen.length;
-  expect(await reconcileProject(index, PROJECT, [])).toEqual({ removed: 3, retained: 0 });
+  expect(await reconcileProject(index, PROJECT, [])).toEqual({ dropped: true, retained: 0 });
   expect(await index.documents(bankOf(PROJECT))).toEqual([]);
   // In one call, the bank as a whole: what Hindsight derived from the documents goes too.
   const bankUrl = `/v1/default/banks/${bankOf(PROJECT)}`;
@@ -192,8 +192,18 @@ it("E10-H2-03 reconciling follows the register: a withdrawn or superseded source
       .map((s) => s.url),
   ).toEqual([bankUrl]);
   expect(hindsight.banks.has(bankOf(PROJECT))).toBe(false);
-  // Already empty: nothing more is deleted. Switched on again: the bank comes back.
-  expect(await reconcileProject(index, PROJECT, [])).toEqual({ removed: 0, retained: 0 });
+  // Already absent: the next sweep asks again, Hindsight answers 404, and that is no error.
+  const again = hindsight.seen.length;
+  expect(await reconcileProject(index, PROJECT, [])).toEqual({ dropped: true, retained: 0 });
+  expect(hindsight.seen.slice(again).map((s) => `${s.method} ${s.url}`)).toEqual([
+    `DELETE ${bankUrl}`,
+  ]);
+  // A bank that lists no document but still exists (emptied one document at a time by an
+  // earlier version: Hindsight keeps what it derived) is dropped too.
+  hindsight.banks.set(bankOf(PROJECT), new Map());
+  await reconcileProject(index, PROJECT, []);
+  expect(hindsight.banks.has(bankOf(PROJECT))).toBe(false);
+  // Switched on again: the bank comes back.
   expect(await reconcileProject(index, PROJECT, [doc(1)])).toEqual({ removed: 0, retained: 1 });
   expect(await index.documents(bankOf(PROJECT))).toEqual([documentIdOf(doc(1))]);
 });
@@ -208,7 +218,7 @@ it("E10-H2-11 a bank past the listing cap still empties when switched off, and s
   await expect(reconcileProject(index, PROJECT, [doc(1)])).rejects.toMatchObject({
     status: "too_many",
   });
-  expect(await reconcileProject(index, PROJECT, [])).toEqual({ removed: 10_000, retained: 0 });
+  expect(await reconcileProject(index, PROJECT, [])).toEqual({ dropped: true, retained: 0 });
   expect(hindsight.banks.has(bankOf(PROJECT))).toBe(false);
 });
 

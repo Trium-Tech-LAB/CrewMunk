@@ -1188,6 +1188,7 @@ it("E10-H2-08 with an index, the indexer brings the bank to the register and a s
     expect(seen.filter((line) => line.includes("/recall"))).toEqual([]);
     await sweep();
     expect(bank()).toEqual([]);
+    expect(banks.has(`crewmunk-${projectId}`), "the bank is deleted, not only emptied").toBe(false);
   } finally {
     await pool.query("DELETE FROM project_memory_index WHERE project_id=$1", [projectId]);
     await indexed.close();

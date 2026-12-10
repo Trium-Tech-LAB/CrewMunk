@@ -98,11 +98,11 @@ await index.remove(bank, documentIdOf(decisions[1]));
 assert.deepEqual(await index.documents(bank), [documentIdOf(decisions[0])]);
 receipt.checks.deleteTwice = true;
 
-// 6. Switched off: the reconcile deletes the bank as a whole; it lists as empty, and deleting it
-// again (absent) is not an error.
-assert.deepEqual(await reconcileProject(index, project, []), { removed: 1, retained: 0 });
+// 6. Switched off: the reconcile deletes the bank as a whole; it lists as empty, and the next
+// sweep deleting it again (absent) is not an error.
+assert.deepEqual(await reconcileProject(index, project, []), { dropped: true, retained: 0 });
 assert.deepEqual(await index.documents(bank), []);
-await index.dropBank(bank);
+assert.deepEqual(await reconcileProject(index, project, []), { dropped: true, retained: 0 });
 receipt.checks.emptied = true;
 
 console.log(JSON.stringify(receipt, null, 2));
