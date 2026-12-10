@@ -411,6 +411,12 @@ describe("E10 lot 4: extra checks", () => {
     expect(parse(pending)).toBe(true);
     expect(parse({ ...pending, reason: "MODE_PROPOSE" })).toBe(false);
     expect(parse({ decision: "admitted", reason: null, settingsRevision: 2, run })).toBe(true);
+    const tested = (test: object | null) =>
+      parse({ decision: "admitted", reason: null, settingsRevision: 2, run: { ...run, test } });
+    expect(tested(null)).toBe(true);
+    expect(tested({ exitCode: 1, durationMs: 4200 })).toBe(true);
+    expect(tested({ exitCode: 256, durationMs: 4200 })).toBe(false);
+    expect(tested({ exitCode: 0, durationMs: 1, output: "x" })).toBe(false);
     expect(parse({ decision: "admitted", reason: null, settingsRevision: 2, run: null })).toBe(
       false,
     );

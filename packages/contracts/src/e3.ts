@@ -405,10 +405,12 @@ export const E3ExtraCheckRunSchema = z.strictObject({
   finishedAt: time.nullable(),
   // The digest of what the check produced, once it ran to its end.
   artifactHash: hash.nullable(),
-  // D82: a pilot check's own test, run by the host in its isolated sandbox; null otherwise.
+  // D82: a pilot check's own test, run by the host in its isolated sandbox; null otherwise,
+  // absent from an API that predates it.
   test: z
     .strictObject({ exitCode: z.int().min(0).max(255), durationMs: z.int().min(0) })
-    .nullable(),
+    .nullable()
+    .optional(),
 });
 export const E3ExtraCheckDtoSchema = z
   .strictObject({
