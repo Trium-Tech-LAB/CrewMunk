@@ -101,12 +101,20 @@ jobs:
           # times out (PR 21's first review hung 12 min on reading a test's temporary directory).
           # The CLI ran the build agent despite AGENT, so the rules cover both agents, and file
           # edits are denied. Inline config is above a pull request's own opencode.json.
+          # Every "ask" hangs here until the timeout (no one answers in CI): each one is decided.
+          # Reading env files is opencode's other default "ask": the read tool now allows tracked
+          # templates (*.env.in, *.env.example) and refuses other env files. This is not a leak
+          # guard: bash, grep and the diff itself still show any file, and no tracked env file
+          # holds a secret.
           OPENCODE_CONFIG_CONTENT: >-
             {"permission":{"edit":"deny","external_directory":"deny","question":"deny",
-            "doom_loop":"deny"},"agent":{"plan":{"permission":{"edit":"deny",
-            "external_directory":"deny","question":"deny","doom_loop":"deny"}},
-            "build":{"permission":{"edit":"deny","external_directory":"deny","question":"deny",
-            "doom_loop":"deny"}}}}
+            "doom_loop":"deny","read":{"*":"allow","*.env":"deny","*.env.*":"deny",
+            "*.env.in":"allow","*.env.example":"allow"}},"agent":{"plan":{"permission":{
+            "edit":"deny","external_directory":"deny","question":"deny","doom_loop":"deny",
+            "read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.in":"allow",
+            "*.env.example":"allow"}}},"build":{"permission":{"edit":"deny",
+            "external_directory":"deny","question":"deny","doom_loop":"deny","read":{"*":"allow",
+            "*.env":"deny","*.env.*":"deny","*.env.in":"allow","*.env.example":"allow"}}}}}
           PROMPT: |
             Review this pull request as an independent reviewer who did not write it. Read the
             diff against the base branch and the surrounding code it relies on.

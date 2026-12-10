@@ -32,7 +32,12 @@ try {
   };
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
-} catch {
+} catch (error) {
   console.error("Configuration ou démarrage E1 invalide.");
+  // The memory index settings name what is wrong without quoting any value: an operator who
+  // just installed Hindsight needs to know which line of api.env to fix.
+  if (error instanceof Error && error.message.startsWith("CREWMUNK_MEMORY_INDEX_")) {
+    console.error(error.message);
+  }
   process.exit(1);
 }

@@ -1,0 +1,77 @@
+# MEMORY-REAL (E10 lot 5): the memory service exactly as infra/vps/compose.yaml defines it, set up
+# by `vps.mjs memory` as the runbook does (provider `none`: no model call; the pinned embedding
+# model is fetched by vps.mjs, not by the container), then the API's Hindsight adapter against it
+# (quality/vps/memory-real.mjs). The service runs on an internal network, with no way out: it
+# must start and answer with nothing to download. It pulls the pinned image (about 2 GB) and the
+# model (about 0.5 GB), so it runs only when the files it checks change, or on demand.
+#
+# Safety: GitHub-hosted runner only, no secrets, a read-only token that the checkout does not keep.
+# Third-party actions are pinned to a full commit SHA.
+name: Memory index
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - infra/vps/compose.yaml
+      - infra/vps/vps.mjs
+      - apps/api/src/workflow/memory-index.ts
+      - quality/vps/memory-real.mjs
+      - .github/workflows/memory-index.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-index-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real:
+    name: Hindsight (real server)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: pnpm, install, build the API
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+          pnpm -r --filter "./packages/*" build
+          pnpm --filter @crewmunk/api build
+      # compose loads every service's env file: the two the runbook writes first stand in here.
+      - name: Host files, as the runbook's memory step writes them
+        run: |
+          sudo mkdir -p /etc/crewmunk
+          printf 'X=1\n' | sudo tee /etc/crewmunk/postgres.env /etc/crewmunk/api.env > /dev/null
+          sudo "$(command -v node)" infra/vps/vps.mjs memory /etc/crewmunk /var/lib/crewmunk/memory
+          sudo grep -c '^CREWMUNK_MEMORY_INDEX_' /etc/crewmunk/api.env
+          sudo ls -l /var/lib/crewmunk/memory/models/multilingual-e5-small/onnx
+          # Internal: no route out, so a download at start would fail the service.
+          docker network create --internal crewmunk_edge
+      # As root, as the runbook does: compose reads the 0600 root env files itself.
+      - name: Start the memory service
+        run: >-
+          sudo docker compose -f infra/vps/compose.yaml --profile memory
+          up -d --wait --wait-timeout 1200 memory
+      - name: The adapter against the real server
+        run: |
+          ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "crewmunk_edge").IPAddress}}' crewmunk-memory-1)
+          umask 077
+          sudo cat /etc/crewmunk/memory/key > "$RUNNER_TEMP/memory.key"
+          node quality/vps/memory-real.mjs "http://$ip:8888" "$RUNNER_TEMP/memory.key"
+      - name: The embeddings come from the mounted model
+        run: >-
+          sudo docker compose -f infra/vps/compose.yaml --profile memory logs memory |
+          grep -F '/models/multilingual-e5-small/onnx/model.onnx'
+      - name: Memory use and logs
+        if: always()
+        run: |
+          docker stats --no-stream || true
+          sudo docker compose -f infra/vps/compose.yaml --profile memory logs --tail 200 memory || true

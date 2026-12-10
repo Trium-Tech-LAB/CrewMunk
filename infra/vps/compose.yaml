@@ -69,6 +69,9 @@ services:
       # D65: the Go pilot config (go-provision, 0600 uid 10001), read only with staging-go-pilot
       # (api.env, runbook §21). The host directory is 0700 uid 10001; unused otherwise.
       - /etc/crewmunk/go-pilot:/etc/crewmunk-go:ro
+      # E10 lot 5: the memory index key (`vps.mjs memory`, 0600 uid 10001 in a 0700 uid 10001
+      # directory), read only where api.env names CREWMUNK_MEMORY_INDEX_KEY_FILE; unused otherwise.
+      - /etc/crewmunk/memory:/etc/crewmunk-memory:ro
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -112,6 +115,68 @@ services:
       interval: 15s
       timeout: 5s
       retries: 4
+    logging: *logging
+
+  memory:
+    # E10 lot 5: Hindsight, the project memory index (VPS_DEPLOY_RUNBOOK.md, memory step). API only,
+    # its own embedded PostgreSQL (pg0) on a host directory: derived data, rebuilt from the register
+    # by the API's sweep, so neither backed up nor restored. Started only with the `memory` profile,
+    # after `vps.mjs memory` wrote its env file; CrewMunk works without it (PostgreSQL search). It
+    # sits on the edge network, unpublished, as crewmunk-memory: the API reaches it there, and every
+    # request needs the tenant key. The image's own user (uid 1000) is kept: Hindsight does not
+    # start under another one. The P5 updater never recreates it.
+    image: ghcr.io/vectorize-io/hindsight-api@sha256:d304a0c10618a4a8a2da4e2da2360faef5fc306a11ed640c2f02651363a2b47b # 1.3.1
+    profiles: [memory]
+    networks:
+      edge:
+        aliases: [crewmunk-memory]
+    env_file:
+      # Provider, model and keys (`vps.mjs memory`, 0600 root); absent until then. `required: false`
+      # needs Docker Compose 2.24 or later: older ones refuse this whole file (the P5 updater then
+      # refuses the release as compose-file, before it is active).
+      - path: /etc/crewmunk/memory.env
+        required: false
+    environment:
+      # Fixed here, above the env file: the tenant key check, no MCP endpoint, the API alone.
+      HINDSIGHT_API_HOST: 0.0.0.0
+      HINDSIGHT_API_PORT: "8888"
+      HINDSIGHT_API_TENANT_EXTENSION: hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension
+      HINDSIGHT_API_MCP_ENABLED: "false"
+      HINDSIGHT_ENABLE_API: "true"
+      HINDSIGHT_ENABLE_CP: "false"
+      # A stable worker id: by default it is the container's, and tasks left in progress under a
+      # recreated container's old id are never picked up again. Draining stays under the 60 s
+      # stop_grace_period below.
+      HINDSIGHT_API_WORKER_ID: crewmunk-memory
+      HINDSIGHT_API_WORKER_SHUTDOWN_DRAIN_SECONDS: "45"
+      # The multilingual embedding model `vps.mjs memory` fetched at a pinned revision (the
+      # image's own is English), read-only; offline, so nothing is downloaded at start.
+      HINDSIGHT_API_EMBEDDINGS_PROVIDER: onnx
+      HINDSIGHT_API_EMBEDDINGS_ONNX_MODEL_PATH: /models/multilingual-e5-small/onnx/model.onnx
+      HINDSIGHT_API_EMBEDDINGS_ONNX_TOKENIZER_NAME_OR_PATH: /models/multilingual-e5-small
+      HINDSIGHT_API_EMBEDDINGS_ONNX_DIMENSIONS: "384"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    volumes:
+      - /var/lib/crewmunk/memory/pg0:/home/hindsight/.pg0
+      - /var/lib/crewmunk/memory/models:/models:ro
+    mem_limit: 3g
+    cpus: 2
+    shm_size: 128m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 60s
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8888/health/live', timeout=4)"
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      start_period: 300s
     logging: *logging
 
   edge:

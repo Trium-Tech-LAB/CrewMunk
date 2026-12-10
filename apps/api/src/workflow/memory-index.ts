@@ -24,7 +24,7 @@ export interface MemoryIndex {
   recall(bank: string, query: string): Promise<string[]>;
 }
 export class MemoryIndexError extends Error {
-  constructor(readonly status: number | "invalid" | "too_many") {
+  constructor(readonly status: number | "invalid" | "too_many" | "daily_cap") {
     super(`Hindsight answered ${status}`);
   }
 }
@@ -49,6 +49,9 @@ export const RETAIN_TIMEOUT_MS = 120_000;
 const PAGE = 100;
 const MAX_DOCUMENTS = 10_000;
 const KEY = /^[\x21-\x7e]{1,512}$/;
+// Each retain may cost the provider's calls (Hindsight's extraction), outside CrewMunk's spend
+// ledger: the API retains at most this many documents per UTC day, all projects together.
+export const DEFAULT_MAX_RETAINS_PER_DAY = 200;
 
 /**
  * Off unless CREWMUNK_MEMORY_INDEX_URL names the Hindsight API (http or https, no credentials,
@@ -76,16 +79,44 @@ export function memoryIndexFromEnvironment(
   )
     throw plain;
   const keyFile = env.CREWMUNK_MEMORY_INDEX_KEY_FILE;
-  const key = keyFile ? readFileSync(keyFile, "utf8").trim() : undefined;
-  if (key !== undefined && !KEY.test(key))
-    throw new Error("CREWMUNK_MEMORY_INDEX_KEY_FILE must hold one printable token");
-  return hindsightIndex({ origin: url.href.replace(/\/+$/, ""), key }, fetchImpl);
+  const unreadable =
+    "CREWMUNK_MEMORY_INDEX_KEY_FILE must be a readable file holding one printable token";
+  let key: string | undefined;
+  if (keyFile) {
+    try {
+      key = readFileSync(keyFile, "utf8").trim();
+    } catch (cause) {
+      throw new Error(unreadable, { cause });
+    }
+    if (!KEY.test(key)) throw new Error(unreadable);
+  }
+  const cap = env.CREWMUNK_MEMORY_INDEX_MAX_RETAINS_PER_DAY;
+  if (cap !== undefined && !/^(0|[1-9][0-9]{0,5})$/.test(cap))
+    throw new Error(
+      "CREWMUNK_MEMORY_INDEX_MAX_RETAINS_PER_DAY must be a whole number up to 999999",
+    );
+  return hindsightIndex(
+    {
+      origin: url.href.replace(/\/+$/, ""),
+      key,
+      maxRetainsPerDay: cap === undefined ? DEFAULT_MAX_RETAINS_PER_DAY : Number(cap),
+    },
+    fetchImpl,
+  );
 }
 
 export function hindsightIndex(
-  { origin, key }: { origin: string; key?: string },
+  {
+    origin,
+    key,
+    maxRetainsPerDay = DEFAULT_MAX_RETAINS_PER_DAY,
+    now = Date.now,
+  }: { origin: string; key?: string; maxRetainsPerDay?: number; now?: () => number },
   fetchImpl: typeof fetch = fetch,
 ): MemoryIndex {
+  // Retains counted per UTC day in this process; a restart starts the count again.
+  let day = "";
+  let retained = 0;
   const bankPath = (bank: string) => `/v1/default/banks/${encodeURIComponent(bank)}`;
   const call = async (
     method: string,
@@ -158,6 +189,13 @@ export function hindsightIndex(
       throw new MemoryIndexError("too_many");
     },
     async retain(bank, document) {
+      const today = new Date(now()).toISOString().slice(0, 10);
+      if (today !== day) {
+        day = today;
+        retained = 0;
+      }
+      if (retained >= maxRetainsPerDay) throw new MemoryIndexError("daily_cap");
+      retained += 1;
       await ensure(bank);
       try {
         await memories(bank, document);
