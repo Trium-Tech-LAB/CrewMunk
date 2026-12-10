@@ -299,6 +299,12 @@ export function renderMemory({
  */
 export function writeMemory({ dir, dataDir, provider }, { chown = chownSync, readFile } = {}) {
   check(isAbsolute(dir) && isAbsolute(dataDir), "memory: absolute directories only");
+  // The data directory goes to Hindsight's uid: never the one holding the secrets, nor nested.
+  const within = (inner, outer) => inner === outer || inner.startsWith(`${outer}/`);
+  check(
+    !within(resolve(dir), resolve(dataDir)) && !within(resolve(dataDir), resolve(dir)),
+    "memory: the data directory and the env directory must be apart",
+  );
   const files = renderMemory({ provider, readFile });
   const keyDir = join(dir, "memory");
   check(
@@ -409,7 +415,9 @@ export async function fetchMemoryModel({ dataDir, model = MEMORY_MODEL }, { get 
     const target = join(root, path);
     const pinned = (found) => found.size === size && found.sha256 === sha256;
     if (existsSync(target) && pinned(await digestOf(createReadStream(target)))) continue;
-    mkdirSync(dirname(target), { recursive: true, mode: 0o755 });
+    // Hindsight (uid 1000) must walk the mount: each directory 0755 whatever root's umask is.
+    mkdirSync(dirname(target), { recursive: true });
+    for (let at = dirname(target); at !== dataDir; at = dirname(at)) chmodSync(at, 0o755);
     const response = await get(
       `https://huggingface.co/${model.repo}/resolve/${model.revision}/${path}`,
     );
@@ -445,6 +453,7 @@ export async function fetchMemoryModel({ dataDir, model = MEMORY_MODEL }, { get 
 }
 
 function providerFile(file) {
+  check(existsSync(file), `${file}: the provider file does not exist`);
   try {
     return JSON.parse(readFileSync(file, "utf8"));
   } catch {

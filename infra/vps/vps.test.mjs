@@ -462,15 +462,23 @@ test("writeMemory writes Hindsight's env, the API's key and data directory once,
   const bare = join(lab(t), "etc");
   mkdirSync(bare);
   writeFileSync(join(bare, "api.env"), "NODE_ENV=production");
-  writeMemory({ dir: bare, dataDir: join(bare, "d") }, { chown });
+  writeMemory({ dir: bare, dataDir: join(lab(t), "d") }, { chown });
   assert.equal(parseEnv(readFileSync(join(bare, "api.env"), "utf8")).NODE_ENV, "production");
   writeFileSync(join(other, "api.env"), "CREWMUNK_MEMORY_INDEX_URL=http://elsewhere:8888\n");
-  assert.equal(writeMemory({ dir: other, dataDir: join(other, "d") }, { chown }).apiEnv, "present");
+  assert.equal(writeMemory({ dir: other, dataDir: join(lab(t), "d") }, { chown }).apiEnv, "present");
   assert.equal(
     readFileSync(join(other, "api.env"), "utf8"),
     "CREWMUNK_MEMORY_INDEX_URL=http://elsewhere:8888\n",
   );
   assert.throws(() => writeMemory({ dir: "etc", dataDir }, { chown }), /absolute/);
+  // Never the secrets' directory, nor one inside the other.
+  const apart = join(lab(t), "x");
+  for (const [d, data] of [
+    [apart, apart],
+    [apart, join(apart, "data")],
+    [join(apart, "etc"), apart],
+  ])
+    assert.throws(() => writeMemory({ dir: d, dataDir: data }, { chown }), /must be apart/);
   // A data directory that holds anything but pg0 is refused before anything is written.
   const shared = join(lab(t), "etc");
   mkdirSync(shared);
@@ -529,6 +537,8 @@ test("fetchMemoryModel keeps only the pinned files, from the pinned revision, an
     `https://huggingface.co/org/m/resolve/${"a".repeat(40)}/tokenizer.json`,
   ]);
   assert.equal(mode(join(dataDir, "models/m/tokenizer.json")), 0o644);
+  for (const directory of ["models", "models/m", "models/m/onnx"])
+    assert.equal(mode(join(dataDir, directory)), 0o755, directory);
   assert.equal((await fetchMemoryModel({ dataDir, model }, { get })).fetched, 0);
   await assert.rejects(
     fetchMemoryModel(
