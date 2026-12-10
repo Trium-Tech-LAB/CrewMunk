@@ -235,4 +235,58 @@ export const settings = {
   "budget.detail.rightName": "can_reconcile_budget",
   "budget.detail.raise":
     "En équipe, relever le plafond appliqué est une étape de l’opérateur, sous vidange. Seul, vous êtes cet opérateur : il suit dès que rien n’est en cours.",
+  // Settings › Models (D70 lot 2): the organisation's model provider accounts.
+  "models.title": "Modèles",
+  "models.lede": "Pour toute l’organisation.",
+  "models.sentence":
+    "Connectez le compte de votre organisation chez un fournisseur de modèles, pour que l’équipe puisse travailler avec ses modèles. Connecter un compte ne coûte rien en soi.",
+  "models.none": "Aucun compte n’est encore connecté.",
+  "models.money":
+    "Chaque usage payant reste compté dans le plafond de dépense, et aucun travail payant ne démarre sans lui.",
+  "models.readOnly":
+    "Seule la personne qui gère le budget de l’organisation peut ajouter ou changer un compte.",
+  "models.noHostKey":
+    "Ce serveur ne peut pas encore garder de clé de fournisseur : demandez à la personne qui l’installe.",
+  "models.loading": "Lecture des comptes…",
+  "models.refused": "Ces comptes ne sont pas visibles ici.",
+  "models.unavailable": "Les comptes n’ont pas pu être lus.",
+  "models.state.ready": "prêt",
+  "models.state.unreadable": "sa clé doit être saisie à nouveau",
+  "models.hint": "Clé se terminant par {end}",
+  "models.check": "Vérifier",
+  "models.checking": "Vérification…",
+  "models.check.ok": "Ça fonctionne : {count} modèles sont disponibles.",
+  "models.check.okOne": "Ça fonctionne : 1 modèle est disponible.",
+  "models.check.refused": "Le fournisseur refuse cette clé. Vérifiez-la ou remplacez-la.",
+  "models.check.not_found":
+    "Rien ne répond comme un serveur de modèles à cette adresse. Vérifiez l’adresse.",
+  "models.check.unreachable":
+    "Le serveur n’a pas répondu. Vérifiez l’adresse ou réessayez plus tard.",
+  "models.check.unexpected": "Le serveur a répondu de façon inattendue. Vérifiez l’adresse.",
+  "models.replace": "Remplacer la clé",
+  "models.replaceSave": "Enregistrer la nouvelle clé",
+  "models.replaced": "Nouvelle clé enregistrée.",
+  "models.remove": "Retirer",
+  "models.removeConfirm": "Retirer ce compte ? L’équipe ne pourra plus s’en servir.",
+  "models.removeYes": "Oui, le retirer",
+  "models.removed": "Compte retiré.",
+  "models.cancel": "Annuler",
+  "models.add": "Connecter un compte",
+  "models.form.intro":
+    "Tout serveur qui parle le format OpenAI convient : collez son adresse et la clé que le fournisseur vous a donnée.",
+  "models.form.keyNote":
+    "La clé est gardée chiffrée et n’est plus jamais affichée. Pour la changer, remplacez-la.",
+  "models.field.label": "Nom",
+  "models.field.baseUrl": "Adresse",
+  "models.field.baseUrlExample": "https://…/v1",
+  "models.field.key": "Clé",
+  "models.field.newKey": "Nouvelle clé",
+  "models.defaultLabel": "Serveur de modèles",
+  "models.save": "Enregistrer et vérifier",
+  "models.saving": "Enregistrement…",
+  "models.saved": "Compte enregistré.",
+  "models.missing": "Indiquez l’adresse et la clé.",
+  "models.missingKey": "Indiquez la nouvelle clé.",
+  "models.invalid":
+    "Cette adresse ou cette clé n’est pas valide. L’adresse commence par https:// (ou http:// sur votre propre réseau).",
 } satisfies Record<keyof typeof en, Message>;

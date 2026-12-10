@@ -56,11 +56,11 @@ test("SETTINGS-GROUPS-01 the person's own panes need no project; a project adds 
   expect(panes(settingsGroups(input({ project: null })))).toEqual(["you: look language"]);
   expect(panes(settingsGroups(input()))).toEqual([
     "you: look language memory expert",
-    "project: phase harness budget access code",
+    "project: phase harness budget models access code",
   ]);
   // An older server sends no phase: no phase pane.
   expect(panes(settingsGroups(input({ phase: undefined })))[1]).toBe(
-    "project: harness budget access code",
+    "project: harness budget models access code",
   );
 });
 
