@@ -148,7 +148,10 @@ export function createGoPilotExecutor({ socketPath }: { socketPath: string }) {
             if (!parsed.success) throw new Error("GO_PILOT_FRAME_INVALID");
             const frame = parsed.data;
             if (frame.type === "authorize" || frame.type === "recheck") {
-              const code = await calls[frame.type](frame.callId);
+              // Named calls, never an index by the frame's type (CodeQL: unvalidated dynamic call).
+              const code = await (frame.type === "authorize"
+                ? calls.authorize(frame.callId)
+                : calls.recheck(frame.callId));
               const reply = { callId: frame.callId, requestId: frame.requestId };
               write(code ? { type: "refuse", ...reply, code } : { type: "grant", ...reply });
             } else if (frame.type === "outcome") {
