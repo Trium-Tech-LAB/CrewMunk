@@ -230,6 +230,7 @@ export function renderBridge({ publicKey }) {
 // hold a space, a quote, a `#` or a control character, nor a `$`: Compose interpolates env_file
 // values, and `abc$def` would reach Hindsight as `abc`, silently.
 const envValue = /^[\x21\x25\x26\x28-\x7e]{1,512}$/;
+// Same rule as E6MemoryIndexResponseSchema.provider and CREWMUNK_MEMORY_INDEX_PROVIDER in the API.
 const providerName = /^[a-z][a-z0-9-]{1,39}$/;
 // The API's uid in compose.yaml (api: user 10001) and the image's own user for Hindsight's data.
 const API_UID = 10001;
@@ -337,17 +338,20 @@ export function writeMemory({ dir, dataDir, provider }, { chown = chownSync, rea
   const apiEnv = join(dir, "api.env");
   let apiLines = "absent";
   if (existsSync(apiEnv)) {
-    if (/^CREWMUNK_MEMORY_INDEX_URL=/m.test(readFileSync(apiEnv, "utf8"))) apiLines = "present";
+    const text = readFileSync(apiEnv, "utf8");
+    // Each line the API needs, unless api.env already sets it (left as it is): the provider line
+    // is shown to people beside the project's switch, so a hand-set URL still gets it.
+    const missing = [
+      ...MEMORY_INDEX_LINES,
+      `CREWMUNK_MEMORY_INDEX_PROVIDER=${provider?.name ?? "none"}`,
+    ].filter((line) => !text.split("\n").some((set) => set.startsWith(`${line.split("=")[0]}=`)));
+    if (missing.length === 0) apiLines = "present";
     else {
       // A hand-edited api.env may lack its last newline: never glue a line onto its last value.
-      const last = readFileSync(apiEnv).at(-1);
+      const glue = text === "" || text.endsWith("\n") ? "" : "\n";
       appendFileSync(
         apiEnv,
-        `${last === undefined || last === 0x0a ? "" : "\n"}# E10 lot 5: the memory index (vps.mjs memory).\n${[
-          ...MEMORY_INDEX_LINES,
-          // Shown to people beside the project's switch: where accepted decisions go.
-          `CREWMUNK_MEMORY_INDEX_PROVIDER=${provider?.name ?? "none"}`,
-        ].join("\n")}\n`,
+        `${glue}# E10 lot 5: the memory index (vps.mjs memory).\n${missing.join("\n")}\n`,
       );
       apiLines = "added";
     }

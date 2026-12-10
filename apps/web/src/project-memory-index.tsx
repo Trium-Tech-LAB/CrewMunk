@@ -10,7 +10,7 @@ type Props = {
 };
 
 /** Where accepted decisions go, as the deployment named its provider at install. */
-export function providerNotice(provider: string | null) {
+function providerNotice(provider: string | null) {
   if (provider === "none") return t("memoryIndex.provider.none");
   if (provider === null) return t("memoryIndex.provider.unknown");
   return t("memoryIndex.provider.named", { provider });

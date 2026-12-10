@@ -93,6 +93,7 @@ export function memoryIndexFromEnvironment(
     if (!KEY.test(key)) throw new Error(unreadable);
   }
   const provider = env.CREWMUNK_MEMORY_INDEX_PROVIDER;
+  // Same rule as E6MemoryIndexResponseSchema.provider and vps.mjs providerName.
   if (provider !== undefined && !/^[a-z][a-z0-9-]{1,39}$/.test(provider))
     throw new Error("CREWMUNK_MEMORY_INDEX_PROVIDER must be a provider name such as none");
   const cap = env.CREWMUNK_MEMORY_INDEX_MAX_RETAINS_PER_DAY;

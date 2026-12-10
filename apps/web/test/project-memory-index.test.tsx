@@ -24,8 +24,11 @@ test("E10-UI-15 a deployment without an index shows no switch at all", () => {
   lang("en");
   expect(view(undefined)).toBe("");
   expect(view(answer({ available: false }))).toBe("");
-  // A failure to read the setting still says so.
-  expect(view(undefined, "This setting is unavailable for now.")).toContain('role="alert"');
+  // A reading that fails leaves nothing read: nothing is shown (the project's settings report
+  // the project). A save that fails keeps the switch and says so beside it.
+  const failedSave = view(answer(), "This setting is unavailable for now.");
+  expect(failedSave).toContain('type="checkbox"');
+  expect(failedSave).toContain('role="alert"');
 });
 
 test("E10-UI-16 a manager gets the switch, everyone gets the state and where decisions go", () => {

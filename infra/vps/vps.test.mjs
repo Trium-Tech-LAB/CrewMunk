@@ -472,15 +472,21 @@ test("writeMemory writes Hindsight's env, the API's key and data directory once,
   writeFileSync(join(bare, "api.env"), "NODE_ENV=production");
   writeMemory({ dir: bare, dataDir: join(lab(t), "d") }, { chown });
   assert.equal(parseEnv(readFileSync(join(bare, "api.env"), "utf8")).NODE_ENV, "production");
+  // A hand-set URL is kept; the lines it lacks are added, the provider's included.
   writeFileSync(join(other, "api.env"), "CREWMUNK_MEMORY_INDEX_URL=http://elsewhere:8888\n");
-  assert.equal(
-    writeMemory({ dir: other, dataDir: join(lab(t), "d") }, { chown }).apiEnv,
-    "present",
-  );
-  assert.equal(
-    readFileSync(join(other, "api.env"), "utf8"),
-    "CREWMUNK_MEMORY_INDEX_URL=http://elsewhere:8888\n",
-  );
+  assert.equal(writeMemory({ dir: other, dataDir: join(lab(t), "d") }, { chown }).apiEnv, "added");
+  assert.deepEqual(parseEnv(readFileSync(join(other, "api.env"), "utf8")), {
+    CREWMUNK_MEMORY_INDEX_URL: "http://elsewhere:8888",
+    CREWMUNK_MEMORY_INDEX_KEY_FILE: "/etc/crewmunk-memory/key",
+    CREWMUNK_MEMORY_INDEX_PROVIDER: "none",
+  });
+  // Every line already set: nothing is touched.
+  const full = join(lab(t), "etc");
+  mkdirSync(full);
+  const set = readFileSync(join(other, "api.env"), "utf8");
+  writeFileSync(join(full, "api.env"), set);
+  assert.equal(writeMemory({ dir: full, dataDir: join(lab(t), "d") }, { chown }).apiEnv, "present");
+  assert.equal(readFileSync(join(full, "api.env"), "utf8"), set);
   assert.throws(() => writeMemory({ dir: "etc", dataDir }, { chown }), /absolute/);
   // Never the secrets' directory, nor one inside the other.
   const apart = join(lab(t), "x");
