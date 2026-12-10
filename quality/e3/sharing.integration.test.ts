@@ -1,11 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildApp } from "../../apps/api/dist/app.js";
+import { registerE1 } from "../../apps/api/dist/e1.js";
 import { createFixtureBootstrap } from "../../apps/api/dist/fixture.js";
+import { createApplicationServices } from "../../apps/api/dist/services.js";
+import {
+  registerWorkflowDocument,
+  startMemoryIndexer,
+} from "../../apps/api/dist/workflow/document.js";
+import { hindsightIndex } from "../../apps/api/dist/workflow/memory-index.js";
 import {
   E6ConventionRegisterResponseSchema,
+  E6MemoryIndexResponseSchema,
   E6ReferenceExcerptLength,
   E6ReferenceHighlight,
   E6ReferenceSearchResponseSchema,
@@ -965,6 +975,213 @@ it("E10-REF-03 lists conventions in force with their same-scope conflicts, for r
     expect((await ok("a", "GET", url)).version).toBe(adr.version);
     expect((await call(people.d, "GET", conventions)).status).toBe(404);
   } finally {
+    await kit.cleanup();
+  }
+});
+it("E10-H2-07 a project's index choice: on by default, switched off by whoever manages the workflow, read by its members only", async () => {
+  const kit = await referenceKit();
+  const { people, projectId, ok, search } = kit;
+  const url = `/api/e6/projects/${projectId}/memory-index`;
+  try {
+    // This API runs no index: the choice is still shown and kept, and searching is PostgreSQL's.
+    expect(E6MemoryIndexResponseSchema.parse(await ok("e", "GET", url))).toEqual({
+      available: false,
+      enabled: true,
+    });
+    const body = { enabled: false };
+    expect((await call(people.e, "PUT", url, body, screens)).status).toBe(403);
+    expect((await call(people.d, "GET", url, undefined, screens)).status).toBe(404);
+    expect((await call(people.d, "PUT", url, body, screens)).status).toBe(404);
+    expect((await call(people.a, "PUT", url, { enabled: "no" }, screens)).status).toBe(400);
+    expect(E6MemoryIndexResponseSchema.parse(await ok("a", "PUT", url, body))).toEqual({
+      available: false,
+      enabled: false,
+    });
+    expect(E6MemoryIndexResponseSchema.parse(await ok("e", "GET", url)).enabled).toBe(false);
+    const { rows } = await pool.query(
+      "SELECT enabled,changed_by FROM project_memory_index WHERE project_id=$1",
+      [projectId],
+    );
+    expect(rows).toEqual([{ enabled: false, changed_by: fixture.identities.a.id }]);
+    expect(await search("barre")).toEqual(expect.any(Array));
+  } finally {
+    await pool.query("DELETE FROM project_memory_index WHERE project_id=$1", [projectId]);
+    await kit.cleanup();
+  }
+});
+it("E10-H2-08 with an index, a search shows its hits first, each read again from the register; a failing index leaves PostgreSQL, an opted-out project sends nothing", async () => {
+  const kit = await referenceKit();
+  const { people, projectId, document, submit, e3, ok, version } = kit;
+  // A Hindsight stand-in: it answers recall with the ids it is given, or fails.
+  const hits: string[] = [];
+  const seen: string[] = [];
+  let failing = false;
+  const fake = createServer(async (req, res) => {
+    for await (const _ of req);
+    seen.push(`${req.method} ${req.url}`);
+    if (failing) return res.writeHead(500).end();
+    if (req.method === "POST" && req.url?.endsWith("/memories/recall"))
+      return res.writeHead(200, { "content-type": "application/json" }).end(
+        JSON.stringify({
+          results: hits.map((id, n) => ({ id: String(n), text: "fait", document_id: id })),
+        }),
+      );
+    res.writeHead(404).end();
+  });
+  fake.listen(0, "127.0.0.1");
+  await new Promise((resolve) => fake.once("listening", resolve));
+  // A second API on the same database serving the register with that index: sign-in and the
+  // register's routes only, as the full API registers them.
+  // Fastify as the API resolves it (the quality workspace does not depend on it).
+  const { default: Fastify } = (await import(
+    createRequire(new URL("../../apps/api/package.json", import.meta.url)).resolve("fastify")
+  )) as { default: (options: object) => ReturnType<typeof buildApp> };
+  const indexed = Fastify({ logger: false });
+  const services = createApplicationServices(context);
+  indexed.addHook("onClose", () => services.pool.end());
+  registerE1(indexed, services, context);
+  registerWorkflowDocument(
+    indexed,
+    services,
+    hindsightIndex({ origin: `http://127.0.0.1:${(fake.address() as { port: number }).port}` }),
+  );
+  const indexedOrigin = await indexed.listen({ host: "127.0.0.1", port: 0 });
+  const searchVia = async (q: string) => {
+    const response = await fetch(
+      `${indexedOrigin}/api/e6/projects/${projectId}/references?q=${encodeURIComponent(q)}`,
+      {
+        headers: {
+          cookie: people.e,
+          origin: context.webOrigin,
+          "x-crewmunk-csrf": "1",
+          ...screens,
+        },
+      },
+    );
+    expect(response.status).toBe(200);
+    return E6ReferenceSearchResponseSchema.parse(await response.json()).items;
+  };
+  const documentId = (requestId: string, current: { draft: { version: number; sha256: string } }) =>
+    `${requestId}:${current.draft.version}:${current.draft.sha256}`;
+  try {
+    const kept = await submit("Journal des accès");
+    const first = await document(kept.id, "Chaque accès est consigné avec son auteur.");
+    const later = await document(kept.id, "Chaque accès est consigné avec son auteur et sa date.");
+    const gone = await submit("Purge mensuelle");
+    const purged = await document(gone.id, "La purge efface les brouillons du mois.");
+    await ok("a", "POST", `${e3}/requests/${gone.id}/cancel`, {
+      requestKey: randomUUID(),
+      expectedVersion: await version(gone.id),
+    });
+    // The index may lag: a withdrawn request, a superseded draft, another project's id, junk.
+    hits.push(
+      documentId(gone.id, purged),
+      documentId(kept.id, first),
+      documentId(kept.id, later),
+      `${randomUUID()}:1:${"a".repeat(64)}`,
+      "étranger",
+    );
+    // PostgreSQL finds nothing for this word: the one current hit is shown, from the register.
+    const found = await searchVia("traçabilité");
+    expect(found.map((item) => [item.requestId, item.draftVersion, item.status])).toEqual([
+      [kept.id, later.draft.version, "accepted"],
+    ]);
+    expect(found[0]?.excerpt).toContain("sa date");
+    expect(seen).toContain(`POST /v1/default/banks/crewmunk-${projectId}/memories/recall`);
+    // The index fails: the search is PostgreSQL's, as without one.
+    failing = true;
+    expect((await searchVia("accès")).map((item) => item.requestId)).toEqual([kept.id]);
+    expect(await searchVia("traçabilité")).toEqual([]);
+    // Opted out: nothing is sent to the index.
+    failing = false;
+    await ok("a", "PUT", `/api/e6/projects/${projectId}/memory-index`, { enabled: false });
+    seen.length = 0;
+    expect(await searchVia("traçabilité")).toEqual([]);
+    expect(seen.filter((line) => line.includes("/recall"))).toEqual([]);
+  } finally {
+    await pool.query("DELETE FROM project_memory_index WHERE project_id=$1", [projectId]);
+    await indexed.close();
+    fake.closeAllConnections();
+    await new Promise((resolve) => fake.close(resolve));
+    await kit.cleanup();
+  }
+});
+it("E10-H2-09 the indexer brings each project's bank to its register: accepted references in, a withdrawn one out, nothing when opted out", async () => {
+  const kit = await referenceKit();
+  const { projectId, document, submit, e3, ok, version } = kit;
+  // A Hindsight stand-in that keeps documents per bank.
+  const banks = new Map<string, Set<string>>();
+  const fake = createServer(async (req, res) => {
+    let text = "";
+    for await (const chunk of req) text += chunk;
+    const url = new URL(req.url ?? "/", "http://x");
+    const [, bank = "", rest = ""] = /^\/v1\/default\/banks\/([^/]+)(.*)$/.exec(url.pathname) ?? [];
+    const json = (value: unknown) =>
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
+    if (req.method === "PUT" && rest === "") {
+      banks.set(bank, banks.get(bank) ?? new Set());
+      return json({});
+    }
+    const held = banks.get(bank);
+    if (!held) return res.writeHead(404).end();
+    if (req.method === "GET" && rest === "/documents") {
+      const offset = Number(url.searchParams.get("offset"));
+      return json({ items: [...held].slice(offset, offset + 100).map((id) => ({ id })) });
+    }
+    if (req.method === "POST" && rest === "/memories") {
+      for (const item of JSON.parse(text).items) held.add(item.document_id);
+      return json({ success: true });
+    }
+    if (req.method === "DELETE" && rest.startsWith("/documents/"))
+      return held.delete(decodeURIComponent(rest.slice(11)))
+        ? json({ success: true })
+        : res.writeHead(404).end();
+    res.writeHead(404).end();
+  });
+  fake.listen(0, "127.0.0.1");
+  await new Promise((resolve) => fake.once("listening", resolve));
+  const { default: Fastify } = (await import(
+    createRequire(new URL("../../apps/api/package.json", import.meta.url)).resolve("fastify")
+  )) as { default: (options: object) => ReturnType<typeof buildApp> };
+  const indexer = Fastify({ logger: false });
+  const services = createApplicationServices(context);
+  indexer.addHook("onClose", () => services.pool.end());
+  const sweep = startMemoryIndexer(
+    indexer,
+    services,
+    hindsightIndex({ origin: `http://127.0.0.1:${(fake.address() as { port: number }).port}` }),
+    3_600_000,
+  );
+  const bank = () => [...(banks.get(`crewmunk-${projectId}`) ?? [])].sort();
+  try {
+    const kept = await submit("Rotation des clés");
+    const key = await document(kept.id, "Les clés tournent chaque trimestre.");
+    const gone = await submit("Copie hors site");
+    const copy = await document(gone.id, "Une copie part hors site chaque nuit.");
+    await sweep();
+    const keptId = `${kept.id}:${key.draft.version}:${key.draft.sha256}`;
+    const goneId = `${gone.id}:${copy.draft.version}:${copy.draft.sha256}`;
+    expect(bank()).toEqual(expect.arrayContaining([keptId, goneId]));
+    // Withdrawn: it leaves at the next sweep; a second sweep with nothing new changes nothing.
+    await ok("a", "POST", `${e3}/requests/${gone.id}/cancel`, {
+      requestKey: randomUUID(),
+      expectedVersion: await version(gone.id),
+    });
+    await sweep();
+    expect(bank()).toContain(keptId);
+    expect(bank()).not.toContain(goneId);
+    const before = bank();
+    await sweep();
+    expect(bank()).toEqual(before);
+    // Opted out: the project's bank is emptied.
+    await ok("a", "PUT", `/api/e6/projects/${projectId}/memory-index`, { enabled: false });
+    await sweep();
+    expect(bank()).toEqual([]);
+  } finally {
+    await pool.query("DELETE FROM project_memory_index WHERE project_id=$1", [projectId]);
+    await indexer.close();
+    fake.closeAllConnections();
+    await new Promise((resolve) => fake.close(resolve));
     await kit.cleanup();
   }
 });

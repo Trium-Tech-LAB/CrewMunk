@@ -230,3 +230,12 @@ export const E6DocumentResponseSchema = z.strictObject({
     )
     .max(E3Limits.documentEvents),
 });
+
+// E10 lot 5 (H2): a project's choice for the private Hindsight index of its register. `available`
+// says whether this deployment runs one; the choice is kept either way and acts only where it does.
+// On by default (owner, 2026-12-10); a person with project.manage_workflow may switch it off.
+export const E6MemoryIndexResponseSchema = z.strictObject({
+  available: z.boolean(),
+  enabled: z.boolean(),
+});
+export const E6MemoryIndexBodySchema = z.strictObject({ enabled: z.boolean() });

@@ -152,10 +152,10 @@ async function asSuperuser<T>(
 const posix = process.platform !== "win32";
 // Undoes the newest migration so that the next start has one to apply. It must be the newest:
 // Drizzle applies only migrations after the last one recorded, and the history must stay a prefix
-// of the code's. Every new migration therefore needs its revert written here. 0072 is reverted
-// exactly: it drops the extra checks table, the runs' extra check column and their guards, nothing
-// else, as read from its own file.
-const NEWEST_MIGRATION = "0072_workflow_extra_checks";
+// of the code's. Every new migration therefore needs its revert written here. 0073 is reverted
+// exactly: it drops the memory index opt-in table and its keys, nothing else, as read from its own
+// file.
+const NEWEST_MIGRATION = "0073_memory_index";
 const migrations = new URL("../../../packages/db/migrations/", import.meta.url);
 const statements = async (name: string) =>
   (await readFile(new URL(`${name}.sql`, migrations), "utf8")).split("--> statement-breakpoint");
@@ -169,35 +169,25 @@ const undoLastMigration = (data: string) =>
     const newest = await statements(NEWEST_MIGRATION);
     const changed = newest.map((statement) =>
       statement
-        .match(/(ADD COLUMN|ADD CONSTRAINT|DROP CONSTRAINT|INDEX|FUNCTION|TRIGGER) "?(\w+)/)
+        .match(
+          /(CREATE TABLE|ADD COLUMN|ADD CONSTRAINT|DROP CONSTRAINT|INDEX|FUNCTION|TRIGGER) "?(\w+)/,
+        )
         ?.slice(1)
         .join(" "),
     );
     expect(changed).toEqual([
-      undefined,
-      "ADD COLUMN extra_check_id",
-      "ADD CONSTRAINT workflow_extra_checks_parent_run_id_workflow_runs_id_fk",
-      "INDEX workflow_extra_check_key",
-      "INDEX workflow_extra_check_pending",
-      "ADD CONSTRAINT workflow_runs_extra_check_id_workflow_extra_checks_id_fk",
-      "INDEX workflow_run_extra_check",
-      "FUNCTION guard_workflow_extra_check",
-      "TRIGGER workflow_extra_check_decided_once",
-      "FUNCTION guard_workflow_run_extra_check",
-      "TRIGGER workflow_run_extra_check",
+      "CREATE TABLE project_memory_index",
+      "ADD CONSTRAINT project_memory_index_project_id_projects_id_fk",
+      "ADD CONSTRAINT project_memory_index_changed_by_user_id_fk",
     ]);
-    await pool.query(`DROP TRIGGER workflow_run_extra_check ON workflow_runs;
-      DROP FUNCTION guard_workflow_run_extra_check();
-      ALTER TABLE workflow_runs DROP COLUMN extra_check_id;
-      DROP TABLE workflow_extra_checks;
-      DROP FUNCTION guard_workflow_extra_check();
+    await pool.query(`DROP TABLE project_memory_index;
       DELETE FROM drizzle.__drizzle_migrations WHERE id=(SELECT max(id) FROM drizzle.__drizzle_migrations)`);
   });
 const newestApplied = (data: string) =>
   asSuperuser(
     data,
     async (pool) =>
-      (await pool.query("SELECT to_regclass('workflow_extra_checks') IS NOT NULL AS applied"))
+      (await pool.query("SELECT to_regclass('project_memory_index') IS NOT NULL AS applied"))
         .rows[0]?.applied,
   );
 const ownerCreatedAt = (data: string) =>

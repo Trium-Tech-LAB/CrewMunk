@@ -10,6 +10,8 @@ import {
   E6DocumentEventDataSchema,
   E6DocumentResponseSchema,
   E6DocumentRevisionResponseSchema,
+  E6MemoryIndexBodySchema,
+  E6MemoryIndexResponseSchema,
   E6ReferenceExcerptLength,
   E6ReferenceHighlight,
   E6ReferenceSearchLimit,
@@ -34,6 +36,15 @@ import {
   requestRow,
   transaction,
 } from "./data.js";
+import {
+  type MemoryIndex,
+  type MemoryIndexDocument,
+  bankOf,
+  memoryIndexFromEnvironment,
+  mergeHits,
+  parseDocumentId,
+  reconcileProject,
+} from "./memory-index.js";
 
 type EventData = z.infer<typeof E6DocumentEventDataSchema>;
 type EventKind = EventData["kind"];
@@ -345,7 +356,7 @@ export function boundedExcerpt(text: string) {
 // channel, never hides the ADR or contract accepted before it. Withdrawn requests and drafts never
 // accepted are left out, so they reveal neither title nor text; the reader is any project reader,
 // as for the register. The title is the one the accepted draft was written under.
-const acceptedReferences = `WITH accepted AS (
+export const acceptedReferences = `WITH accepted AS (
     SELECT DISTINCT ON (a.request_id) a.request_id,a.actor_id AS accept_actor,
       a.created_at AS accepted_at,a.data AS accept,d.version AS draft_version,d.data AS draft
     FROM workflow_document_events a
@@ -448,8 +459,13 @@ const scopeKey = (scope: string) =>
   scope.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 const sameScope = (a: string, b: string) => scopeKey(a) === scopeKey(b);
 
-export function registerWorkflowDocument(app: FastifyInstance, services: ApplicationServices) {
+export function registerWorkflowDocument(
+  app: FastifyInstance,
+  services: ApplicationServices,
+  index: MemoryIndex | undefined = memoryIndexFromEnvironment(process.env),
+) {
   const projectPath = "/api/e6/projects/:projectId";
+  if (index) startMemoryIndexer(app, services, index);
   app.get(
     `${projectPath}/architecture-register`,
     { onRequest: services.access.gate() },
@@ -515,6 +531,20 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
     const { projectId } = ProjectIdParamsSchema.parse(req.params);
     const q = E6ReferenceSearchQuerySchema.parse(req.query).q.replace(elidedPattern, "'");
     const shown = supportsScreenRoutes(req);
+    // E10 lot 5 (H2): where the project chose it, the index suggests documents first; any failure
+    // or a slow answer leaves PostgreSQL's search alone. A hit is only an id: it is shown once read
+    // again below from the register, as any reference.
+    let suggested: NonNullable<ReturnType<typeof parseDocumentId>>[] = [];
+    if (
+      index &&
+      (await readTransaction(services, req, projectId, (client) =>
+        memoryIndexEnabled(client, projectId),
+      ))
+    )
+      suggested = (await index.recall(bankOf(projectId), q).catch(() => []))
+        .map(parseDocumentId)
+        .filter((hit) => hit !== undefined)
+        .slice(0, E6ReferenceSearchLimit);
     return readTransaction(services, req, projectId, async (client, actorId) => {
       const { rows } = await client.query<ReferenceRow & { excerpt: string }>(
         `${acceptedReferences},
@@ -541,8 +571,35 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
           `StartSel=${mark},StopSel=${unmark},MaxWords=30,MinWords=12,MaxFragments=2,FragmentDelimiter=" … "`,
         ],
       );
+      // The index's hits that are still an accepted reference of an open request, as found.
+      const { rows: indexed } = suggested.length
+        ? await client.query<ReferenceRow & { excerpt: string }>(
+            `${acceptedReferences}
+             SELECT x.*,ts_headline('french',translate(x.draft->>'text',$5||$6,$7),
+               websearch_to_tsquery('french',$8),$9) AS excerpt
+             FROM accepted_references x
+             JOIN unnest($2::uuid[],$3::int[],$4::text[]) WITH ORDINALITY AS hit(id,version,sha256,n)
+               ON hit.id=x.id AND hit.version=x.draft_version AND hit.sha256=x.draft->>'sha256'
+             ORDER BY hit.n`,
+            [
+              projectId,
+              suggested.map((hit) => hit.requestId),
+              suggested.map((hit) => hit.draftVersion),
+              suggested.map((hit) => hit.sha256),
+              elided,
+              mark + unmark,
+              asciiApostrophes,
+              q,
+              `StartSel=${mark},StopSel=${unmark},MaxWords=30,MinWords=12,MaxFragments=2,FragmentDelimiter=" … "`,
+            ],
+          )
+        : { rows: [] };
       const items = [];
-      for (const row of rows) {
+      for (const row of mergeHits(
+        indexed.map((row) => ({ ...row, requestId: row.id })),
+        rows.map((row) => ({ ...row, requestId: row.id })),
+        E6ReferenceSearchLimit,
+      )) {
         const { convention, ...item } = await referenceItem(client, projectId, actorId, row, shown);
         items.push({
           ...item,
@@ -586,6 +643,37 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
         })),
       });
     });
+  });
+
+  // E10 lot 5 (H2): the project's choice for the index; kept even where none runs.
+  const memoryIndexPath = `${projectPath}/memory-index`;
+  app.get(memoryIndexPath, { onRequest: services.access.gate() }, async (req) => {
+    const { projectId } = ProjectIdParamsSchema.parse(req.params);
+    return readTransaction(services, req, projectId, async (client) =>
+      E6MemoryIndexResponseSchema.parse({
+        available: index !== undefined,
+        enabled: await memoryIndexEnabled(client, projectId),
+      }),
+    );
+  });
+  app.put(memoryIndexPath, { onRequest: services.access.gate(true) }, async (req) => {
+    const { projectId } = ProjectIdParamsSchema.parse(req.params);
+    const { enabled } = E6MemoryIndexBodySchema.parse(req.body);
+    return transaction(
+      services,
+      req,
+      projectId,
+      "project.manage_workflow",
+      async (client, actorId) => {
+        await client.query(
+          `INSERT INTO project_memory_index (project_id,enabled,changed_by) VALUES ($1,$2,$3)
+           ON CONFLICT (project_id) DO UPDATE SET enabled=$2,changed_by=$3,changed_at=now()
+           WHERE project_memory_index.enabled<>$2`,
+          [projectId, enabled, actorId],
+        );
+        return E6MemoryIndexResponseSchema.parse({ available: index !== undefined, enabled });
+      },
+    );
   });
 
   const path = `${projectPath}/requests/:requestId/document`;
@@ -770,4 +858,95 @@ export function registerWorkflowDocument(app: FastifyInstance, services: Applica
       );
     });
   });
+}
+
+async function memoryIndexEnabled(client: PoolClient, projectId: string) {
+  const { rows } = await client.query<{ enabled: boolean }>(
+    "SELECT enabled FROM project_memory_index WHERE project_id=$1",
+    [projectId],
+  );
+  // Owner, 2026-12-10: on by default wherever the deployment runs an index; a project may opt out.
+  return rows[0]?.enabled ?? true;
+}
+// The accepted references of a project's open requests, as the index holds them.
+async function indexableDocuments(client: PoolClient, projectId: string) {
+  const { rows } = await client.query<{
+    id: string;
+    draft_version: number;
+    sha256: string;
+    title: string;
+    text: string;
+  }>(
+    `${acceptedReferences}
+     SELECT id,draft_version,draft->>'sha256' AS sha256,title,draft->>'text' AS text
+     FROM accepted_references ORDER BY id`,
+    [projectId],
+  );
+  return rows.map(
+    (row): MemoryIndexDocument => ({
+      requestId: row.id,
+      draftVersion: row.draft_version,
+      sha256: row.sha256,
+      title: row.title,
+      text: row.text,
+    }),
+  );
+}
+export const MEMORY_INDEX_SWEEP_MS = 30_000;
+/**
+ * Every MEMORY_INDEX_SWEEP_MS, each project is reconciled: on (the default), its bank follows its
+ * register; switched off, its bank is emptied. One API process at a time per
+ * project (an advisory lock); a failure leaves the project for the next sweep.
+ */
+export function startMemoryIndexer(
+  app: FastifyInstance,
+  services: ApplicationServices,
+  index: MemoryIndex,
+  every = MEMORY_INDEX_SWEEP_MS,
+) {
+  let running = false;
+  const sweep = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const { rows } = await services.pool.query<{ project_id: string; enabled: boolean }>(
+        `SELECT p.id AS project_id,COALESCE(m.enabled,true) AS enabled
+         FROM projects p LEFT JOIN project_memory_index m ON m.project_id=p.id ORDER BY p.id`,
+      );
+      for (const { project_id: projectId, enabled } of rows) {
+        const client = await services.pool.connect();
+        try {
+          const { rows: locked } = await client.query<{ ok: boolean }>(
+            "SELECT pg_try_advisory_lock(hashtext('crewmunk-memory-index'),hashtext($1)) AS ok",
+            [projectId],
+          );
+          if (!locked[0]?.ok) continue;
+          try {
+            const wanted = enabled ? await indexableDocuments(client, projectId) : [];
+            await reconcileProject(index, projectId, wanted);
+          } finally {
+            await client.query(
+              "SELECT pg_advisory_unlock(hashtext('crewmunk-memory-index'),hashtext($1))",
+              [projectId],
+            );
+          }
+        } catch (error) {
+          app.log.warn(
+            { projectId, status: (error as { status?: unknown }).status },
+            "memory index",
+          );
+        } finally {
+          client.release();
+        }
+      }
+    } catch {
+      // The database is away: the next sweep tries again.
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(() => void sweep(), every);
+  timer.unref();
+  app.addHook("onClose", async () => clearInterval(timer));
+  return sweep;
 }
