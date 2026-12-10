@@ -284,6 +284,10 @@ const HOSTS: Record<string, string> = {
   "postgresql://127.0.0.1": "solo embedded PostgreSQL (main-solo.ts)",
   "postgresql://${url.hostname}": "solo role on the configured database (packages/db)",
   "otpauth://totp": "second-factor enrolment URI, not a network host (contracts e1.ts)",
+  // Settings › Models tells a person how an address starts; these texts name no host (D70).
+  "https://": "hint text in Settings › Models, no host (D70, web i18n settings.ts)",
+  "http://": "hint text in Settings › Models, no host (D70, web i18n settings.ts)",
+  "https://…": "address field placeholder in Settings › Models, no host (D70, web i18n settings.ts)",
 };
 // `scheme://authority`; a `${...}` right after a letter is the path (`api.github.com${path}`).
 const HOST_LITERAL = /\b([a-z][a-z0-9+.-]*):\/\/((?:[^/"'`\s$\\?#]|\$(?!\{)|(?<!\w)\$\{[^}]*\})*)/g;
