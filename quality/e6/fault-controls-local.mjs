@@ -1978,6 +1978,21 @@ const controls = [
     expect: /MC-U06 names each failure without following a redirect/,
   },
   {
+    id: "model-account-named-address",
+    guard: "A named model provider's key only goes to that provider's own address",
+    file: "packages/contracts/dist/model-accounts.js",
+    find: "Object.hasOwn(MODEL_PROVIDERS, provider) && saved === null",
+    replace: "Object.hasOwn(MODEL_PROVIDERS, provider)",
+    command: [
+      "node_modules/.bin/vitest",
+      "run",
+      "--root",
+      "apps/api",
+      "test/model-accounts.test.ts",
+    ],
+    expect: /MC-U08 a named provider's calls go to its own https address/,
+  },
+  {
     id: "project-id-shape",
     guard: "A malformed project id never reaches SQL and answers as an unknown project",
     file: "apps/api/dist/access.js",
