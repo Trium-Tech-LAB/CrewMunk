@@ -72,7 +72,8 @@ export function normalizeModelBaseUrl(raw: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (url.username || url.password || url.search || url.hash || raw.includes("#")) return undefined;
+  // A bare `?` or `#` leaves search and hash empty but would turn `/models` into a query.
+  if (url.username || url.password || url.search || url.hash || /[?#]/.test(raw)) return undefined;
   if (url.protocol === "http:" && !plainHttpAllowed(url.hostname)) return undefined;
   if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
   const value = url.href.replace(/\/+$/, "");
@@ -121,7 +122,9 @@ export const ModelAccountParamsSchema = z.strictObject({
 });
 export const ModelAccountDtoSchema = z.strictObject({
   id: z.uuid(),
-  provider: ModelProviderSchema,
+  // Any stored provider, not only this release's: a row a newer release wrote (then rolled back)
+  // still lists, so it can be seen and removed; it is never sent anywhere (modelAccountBaseUrl).
+  provider: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/),
   label: z.string().min(1).max(60),
   baseUrl: z.string().nullable(),
   // The key's last four characters, for the budget manager only; null for everyone else.

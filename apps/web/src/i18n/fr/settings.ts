@@ -278,6 +278,7 @@ export const settings = {
     "La clé est gardée chiffrée et n’est plus jamais affichée. Pour la changer, remplacez-la.",
   "models.field.provider": "Fournisseur",
   "models.provider.other": "Autre serveur (format OpenAI)",
+  "models.provider.unknown": "Fournisseur inconnu de cette version",
   "models.check.providerDown":
     "Le fournisseur n’a pas répondu comme prévu. Réessayez dans quelques minutes.",
   "models.invalidKey": "Cette clé n’est pas valide. Vérifiez-la et collez-la à nouveau.",

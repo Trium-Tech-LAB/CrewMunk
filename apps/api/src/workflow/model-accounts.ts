@@ -13,7 +13,7 @@ import {
 import type { PoolClient } from "@crewmunk/db";
 import { WorkflowError } from "@crewmunk/domain";
 import type { FastifyInstance } from "fastify";
-import { E1Error } from "../access.js";
+import { E1Error, uuidShape } from "../access.js";
 import { type ModelSecrets, modelSecretsFromEnvironment } from "../model-secrets.js";
 import type { ApplicationServices } from "../services.js";
 import { failClosed, iso, outbox, readTransaction, transaction } from "./data.js";
@@ -21,6 +21,12 @@ import { parseE3 } from "./validation.js";
 
 const path = "/api/e3/projects/:projectId/model-accounts";
 const projectParams = ModelAccountParamsSchema.pick({ projectId: true });
+// A malformed account id answers as an unknown account does, like any id in a route.
+function accountParams(params: unknown) {
+  const raw = (params as { accountId?: unknown } | undefined)?.accountId;
+  if (typeof raw !== "string" || !uuidShape.test(raw)) throw new E1Error("NOT_FOUND");
+  return parseE3(ModelAccountParamsSchema, params);
+}
 // The listing call: an answer within this time, of at most this size, and never a redirect, which
 // could carry the key's request elsewhere.
 export const CHECK_TIMEOUT_MS = 10_000;
@@ -97,7 +103,7 @@ const bindingOf = (row: Pick<Row, "id" | "organization_id" | "provider" | "base_
 function dtoOf(row: Row, secrets: ModelSecrets | undefined, canEdit: boolean): ModelAccountDto {
   return {
     id: row.id,
-    provider: row.provider as ModelAccountDto["provider"],
+    provider: row.provider,
     label: row.label,
     baseUrl: row.base_url,
     hint: canEdit ? row.hint : null,
@@ -253,7 +259,7 @@ export function registerModelAccountRoutes(
   // Renames it, replaces its key, or both. A key is replaced whole, never shown first: the person
   // who replaces it may not be the one who entered it (write-only shared secrets).
   app.put(`${path}/:accountId`, { onRequest: s.access.gate(true) }, async (r) => {
-    const { projectId, accountId } = parseE3(ModelAccountParamsSchema, r.params);
+    const { projectId, accountId } = accountParams(r.params);
     const body = parseE3(ModelAccountUpdateBodySchema, r.body);
     const updated = await transaction(s, r, projectId, undefined, async (c, me) => {
       const organizationId = await manager(c, projectId, me);
@@ -287,7 +293,7 @@ export function registerModelAccountRoutes(
   });
 
   app.delete(`${path}/:accountId`, { onRequest: s.access.gate(true) }, async (r, reply) => {
-    const { projectId, accountId } = parseE3(ModelAccountParamsSchema, r.params);
+    const { projectId, accountId } = accountParams(r.params);
     await transaction(s, r, projectId, undefined, async (c, me) => {
       const organizationId = await manager(c, projectId, me);
       const row = await rowOf(c, organizationId, accountId, true);
@@ -301,7 +307,7 @@ export function registerModelAccountRoutes(
 
   // The listing call holds no transaction while it waits for the provider.
   app.post(`${path}/:accountId/check`, { onRequest: s.access.gate(true) }, async (r) => {
-    const { projectId, accountId } = parseE3(ModelAccountParamsSchema, r.params);
+    const { projectId, accountId } = accountParams(r.params);
     const target = await readTransaction(s, r, projectId, async (c, me) => {
       const org = await organizationOf(c, projectId, me);
       if (!org.manager) throw new E1Error("FORBIDDEN");

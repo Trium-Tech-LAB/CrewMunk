@@ -38,9 +38,11 @@ export const MODEL_PROVIDER_CHOICES = [
 const isNamed = (provider: string) => Object.hasOwn(MODEL_PROVIDERS, provider);
 /** A provider's name as a person knows it. */
 export function providerName(provider: string) {
-  return isNamed(provider)
-    ? MODEL_PROVIDERS[provider as keyof typeof MODEL_PROVIDERS].name
-    : t("models.provider.other");
+  if (isNamed(provider)) return MODEL_PROVIDERS[provider as keyof typeof MODEL_PROVIDERS].name;
+  // A provider a newer version added: shown so it can be removed, never used here.
+  return provider === "openai_compatible"
+    ? t("models.provider.other")
+    : t("models.provider.unknown");
 }
 const emptyDraft = (): ModelsDraft => ({
   provider: MODEL_PROVIDER_CHOICES[0],

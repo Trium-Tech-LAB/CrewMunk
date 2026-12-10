@@ -110,6 +110,8 @@ describe("model account addresses", () => {
       "https://user:pw@models.example/v1",
       "https://models.example/v1?key=x",
       "https://models.example/v1#x",
+      "https://models.example/v1?",
+      "https://models.example/v1#",
       "ftp://models.example/v1",
       "not a url",
       `https://models.example/${"a".repeat(300)}`,

@@ -387,6 +387,32 @@ it("MC-11 a named provider is stored without an address: the server knows where 
   ]);
 });
 
+it("MC-12 a provider this release does not know still lists and can be removed, never sent", async () => {
+  // A row a newer release wrote, then rolled back to this one.
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO model_accounts(id,organization_id,provider,base_url,label,secret_ciphertext,key_id,
+       hint,created_by,updated_by)
+     SELECT $1,organization_id,'zai',NULL,'Plus tard',secret_ciphertext,key_id,hint,created_by,
+       updated_by FROM model_accounts WHERE organization_id=$2 AND provider='mistral'`,
+    [id, org.y],
+  );
+  const listed = await call("d", "GET", route(P.y));
+  expect(listed.status).toBe(200);
+  expect(listed.body.accounts.find((a: { id: string }) => a.id === id)).toMatchObject({
+    provider: "zai",
+    baseUrl: null,
+  });
+  const seen = provider.seen.length;
+  expect((await call("d", "POST", route(P.y, `/${id}/check`), {})).status).not.toBe(200);
+  expect(provider.seen.length).toBe(seen);
+  // A malformed id answers as an unknown account, before any SQL.
+  for (const method of ["PUT", "DELETE"])
+    expect((await call("d", method, route(P.y, "/not-an-id"), { label: "x" })).status).toBe(404);
+  expect((await call("d", "DELETE", route(P.y, `/${id}`))).status).toBe(204);
+  expect((await rows(org.y)).filter((row) => row.provider === "zai")).toHaveLength(0);
+});
+
 it("MC-08 removing an account deletes its sealed key and is audited", async () => {
   const removed = await call("e", "DELETE", route(P.x2, `/${accountId}`));
   expect(removed.status).toBe(204);

@@ -213,6 +213,10 @@ test("MODELS-09 a named provider is picked from a list and asks for its key only
   expect(form).toContain('placeholder="Mistral AI"');
   for (const provider of MODEL_PROVIDER_CHOICES) expect(form).toContain(`value="${provider}"`);
   expect(text(form)).toContain(t("models.provider.other"));
+  // A provider a newer version added still shows, named as unknown.
+  expect(
+    text(html(ready({ accounts: [account({ provider: "zai", label: "Z", baseUrl: null })] }))),
+  ).toContain(t("models.provider.unknown"));
   // A provider down is never blamed on an address the person did not type.
   expect(checkSentence({ result: "unreachable", modelCount: 0, models: [] }, true)).toBe(
     t("models.check.providerDown"),

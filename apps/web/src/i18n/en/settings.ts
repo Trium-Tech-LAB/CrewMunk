@@ -266,6 +266,7 @@ export const settings = {
     "The key is kept encrypted and is never shown again. To change it, replace it.",
   "models.field.provider": "Provider",
   "models.provider.other": "Other server (OpenAI format)",
+  "models.provider.unknown": "Provider unknown to this version",
   "models.check.providerDown":
     "The provider did not answer as expected. Try again in a few minutes.",
   "models.invalidKey": "This key is not valid. Check it and paste it again.",
