@@ -252,7 +252,7 @@ export class WorkflowAdmissions {
 
   // E10 lot 4: each suggested extra check is decided once, in its own transaction; one that must
   // wait (a lock, the slot, a drain) stays pending for a later sweep.
-  private async decideExtraChecks(c: PoolClient, assertHealthy: () => void) {
+  async decideExtraChecks(c: PoolClient, assertHealthy: () => void) {
     const now = Date.now();
     for (const [id, until] of this.stuckChecks) if (until < now) this.stuckChecks.delete(id);
     for (const pending of await pendingExtraChecks(c, [...this.stuckChecks.keys()])) {
@@ -265,7 +265,7 @@ export class WorkflowAdmissions {
           store: this.store,
           boss: this.boss,
           parallelWorkers: this.parallelWorkers,
-          metered: Boolean(this.pilot),
+          pilot: this.pilot,
         });
         assertHealthy();
         await c.query("COMMIT");

@@ -69,6 +69,9 @@ const GoPilotConfigSchema = z
     // 72: the plan's 100 less GO-RQ's 28 (E9_PATH_PLAN.md §1.4). Absent, nothing is counted: the
     // Mac's disposable stacks.
     envelopeCalls: z.int().min(0).max(72).optional(),
+    // D82: this pilot worker admits a task run's suggested extra checks on its own, within the
+    // approved envelope (never a task). Off until the host runs a check on its parent's candidate.
+    extraChecks: z.literal(true).optional(),
   })
   .refine(
     (config) =>

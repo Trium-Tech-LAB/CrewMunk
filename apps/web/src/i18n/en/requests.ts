@@ -797,6 +797,8 @@ export const requests = {
     "the plan does not allow this kind of check, or their maximum is reached",
   "suggestedChecks.reason.COST_UNKNOWN": "the plan sets no maximum cost",
   "suggestedChecks.reason.BUDGET_EXHAUSTED": "the plan's budget is spent",
+  "suggestedChecks.reason.BUDGET_TOO_SMALL":
+    "the maximum cost per check does not cover one model call",
   "suggestedChecks.reason.PROFILE_UNAVAILABLE":
     "the planned execution environment is not available",
   "suggestedChecks.reason.LIMIT_EXCEEDED": "the request reached its maximum number of runs",
