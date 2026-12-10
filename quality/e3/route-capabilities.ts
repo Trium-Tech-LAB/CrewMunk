@@ -115,6 +115,8 @@ export const ROUTE_CAPABILITIES: Record<string, readonly Pair[]> = {
     "project.review_document",
     "project.accept_document",
   ],
+  // The project's choice for the memory index (document.ts, E10 lot 5).
+  "PUT /api/e6/projects/:projectId/memory-index": ["project.manage_workflow"],
   // Git builds and the Git recipe (git-builds.ts, git-recipes.ts, idea-development.ts, pilot.ts).
   [`POST ${P}/git-builds`]: ["project.build_candidate"],
   // The trial receipt: the reader opens a ready build (the receipt only counts for its builder
