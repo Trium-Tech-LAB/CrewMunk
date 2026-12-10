@@ -131,7 +131,9 @@ services:
       edge:
         aliases: [crewmunk-memory]
     env_file:
-      # Provider, model and keys (`vps.mjs memory`, 0600 root); absent until then.
+      # Provider, model and keys (`vps.mjs memory`, 0600 root); absent until then. `required: false`
+      # needs Docker Compose 2.24 or later: older ones refuse this whole file (the P5 updater then
+      # refuses the release as compose-file, before it is active).
       - path: /etc/crewmunk/memory.env
         required: false
     environment:

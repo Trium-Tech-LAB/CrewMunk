@@ -443,6 +443,17 @@ test("writeMemory writes Hindsight's env, the API's key and data directory once,
     "CREWMUNK_MEMORY_INDEX_URL=http://elsewhere:8888\n",
   );
   assert.throws(() => writeMemory({ dir: "etc", dataDir }, { chown }), /absolute/);
+  // A data directory that holds anything but pg0 is refused before anything is written.
+  const shared = join(lab(t), "etc");
+  mkdirSync(shared);
+  const busy = join(lab(t), "busy");
+  mkdirSync(busy);
+  writeFileSync(join(busy, "other"), "");
+  assert.throws(
+    () => writeMemory({ dir: shared, dataDir: busy }, { chown }),
+    /holds something other than pg0/,
+  );
+  assert.equal(existsSync(join(shared, "memory.env")), false);
 });
 
 // `docker ps -a --format '{{.Label "com.docker.compose.project"}}\t{{.Names}}'` and `ss -Hltn`

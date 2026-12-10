@@ -894,6 +894,27 @@ async function indexableDocuments(client: PoolClient, projectId: string) {
 }
 export const MEMORY_INDEX_SWEEP_MS = 30_000;
 /**
+ * The API runs with Fastify's logger off, so the indexer reports on stderr, one JSON line per
+ * failure, as main.ts does for its own events: that is what `docker compose logs api` shows.
+ */
+function memoryIndexWarning(fields: Record<string, unknown>) {
+  console.warn(JSON.stringify({ event: "memory-index", ...fields }));
+}
+
+function errorFields(error: unknown) {
+  const { status, code } = error as { status?: unknown; code?: unknown };
+  return {
+    ...(status === undefined ? {} : { status }),
+    ...(code === undefined ? {} : { code }),
+    error: error instanceof Error ? error.message : String(error),
+    // fetch() says only "fetch failed": the socket's own reason is in its cause.
+    ...(error instanceof Error && error.cause instanceof Error
+      ? { cause: error.cause.message }
+      : {}),
+  };
+}
+
+/**
  * Every MEMORY_INDEX_SWEEP_MS, each project is reconciled: on (the default), its bank follows its
  * register; switched off, its bank is emptied. One API process at a time per
  * project (an advisory lock); a failure leaves the project for the next sweep.
@@ -933,17 +954,14 @@ export function startMemoryIndexer(
         } catch (error) {
           // A Hindsight outage (a socket error) or a database error has no status: the error
           // itself is logged. Nothing in it is secret: the key travels in a header only.
-          app.log.warn(
-            { err: error, projectId, status: (error as { status?: unknown }).status },
-            "memory index",
-          );
+          memoryIndexWarning({ projectId, ...errorFields(error) });
         } finally {
           client.release();
         }
       }
     } catch (error) {
       // The database is away, or not yet migrated: the next sweep tries again.
-      app.log.warn({ code: (error as { code?: unknown }).code }, "memory index sweep");
+      memoryIndexWarning({ phase: "sweep", ...errorFields(error) });
     } finally {
       running = false;
     }

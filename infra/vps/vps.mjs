@@ -17,6 +17,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -292,6 +293,11 @@ export function writeMemory({ dir, dataDir, provider }, { chown = chownSync, rea
     `${join(dir, "memory.env")} exists; never overwritten`,
   );
   check(!existsSync(join(keyDir, "key")), `${join(keyDir, "key")} exists; never overwritten`);
+  // The data directory is handed to Hindsight's uid: never one that holds anything else.
+  check(
+    !existsSync(dataDir) || readdirSync(dataDir).every((name) => name === "pg0"),
+    `${dataDir} holds something other than pg0; give memory a directory of its own`,
+  );
   writeEnvFiles(dir, { "memory.env": files["memory.env"] });
   writeEnvFiles(keyDir, { key: files.key });
   // Docker may have made it already (root, 0755) for the api mount: it becomes the API's, 0700.
