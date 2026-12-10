@@ -35,6 +35,11 @@ import type { SnapshotStore } from "./storage.js";
 // E10 lot 4 (PROJECT_MEMORY_PLAN.md §4): an agent's suggested extra checks, decided once each.
 // An admitted check runs as its own workflow run, keyed apart from every plan task (a plan key
 // never holds "~"), so the task's views, handovers and proofs never take it for a task attempt.
+// What a check's run is asked: a test of its task run's change, the last commit of the tree it gets
+// (on the pilot, the host's committed candidate), without changing the code it checks.
+export const extraCheckDeliverable = (family: string) =>
+  `Vérification complémentaire (${family}) : ajouter un test qui vérifie le changement du dernier commit, sans modifier le code existant`;
+
 export const extraCheckTaskKey = (taskKey: string, ordinal: number) => `${taskKey}~${ordinal}`;
 
 // Each check holds an equal share of the task's extra-check maximum; with at most maxChecks
@@ -276,7 +281,7 @@ async function admit(
       {
         maxCostEur: hold / 100,
         harness: task.harness,
-        deliverable: `Vérification complémentaire (${check.family})`,
+        deliverable: extraCheckDeliverable(String(check.family)),
         criteria: [String(check.title)],
       },
       revision,
@@ -354,7 +359,8 @@ async function admit(
 export async function extraCheckDtos(c: PoolClient, requestId: string): Promise<E3ExtraCheckDto[]> {
   const { rows } = await c.query(
     `SELECT ec.*,p.task_key AS parent_task_key,p.plan_revision,x.id AS run_id,x.state AS run_state,
-       x.reason AS run_reason,x.queued_at,x.started_at,x.finished_at,x.receipt->>'artifactHash' AS artifact_hash
+       x.reason AS run_reason,x.queued_at,x.started_at,x.finished_at,x.receipt->>'artifactHash' AS artifact_hash,
+       x.receipt->'check' AS test_result
      FROM workflow_extra_checks ec JOIN workflow_runs p ON p.id=ec.parent_run_id
        LEFT JOIN workflow_runs x ON x.extra_check_id=ec.id
      WHERE p.request_id=$1 ORDER BY ec.proposed_at,p.id,ec.ordinal`,
@@ -384,6 +390,9 @@ export async function extraCheckDtos(c: PoolClient, requestId: string): Promise<
           startedAt: iso(row.started_at),
           finishedAt: iso(row.finished_at),
           artifactHash: row.artifact_hash ?? null,
+          test: row.test_result
+            ? { exitCode: row.test_result.exitCode, durationMs: row.test_result.durationMs }
+            : null,
         }
       : null,
   }));

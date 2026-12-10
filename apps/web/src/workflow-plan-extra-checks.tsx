@@ -2,6 +2,7 @@ import {
   type E3ExtraCheckDto,
   type E3ExtraCheckFamily,
   E3ExtraCheckFamilySchema,
+  E3ExtraCheckReasonSchema,
   type E3ExtraChecks,
   E3ExtraChecksLimits,
   type E3PlanPayload,
@@ -195,6 +196,12 @@ export function ExtraChecksField({
   );
 }
 
+// A reason this page does not know yet (a newer server) reads as the generic one.
+const reasonLabel = (reason: string | null) => {
+  const known = E3ExtraCheckReasonSchema.safeParse(reason);
+  return t(`suggestedChecks.reason.${known.success ? known.data : "UNAVAILABLE"}`);
+};
+
 /**
  * E10 lot 4: the checks a task run's agent suggested for its candidate, each decided once. An
  * admitted one shows its run; one left to the team says why in plain words, and how to run it:
@@ -212,9 +219,13 @@ export function SuggestedChecks({
     (check.planRevision === plan?.revision &&
       plan.payload.tasks.find((task) => task.key === check.taskKey)?.title) ||
     check.taskKey;
-  // A cancelled request takes no new plan version: the hint is for the others only.
+  // A cancelled request, or one at its run limit, gains nothing from a new plan version: the hint
+  // is for the others only.
   const amendable = checks.some(
-    (check) => check.decision === "proposed" && check.reason !== "REQUEST_CANCELLED",
+    (check) =>
+      check.decision === "proposed" &&
+      check.reason !== "REQUEST_CANCELLED" &&
+      check.reason !== "LIMIT_EXCEEDED",
   );
   return (
     <section className="plan-retained-recette" aria-label={t("suggestedChecks.title")}>
@@ -229,12 +240,16 @@ export function SuggestedChecks({
               {check.decision === "pending"
                 ? t("suggestedChecks.pending")
                 : check.decision === "proposed"
-                  ? t("suggestedChecks.proposed", {
-                      reason: t(`suggestedChecks.reason.${check.reason ?? "UNAVAILABLE"}`),
-                    })
+                  ? t("suggestedChecks.proposed", { reason: reasonLabel(check.reason) })
                   : t("suggestedChecks.admitted", {
                       state: t(`suggestedChecks.run.${check.run?.state ?? "queued"}`),
                     })}
+              {check.run?.test &&
+                ` · ${
+                  check.run.test.exitCode === 0
+                    ? t("suggestedChecks.testPassed")
+                    : t("suggestedChecks.testFailed")
+                }`}
             </span>
           </li>
         ))}

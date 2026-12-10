@@ -26,6 +26,7 @@ import {
   assurance,
   client,
   exerciseBundle,
+  exerciseCandidate,
   fakeGo,
   installPilotLauncher,
   metered,
@@ -469,10 +470,217 @@ async function exercise() {
   };
 }
 
+/**
+ * D82 (E10 lot 4): a launch with --extra-checks, on its own lot and stack once the first one has
+ * stopped. The owner admits the task run; its finished candidate's suggested unit check is then
+ * admitted by the server on its own, within the plan's envelope, and driven on that candidate.
+ * The drive is the lab's (no VM): it writes the task's patch, then the check's test, and answers
+ * the test's result as the host's sandbox would.
+ */
+async function extraChecks() {
+  const dir = await privateDir("crewmunk-e4-checks-");
+  const module = await import(pathToFileURL(await installPilotLauncher(dir)).href);
+  const bundled = await exerciseBundle(dir);
+  const security = path.join(await privateDir("crewmunk-fake-security-"), "security");
+  await writeFile(security, `#!/bin/sh\nprintf '%s\\n' '${KEY}'\n`, { mode: 0o700 });
+  const stateRoot = await privateRoot(t);
+  const attestation = path.join(await privateDir("crewmunk-attest-"), "attestation.json");
+  const attest = (evidenceRef) =>
+    writeFile(
+      attestation,
+      JSON.stringify({
+        admission: { ...admission(Date.now()), evidenceRef },
+        costAssurance: assurance(),
+      }),
+      { mode: 0o600 },
+    );
+  await attest("review-launch");
+  const go = await fakeGo(t, stateRoot);
+  const candidates = path.join(await privateDir("crewmunk-candidates-"), "candidates");
+  const task = await exerciseCandidate(bundled);
+  let session;
+  const api = async (info, method, route, body) => {
+    const response = await fetch(`${info.apiOrigin}${route}`, {
+      method,
+      headers: {
+        origin: info.webOrigin,
+        "x-crewmunk-csrf": "1",
+        "x-crewmunk-project-representation": "3",
+        ...(session && { cookie: session }),
+        ...(body && { "content-type": "application/json" }),
+      },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+    return { status: response.status, headers: response.headers, body: await response.json() };
+  };
+  let pending;
+  let failed;
+  const log = console.log;
+  console.log = (...args) => {
+    log(...args);
+    if (!pending || !String(args[0]).includes("driver waiting")) return;
+    const next = pending;
+    pending = undefined;
+    setTimeout(
+      () =>
+        void next().catch((error) => {
+          failed ??= error;
+          void host.stop();
+        }),
+      200,
+    );
+  };
+  t.after(async () => {
+    console.log = log;
+  });
+  const asked = [];
+  let seen;
+  // What the owner's page and the database show once the check ended, before the stack stops.
+  const serverSide = async (info) => {
+    for (const end = Date.now() + 15000; Date.now() < end; ) {
+      const { body } = await api(info, "GET", info.requests[0].path);
+      const run = body.request?.extraChecks?.[0]?.run;
+      if (run && !["queued", "running"].includes(run.state)) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const { body: view } = await api(info, "GET", info.requests[0].path);
+    const context = JSON.parse(await readFile(info.contextPath, "utf8"));
+    const { pool } = createDatabase(context.databaseUrl);
+    try {
+      const { rows: held } = await pool.query(
+        `SELECT budget_reserved_cents AS hold, execution_mode AS mode FROM workflow_runs
+         WHERE extra_check_id IS NOT NULL`,
+      );
+      return { view, held };
+    } finally {
+      await pool.end();
+    }
+  };
+  const host = await module.startGoPilotHost(
+    [
+      "--exercise-bundle",
+      bundled.bundle,
+      "--exercise-base",
+      bundled.base,
+      "--checkout",
+      ROOT,
+      "--state-root",
+      stateRoot,
+      "--attestation",
+      attestation,
+      "--extra-checks",
+    ],
+    {
+      getKey: module.keychainKey({ security }),
+      fixture: go.fixture,
+      candidates,
+      async confirm(info) {
+        asked.push(info.phase);
+        // After the one check of the plan's envelope, the owner reads the request, then stops.
+        if (asked.length > 2) {
+          seen = await serverSide(info);
+          await host.stop();
+          return;
+        }
+        await attest(`review-${asked.length}`);
+        if (info.phase !== "first") return;
+        pending = async () => {
+          const { identities } = JSON.parse(await readFile(info.fixturePath, "utf8"));
+          const login = await api(info, "POST", "/api/e1/login", {
+            email: identities.a.email,
+            password: identities.a.password,
+          });
+          session = login.headers
+            .getSetCookie()
+            .map((item) => item.split(";", 1)[0])
+            .join("; ");
+          const { body: view } = await api(info, "GET", info.requests[0].path);
+          const run = await api(info, "POST", `${info.requests[0].path}/tasks/pilot/runs`, {
+            requestKey: crypto.randomUUID(),
+            expectedVersion: view.request.version,
+            planRevision: view.request.plan.revision,
+            basisHash: view.request.approvalBasisHash,
+          });
+          assert.equal(run.status, 202, `admission ${run.body.error?.code}`);
+        };
+      },
+      async drive({ baseUrl, capability, attemptId, check, exercise: checked }) {
+        const response = await client(baseUrl.replace(/\/v1$/, ""), capability)(metered);
+        assert.equal(response.status, 200, "the relayed call");
+        const made = check
+          ? await exerciseCandidate(checked, async (work) => {
+              await writeFile(path.join(work, "test/check.test.js"), "// the agent's test\n");
+            })
+          : task;
+        await writeFile(path.join(dir, `candidate-${attemptId}.patch`), made.patch, {
+          mode: 0o600,
+        });
+        return {
+          guestBridgeRequests: 1,
+          hostBridgeReceipts: 1,
+          candidate: made.candidate,
+          ...(check
+            ? {
+                check: {
+                  exitCode: 0,
+                  durationMs: 700,
+                  resources: { cpus: 2, memoryMiB: 1024, network: "none" },
+                },
+              }
+            : { extraChecks: [module.SUGGESTED_CHECK] }),
+        };
+      },
+    },
+  );
+  t.after(() => host.stop());
+  const info = host.info;
+  const receipts = await host.attempts;
+  if (failed) throw failed;
+  assert.deepEqual(asked, ["first", "check", "check"], "one task run, one check, then stopped");
+  const [parent, check] = receipts;
+  assert.equal(receipts.length, 2);
+  assert.equal(parent.attemptStatus, "finished");
+  assert.equal(check.attemptStatus, "finished");
+  assert.equal(check.check.parentRunId, parent.attemptId);
+  assert.equal(check.check.exitCode, 0);
+  // The server admitted it on its own (no POST for it), within the envelope, and kept its result.
+  const { view, held } = seen;
+  assert.deepEqual(
+    view.request.extraChecks.map(({ decision, reason, family, run }) => ({
+      decision,
+      reason,
+      family,
+      run: run && { id: run.id, state: run.state, test: run.test },
+    })),
+    [
+      {
+        decision: "admitted",
+        reason: null,
+        family: "unit",
+        run: { id: check.attemptId, state: "completed", test: { exitCode: 0, durationMs: 700 } },
+      },
+    ],
+  );
+  assert.deepEqual(
+    view.request.runs.map(({ id }) => id),
+    [parent.attemptId],
+    "the check's run stays apart from the task's runs",
+  );
+  assert.deepEqual(held, [{ hold: 100, mode: "e4-go-pilot" }], "the envelope's EUR 1.00 per check");
+  assert.equal(await host.stop(), 0, "the stack stopped cleanly");
+  return { taskRuns: 1, checks: 1, checkAdmittedBy: "server", testExitCode: check.check.exitCode };
+}
+
 let result;
 let failure;
 try {
   result = await exercise();
+  if (!MEMORY) {
+    // The first launch's stack is gone; the second one takes the same ports.
+    for (const step of cleanups.splice(0).reverse()) await step().catch(() => {});
+    result = { ...result, extraChecks: await extraChecks() };
+  }
 } catch (error) {
   failure = error;
 }

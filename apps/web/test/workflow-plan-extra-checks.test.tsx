@@ -216,6 +216,7 @@ test("E10-UI-14 the run panel shows each suggested check, its decision and why i
         startedAt: "2026-12-09T20:00:02.000Z",
         finishedAt: "2026-12-09T20:00:03.000Z",
         artifactHash: "b".repeat(64),
+        test: null,
       },
     }),
     check({
@@ -271,4 +272,50 @@ test("E10-UI-14 the run panel shows each suggested check, its decision and why i
   expect(
     renderToStaticMarkup(<SuggestedChecks checks={checks} plan={authorized.plan} />),
   ).toContain("Left to the team: the plan does not allow this kind of check");
+});
+
+test("E10-UI-15 a pilot check says whether its test passes; an unknown reason reads plainly", () => {
+  lang("fr");
+  const base: E3ExtraCheckDto = {
+    id: "88888888-8888-4888-8888-888888888891",
+    taskKey: plan.tasks[0].key,
+    planRevision: 2,
+    parentRunId: "88888888-8888-4888-8888-888888888890",
+    ordinal: 1,
+    family: "unit",
+    title: "Le total reste juste",
+    source: null,
+    testSha256: null,
+    proposedAt: "2026-12-10T08:00:00.000Z",
+    decision: "admitted",
+    reason: null,
+    settingsRevision: 2,
+    run: {
+      id: "88888888-8888-4888-8888-888888888892",
+      state: "completed",
+      reason: null,
+      queuedAt: "2026-12-10T08:00:01.000Z",
+      startedAt: "2026-12-10T08:00:02.000Z",
+      finishedAt: "2026-12-10T08:03:00.000Z",
+      artifactHash: "c".repeat(64),
+      test: { exitCode: 0, durationMs: 4200 },
+    },
+  };
+  const run = base.run as NonNullable<E3ExtraCheckDto["run"]>;
+  const html = (checks: E3ExtraCheckDto[]) =>
+    renderToStaticMarkup(<SuggestedChecks checks={checks} plan={authorized.plan} />);
+  expect(html([base])).toContain(
+    "Admise dans l’enveloppe du plan approuvé : terminée · le test passe",
+  );
+  expect(html([{ ...base, run: { ...run, test: { exitCode: 1, durationMs: 900 } } }])).toContain(
+    "terminée · le test échoue",
+  );
+  // A reason from a newer server reads as the generic words.
+  expect(
+    html([{ ...base, decision: "proposed", reason: "NEW_REASON" as never, run: null }]),
+  ).toContain("Laissée à l’équipe : elle n’a pas pu être lancée");
+  // At the run limit, a new plan version would not help: no hint to amend.
+  const limit = html([{ ...base, decision: "proposed", reason: "LIMIT_EXCEEDED", run: null }]);
+  expect(limit).toContain("la demande a atteint son nombre maximal d’exécutions");
+  expect(limit).not.toContain("repasse par l’approbation");
 });

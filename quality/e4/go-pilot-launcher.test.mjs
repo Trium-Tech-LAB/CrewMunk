@@ -1912,3 +1912,342 @@ test("RT-LAUNCH-04 a launch names the exercise, and its finished run's candidate
   assert.equal(bareGit(candidates, "remote"), "");
   assert.equal(await host.stop(), 0);
 });
+
+// D82: a finished task run as this host keeps it: its receipt in the lot, its patch beside the
+// bundle and its candidate committed in the candidates repository.
+async function finishedParent(t, { dir, exercise, module }, receiptOver = {}) {
+  const stateRoot = await privateRoot(t);
+  const candidates = path.join(await privateDir(t, "crewmunk-candidates-"), "candidates");
+  const { patch, candidate } = await exerciseCandidate(exercise);
+  const parentRunId = randomUUID();
+  await writeFile(path.join(dir, `candidate-${parentRunId}.patch`), patch, { mode: 0o600 });
+  const kept = await module.commitCandidate({
+    candidates,
+    exercise,
+    runId: parentRunId,
+    candidate,
+  });
+  await writeFile(
+    path.join(stateRoot, `go-pilot-receipt-${parentRunId}.json`),
+    JSON.stringify({
+      attemptId: parentRunId,
+      attemptStatus: "finished",
+      candidate,
+      ...receiptOver,
+    }),
+    { mode: 0o600 },
+  );
+  return { stateRoot, candidates, parentRunId, kept, candidate };
+}
+const checkStart = (parentRunId, deadline = Date.now() + 9 * 60000) => ({
+  runId: randomUUID(),
+  deadline,
+  check: { parentRunId, family: "unit", title: "Le total reste juste" },
+});
+
+test("D82-LAUNCH-01 a check run starts on its task run's committed candidate, or not at all", async (t) => {
+  const installation = await install(t);
+  const { dir, exercise, module } = installation;
+  const parent = await finishedParent(t, installation);
+  const runs = new Map();
+  const prepare = module.prepareCheck({
+    stateRoot: parent.stateRoot,
+    exercise,
+    candidates: parent.candidates,
+    runs,
+  });
+  const start = checkStart(parent.parentRunId);
+  const { attemptTimeoutMs, exercise: checked } = await prepare(start);
+  // The check's 9 minutes less the run-start key read and the margin.
+  assert.ok(attemptTimeoutMs <= 9 * 60000 - KEYCHAIN_TIMEOUT_MS - 2000, `${attemptTimeoutMs}`);
+  assert.ok(attemptTimeoutMs > 9 * 60000 - KEYCHAIN_TIMEOUT_MS - 4000, `${attemptTimeoutMs}`);
+  assert.deepEqual(checked, {
+    bundle: path.join(dir, `check-${start.runId}.bundle`),
+    base: parent.kept.commit,
+  });
+  assert.equal((await stat(checked.bundle)).mode & 0o777, 0o600);
+  assert.deepEqual(runs.get(start.runId), checked);
+  // The check bundle holds main only, at the committed candidate, whose parent is the base.
+  const empty = await privateDir(t, "crewmunk-check-verify-");
+  bareGit(empty, "init", "-q", "--bare");
+  assert.deepEqual(
+    bareGit(empty, "bundle", "list-heads", checked.bundle).trim().split("\n").sort(),
+    [`${parent.kept.commit} HEAD`, `${parent.kept.commit} refs/heads/main`],
+  );
+  const refusedWith = (promise) =>
+    promise.then(
+      () => "PREPARED",
+      (error) => error.message,
+    );
+  // A task run's start, a run this host never finished, a deadline the check cannot use.
+  assert.equal(
+    await refusedWith(prepare({ ...start, runId: randomUUID(), check: undefined })),
+    "E4_HOST_CHECK_EXPECTED",
+  );
+  assert.equal(
+    await refusedWith(prepare(checkStart(randomUUID()))),
+    "E4_HOST_CANDIDATE_UNAVAILABLE",
+  );
+  assert.equal(
+    await refusedWith(prepare(checkStart(parent.parentRunId, Date.now() + 60000))),
+    "E4_HOST_CHECK_DEADLINE_TOO_SHORT",
+  );
+  // A receipt that is not a finished task run's with this candidate.
+  for (const over of [
+    { attemptStatus: "cancelled" },
+    { candidate: null },
+    { check: { exitCode: 0 } },
+    { candidate: { ...parent.candidate, baseSha: "a".repeat(40) } },
+  ]) {
+    const other = await finishedParent(t, installation, over);
+    const label = `D82-LAUNCH-01 ${JSON.stringify(over).slice(0, 60)}`;
+    assert.equal(
+      await refusedWith(
+        module.prepareCheck({ ...other, exercise, runs })(checkStart(other.parentRunId)),
+      ),
+      "E4_HOST_CANDIDATE_UNAVAILABLE",
+      label,
+    );
+  }
+  // A candidate branch moved to another tree, or a patch changed beside the bundle.
+  const moved = await finishedParent(t, installation);
+  const tree = bareGit(moved.candidates, "rev-parse", `${exercise.base}^{tree}`).trim();
+  const other = execFileSync(
+    "/usr/bin/git",
+    ["-C", moved.candidates, "commit-tree", tree, "-p", exercise.base, "-m", "other"],
+    {
+      encoding: "utf8",
+      env: {
+        PATH: "/usr/bin:/bin",
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_AUTHOR_NAME: "x",
+        GIT_AUTHOR_EMAIL: "x@example.invalid",
+        GIT_COMMITTER_NAME: "x",
+        GIT_COMMITTER_EMAIL: "x@example.invalid",
+      },
+    },
+  ).trim();
+  bareGit(moved.candidates, "update-ref", `refs/heads/crewmunk/${moved.parentRunId}`, other);
+  assert.equal(
+    await refusedWith(
+      module.prepareCheck({ ...moved, exercise, runs })(checkStart(moved.parentRunId)),
+    ),
+    "E4_HOST_CANDIDATE_UNAVAILABLE",
+  );
+  const changed = await finishedParent(t, installation);
+  await writeFile(path.join(dir, `candidate-${changed.parentRunId}.patch`), "x", {
+    mode: 0o600,
+  }).catch(() => {});
+  await rm(path.join(dir, `candidate-${changed.parentRunId}.patch`));
+  assert.equal(
+    await refusedWith(
+      module.prepareCheck({ ...changed, exercise, runs })(checkStart(changed.parentRunId)),
+    ),
+    "E4_HOST_CANDIDATE_UNAVAILABLE",
+  );
+  // No refused check leaves a bundle behind.
+  assert.deepEqual(
+    (await readdir(dir)).filter((name) => name.startsWith("check-")),
+    [`check-${start.runId}.bundle`],
+  );
+});
+
+test("D82-LAUNCH-02 a task run's drive suggests its check; a check run's drive runs its test in the sandbox", async (t) => {
+  const installation = await install(t);
+  const { dir, exercise, module } = installation;
+  const parent = await finishedParent(t, installation);
+  const runs = new Map();
+  const start = checkStart(parent.parentRunId);
+  const { exercise: checked } = await module.prepareCheck({
+    stateRoot: parent.stateRoot,
+    exercise,
+    candidates: parent.candidates,
+    runs,
+  })(start);
+  // The agent's test, on the committed candidate.
+  const { patch, candidate } = await exerciseCandidate(checked, async (work) => {
+    await writeFile(path.join(work, "test/check.test.js"), 'import test from "node:test";\n');
+  });
+  const fake = path.join(dir, "fake-check-recipe.mjs");
+  await writeFile(
+    fake,
+    `import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+const PATCH = Buffer.from(${JSON.stringify(patch.toString("base64"))}, "base64");
+const CANDIDATE = ${JSON.stringify(candidate)};
+let input = "";
+process.stdin.on("data", (chunk) => { input += chunk; });
+process.stdin.on("end", () => {
+  const env = process.env;
+  writeFileSync(env.CREWMUNK_CANDIDATE_PATCH, PATCH, { flag: "wx", mode: 0o600 });
+  console.log(JSON.stringify({ pilotRun: { attemptId: JSON.parse(input).attemptId }, scopeChecked: true,
+    task: { bundle: env.CREWMUNK_EXERCISE_BUNDLE, base: env.CREWMUNK_EXERCISE_BASE },
+    realTask: { briefSha256: createHash("sha256").update(env.CREWMUNK_TASK_BRIEF).digest("hex"), completedEdits: 1 },
+    candidate: CANDIDATE, pilotBridge: { guestBridgeRequests: 2, hostBridgeReceipts: 2, allDelivered: true } }));
+});
+`,
+  );
+  const results = path.join(dir, "results");
+  await mkdir(results, { mode: 0o700 });
+  const seen = [];
+  const recette = async (input) => {
+    seen.push(input);
+    return {
+      exitCode: 0,
+      durationMs: 1200,
+      resources: { cpus: 2, memoryMiB: 1024, network: "none" },
+    };
+  };
+  const sandbox = {
+    baseUrl: "http://127.0.0.1:43123/v1",
+    capability: "c".repeat(43),
+    attemptId: start.runId,
+    deadline: Date.now() + 1000,
+    signal: new AbortController().signal,
+    brief: BRIEF,
+    briefSha256: BRIEF_SHA256,
+    phase: "check",
+    contextPath: "/private/tmp/e3/context.json",
+    check: start.check,
+  };
+  const checkDrive = module.dispatchDrive("/checkout", {
+    command: [process.execPath, fake],
+    results,
+    exercise: checked,
+    recette,
+  });
+  assert.deepEqual(await checkDrive(sandbox), {
+    guestBridgeRequests: 2,
+    hostBridgeReceipts: 2,
+    candidate,
+    check: {
+      exitCode: 0,
+      durationMs: 1200,
+      resources: { cpus: 2, memoryMiB: 1024, network: "none" },
+    },
+  });
+  const result = JSON.parse(await readFile(path.join(results, `harness-${start.runId}.json`)));
+  assert.deepEqual(result.task, { bundle: checked.bundle, base: checked.base });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].bundle, checked.bundle);
+  assert.equal(seen[0].base, checked.base);
+  assert.deepEqual(seen[0].patch, patch);
+  assert.equal(seen[0].runId, start.runId);
+  assert.equal(seen[0].outputFile, path.join(results, `check-${start.runId}.out`));
+  // A task run's drive, with the opt-in, suggests the one unit check; without it, none.
+  const taskRun = { ...sandbox, attemptId: randomUUID(), phase: "first", check: undefined };
+  const suggesting = module.dispatchDrive("/checkout", {
+    command: [process.execPath, fake],
+    results,
+    exercise: checked,
+    suggest: true,
+    recette: () => assert.fail("a task run runs no test"),
+  });
+  const reported = await suggesting(taskRun);
+  assert.deepEqual(reported.extraChecks, [module.SUGGESTED_CHECK]);
+  assert.equal(reported.check, undefined);
+  assert.equal(module.SUGGESTED_CHECK.family, "unit");
+  assert.ok(Buffer.byteLength(module.SUGGESTED_CHECK.title) <= 200);
+});
+
+test("D82-LAUNCH-03 --extra-checks: the stack is told, and the server's check of a finished run is driven on its candidate", async (t) => {
+  const { dir, exercise, module } = await install(t);
+  // The fake stack's second connection is the check of the first run, as the server sends it.
+  const stack = FAKE_STACK.replace(
+    "let connections = 0;",
+    "let connections = 0; let parentRunId;",
+  ).replace(
+    `  write({ type: "start", runId: randomUUID(), taskKey: "pilot", planHash: "e".repeat(64),`,
+    `  const runId = randomUUID();
+  if (connections === 1) parentRunId = runId;
+  socket.on("data", (chunk) => { for (const line of chunk.split("\\n").filter(Boolean)) { const f = JSON.parse(line); if (f.type === "finished" || f.type === "stopped") log("./finished.log", f); } });
+  write({ type: "start", runId, taskKey: "pilot", planHash: "e".repeat(64),
+    ...(connections > 1 && { check: { parentRunId, family: "unit", title: "Le total reste juste" } }),`,
+  );
+  const checkout = await fakeCheckout(t, stack);
+  const stateRoot = await privateRoot(t);
+  const file = await attestation(t);
+  const go = await fakeGo(t, stateRoot);
+  const candidates = path.join(await privateDir(t, "crewmunk-candidates-"), "candidates");
+  const { patch, candidate } = await exerciseCandidate(exercise);
+  const asked = [];
+  const host = await module.startGoPilotHost(
+    [...args({ checkout, stateRoot, file }), "--extra-checks"],
+    {
+      getKey: () => KEY,
+      fixture: go.fixture,
+      candidates,
+      async confirm({ phase }) {
+        asked.push(phase);
+        // One check, then the owner stops the launch.
+        if (asked.length > 2) {
+          await host.stop();
+          return;
+        }
+        await writeFresh(file, `review-${asked.length}`);
+      },
+      async drive({ baseUrl, capability, attemptId, check, exercise: checked }) {
+        const response = await client(baseUrl.replace(/\/v1$/, ""), capability)(metered);
+        assert.equal(response.status, 200);
+        if (!check) {
+          await writeFile(path.join(dir, `candidate-${attemptId}.patch`), patch, { mode: 0o600 });
+          return {
+            guestBridgeRequests: 1,
+            hostBridgeReceipts: 1,
+            candidate,
+            extraChecks: [module.SUGGESTED_CHECK],
+          };
+        }
+        const test = await exerciseCandidate(checked, async (work) => {
+          await writeFile(path.join(work, "test/check.test.js"), "// check\n");
+        });
+        await writeFile(path.join(dir, `candidate-${attemptId}.patch`), test.patch, {
+          mode: 0o600,
+        });
+        return {
+          guestBridgeRequests: 1,
+          hostBridgeReceipts: 1,
+          candidate: test.candidate,
+          check: {
+            exitCode: 0,
+            durationMs: 900,
+            resources: { cpus: 2, memoryMiB: 1024, network: "none" },
+          },
+        };
+      },
+    },
+  );
+  const receipts = await host.attempts;
+  assert.deepEqual(
+    (await lines(path.join(checkout, "quality/e3/stack.log")))[0].env,
+    stackEnv("CREWMUNK_E4_PILOT_EXTRA_CHECKS"),
+  );
+  assert.equal(receipts.length, 2);
+  const [task, check] = receipts;
+  assert.equal(task.attemptStatus, "finished");
+  assert.equal(check.attemptStatus, "finished");
+  assert.deepEqual(check.check, {
+    parentRunId: task.attemptId,
+    family: "unit",
+    testSha256: check.candidate.diffSha256,
+    exitCode: 0,
+    durationMs: 900,
+    resources: { cpus: 2, memoryMiB: 1024, network: "none" },
+  });
+  // The task run's suggestion reached the server with its receipt; the check's test is committed
+  // on the task run's candidate, and its bundle is gone.
+  const finished = await lines(path.join(checkout, "quality/e3/finished.log"));
+  assert.deepEqual(finished[0].extraChecks, [module.SUGGESTED_CHECK]);
+  assert.equal(finished[1].receipt.check.exitCode, 0);
+  assert.equal(
+    bareGit(candidates, "rev-parse", `crewmunk/${check.attemptId}^`).trim(),
+    bareGit(candidates, "rev-parse", `crewmunk/${task.attemptId}`).trim(),
+  );
+  assert.deepEqual(
+    (await readdir(dir)).filter((name) => name.startsWith("check-")),
+    [],
+  );
+  assert.deepEqual(asked, ["first", "check", "check"]);
+  await host.stop();
+});
