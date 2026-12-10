@@ -255,16 +255,20 @@ export class WorkflowAdmissions {
   async decideExtraChecks(c: PoolClient, assertHealthy: () => void) {
     const now = Date.now();
     for (const [id, until] of this.stuckChecks) if (until < now) this.stuckChecks.delete(id);
+    // A check that must wait holds back the later ones of its project in this pass, so a later
+    // suggestion never takes the credit or the slot ahead of an earlier one.
+    const waiting = new Set<string>();
     for (const pending of await pendingExtraChecks(
       c,
       [...this.stuckChecks.keys()],
       extraCheckScope(this.pilot),
     )) {
+      if (waiting.has(pending.projectId)) continue;
       assertHealthy();
       await c.query("BEGIN");
       try {
         await c.query("SET LOCAL lock_timeout='500ms'; SET LOCAL statement_timeout='500ms'");
-        await decideExtraCheck(c, pending, {
+        const decided = await decideExtraCheck(c, pending, {
           s: this.s,
           store: this.store,
           boss: this.boss,
@@ -273,9 +277,11 @@ export class WorkflowAdmissions {
         });
         assertHealthy();
         await c.query("COMMIT");
+        if (!decided) waiting.add(pending.projectId);
       } catch (error) {
         await c.query("ROLLBACK");
         assertHealthy();
+        waiting.add(pending.projectId);
         // A lock or statement timeout leaves the check pending for the next sweep. Any other
         // failure sets this one check aside for a while, so it never starves the plan sweep
         // that follows (PR 25 review); it stays pending, never decided by an error.
