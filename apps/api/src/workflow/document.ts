@@ -924,7 +924,7 @@ function errorFields(error: unknown) {
 
 /**
  * Every MEMORY_INDEX_SWEEP_MS, each project is reconciled: on (the default), its bank follows its
- * register; switched off, its bank is emptied. One API process at a time per
+ * register; switched off, its bank is deleted as a whole. One API process at a time per
  * project (an advisory lock); a failure leaves the project for the next sweep.
  */
 export function startMemoryIndexer(

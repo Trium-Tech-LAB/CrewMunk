@@ -20,6 +20,11 @@ export interface MemoryIndex {
   retain(bank: string, document: MemoryIndexDocument): Promise<void>;
   /** Deletes one document; one already gone is not an error. */
   remove(bank: string, documentId: string): Promise<void>;
+  /**
+   * Deletes the whole bank: its documents and everything Hindsight derived from them (facts,
+   * entities, observations). An absent bank is not an error.
+   */
+  dropBank(bank: string): Promise<void>;
   /** The document ids that answer the query, best first, without repeats. */
   recall(bank: string, query: string): Promise<string[]>;
   /** The model provider the deployment named at install (`none`: no model call), if any. */
@@ -224,6 +229,11 @@ export function hindsightIndex(
     async remove(bank, documentId) {
       await call("DELETE", `${bankPath(bank)}/documents/${encodeURIComponent(documentId)}`);
     },
+    async dropBank(bank) {
+      // A synchronous cascade over everything the bank holds: the retain bound, not recall's.
+      await call("DELETE", bankPath(bank), { timeoutMs: RETAIN_TIMEOUT_MS });
+      ensured.delete(bank);
+    },
     async recall(bank, query) {
       const answer = (await call("POST", `${bankPath(bank)}/memories/recall`, {
         body: { query, budget: "low", max_tokens: 4096, types: ["world", "experience"] },
@@ -239,8 +249,8 @@ export function hindsightIndex(
 
 /**
  * Brings a project's bank to what its register holds now: deletes what is no longer an accepted
- * reference of an open request (or every document, the project switched off), then retains what
- * is missing. It reads the register, never an event log, so a replayed or late event cannot bring
+ * reference of an open request, then retains what is missing; switched off, or holding no accepted
+ * decision, the bank is deleted as a whole. It reads the register, never an event log, so a replayed or late event cannot bring
  * a withdrawn source back, and after a restore it rebuilds the bank from what is still there.
  */
 export async function reconcileProject(
@@ -249,6 +259,15 @@ export async function reconcileProject(
   wanted: MemoryIndexDocument[],
 ) {
   const bank = bankOf(projectId);
+  if (wanted.length === 0) {
+    // Switched off, or nothing accepted any more: the bank goes as a whole, so nothing derived
+    // from its documents stays behind. It is dropped without being listed first: a bank emptied
+    // document by document (by an earlier version, or one past the listing cap) still holds what
+    // Hindsight derived from them, and an absent bank answers 404, which is not an error. That
+    // is one request per sweep, as the listing was.
+    await index.dropBank(bank);
+    return { dropped: true as const, retained: 0 };
+  }
   const held = new Set(await index.documents(bank));
   const keep = new Set(wanted.map(documentIdOf));
   let removed = 0;

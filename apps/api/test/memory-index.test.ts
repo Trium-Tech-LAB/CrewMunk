@@ -61,6 +61,10 @@ async function fakeHindsight({ hang = false, status = 200 } = {}) {
     }
     const documents = banks.get(bank);
     if (!documents) return res.writeHead(404).end();
+    if (req.method === "DELETE" && rest === "") {
+      banks.delete(bank);
+      return json({ success: true });
+    }
     if (req.method === "GET" && rest === "/documents") {
       const limit = Number(url.searchParams.get("limit"));
       const offset = Number(url.searchParams.get("offset"));
@@ -174,10 +178,48 @@ it("E10-H2-03 reconciling follows the register: a withdrawn or superseded source
   // Replaying the same register (a late event, a second API process) changes nothing.
   expect(await reconcileProject(index, PROJECT, next)).toEqual({ removed: 0, retained: 0 });
   expect(hindsight.seen.slice(calls).map((s) => s.method)).toEqual(["GET"]);
-  // Switched off: the bank is emptied, and anything foreign to the register goes with it.
+  // Switched off: the bank is deleted, and anything foreign to the register goes with it.
   hindsight.banks.get(bankOf(PROJECT))?.set("written-by-hand", "x");
-  expect(await reconcileProject(index, PROJECT, [])).toEqual({ removed: 3, retained: 0 });
+  const before = hindsight.seen.length;
+  expect(await reconcileProject(index, PROJECT, [])).toEqual({ dropped: true, retained: 0 });
   expect(await index.documents(bankOf(PROJECT))).toEqual([]);
+  // In one call, the bank as a whole: what Hindsight derived from the documents goes too.
+  const bankUrl = `/v1/default/banks/${bankOf(PROJECT)}`;
+  expect(
+    hindsight.seen
+      .slice(before)
+      .filter((s) => s.method === "DELETE")
+      .map((s) => s.url),
+  ).toEqual([bankUrl]);
+  expect(hindsight.banks.has(bankOf(PROJECT))).toBe(false);
+  // Already absent: the next sweep asks again, Hindsight answers 404, and that is no error.
+  const again = hindsight.seen.length;
+  expect(await reconcileProject(index, PROJECT, [])).toEqual({ dropped: true, retained: 0 });
+  expect(hindsight.seen.slice(again).map((s) => `${s.method} ${s.url}`)).toEqual([
+    `DELETE ${bankUrl}`,
+  ]);
+  // A bank that lists no document but still exists (emptied one document at a time by an
+  // earlier version: Hindsight keeps what it derived) is dropped too.
+  hindsight.banks.set(bankOf(PROJECT), new Map());
+  await reconcileProject(index, PROJECT, []);
+  expect(hindsight.banks.has(bankOf(PROJECT))).toBe(false);
+  // Switched on again: the bank comes back.
+  expect(await reconcileProject(index, PROJECT, [doc(1)])).toEqual({ removed: 0, retained: 1 });
+  expect(await index.documents(bankOf(PROJECT))).toEqual([documentIdOf(doc(1))]);
+});
+
+it("E10-H2-11 a bank past the listing cap still empties when switched off, and stops a reconcile otherwise", async () => {
+  const hindsight = await fakeHindsight();
+  const index = hindsightIndex({ origin: hindsight.origin });
+  hindsight.banks.set(
+    bankOf(PROJECT),
+    new Map(Array.from({ length: 10_001 }, (_, n) => [`foreign-${n}`, "x"])),
+  );
+  await expect(reconcileProject(index, PROJECT, [doc(1)])).rejects.toMatchObject({
+    status: "too_many",
+  });
+  expect(await reconcileProject(index, PROJECT, [])).toEqual({ dropped: true, retained: 0 });
+  expect(hindsight.banks.has(bankOf(PROJECT))).toBe(false);
 });
 
 it("E10-H2-04 a restore on either side is repaired from the register, without a restart", async () => {
