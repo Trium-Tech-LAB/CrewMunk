@@ -378,7 +378,7 @@ const receipt = await runForgeLab("iris-project-maps", async (config, pool, clea
     // the list, then Usage and Settings.
     await tabFrom(page, "Travail", ["Revue"]);
     // D46 L9: under 760 px the other projects and the last line wait in the sheet behind the project
-    // button, so the row of tabs goes from Review straight to Usage.
+    // button, so the row of tabs goes from Review straight to Apps (P3 lot A), then Usage.
     if (!mobile) {
       const create = stop(page, "(?:Nouveau projet|Rejoindre un projet)");
       for (
@@ -389,7 +389,7 @@ const receipt = await runForgeLab("iris-project-maps", async (config, pool, clea
         await page.keyboard.press("Tab");
       await expect(create).toBeFocused();
     }
-    await tabThrough(page, ["Usage", "Paramètres"]);
+    await tabThrough(page, ["Apps", "Usage", "Paramètres"]);
     await context?.close();
   }
   await verifyIsolation(config, pool, data);
