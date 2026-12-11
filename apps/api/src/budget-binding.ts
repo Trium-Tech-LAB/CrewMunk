@@ -110,7 +110,7 @@ async function bind(
   const {
     rows: [bound],
   } = await c.query<{ account_cap_id: string }>(
-    "SELECT account_cap_id FROM workflow_budget_bindings WHERE project_id=$1 AND revoked_at IS NULL",
+    "SELECT account_cap_id FROM workflow_budget_bindings WHERE project_id=$1 AND revoked_at IS NULL AND model_account_id IS NULL",
     [projectId],
   );
   let created = false;
@@ -143,7 +143,7 @@ async function bind(
      FROM workflow_budget_bindings b
      JOIN workflow_budget_caps o ON o.id=b.organization_cap_id
      JOIN workflow_budget_caps p ON p.id=b.project_cap_id
-     WHERE b.project_id=$1 AND b.revoked_at IS NULL`,
+     WHERE b.project_id=$1 AND b.revoked_at IS NULL AND b.model_account_id IS NULL`,
     [projectId],
   );
   if (!row) throw new Error("binding not found");

@@ -124,7 +124,7 @@ async function budgetScope(c: PoolClient, projectId: string, lock = false): Prom
   const {
     rows: [binding],
   } = await c.query<{ id: string }>(
-    `SELECT id FROM workflow_budget_bindings WHERE project_id=$1 AND revoked_at IS NULL${lock ? " FOR SHARE" : ""}`,
+    `SELECT id FROM workflow_budget_bindings WHERE project_id=$1 AND revoked_at IS NULL AND model_account_id IS NULL${lock ? " FOR SHARE" : ""}`,
     [projectId],
   );
   if (binding) return { id: binding.id, available: true };

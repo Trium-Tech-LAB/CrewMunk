@@ -341,6 +341,39 @@ export const modelAccounts = pgTable(
   ],
 );
 
+// D70 lot 5: the connected account and model Iris answers with in one project, chosen by the
+// organisation's budget manager. The price is fixed when the choice is made, in EUR micros per
+// million tokens, so every call of the choice is priced alike. Removing the account removes the
+// choice: Iris falls back to simulated answers.
+export const projectIrisModels = pgTable(
+  "project_iris_models",
+  {
+    projectId: uuid("project_id")
+      .primaryKey()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    modelAccountId: uuid("model_account_id")
+      .notNull()
+      .references(() => modelAccounts.id, { onDelete: "cascade" }),
+    model: text("model").notNull(),
+    inputMicrosPerMillion: integer("input_micros_per_million").notNull(),
+    outputMicrosPerMillion: integer("output_micros_per_million").notNull(),
+    changedBy: text("changed_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "project_iris_models_model",
+      sql`${table.model} ~ '^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$'`,
+    ),
+    check(
+      "project_iris_models_price",
+      sql`${table.inputMicrosPerMillion} between 1 and 1000000000 AND ${table.outputMicrosPerMillion} between 1 and 1000000000`,
+    ),
+  ],
+);
+
 export const projectMemberships = pgTable(
   "project_memberships",
   {
@@ -451,7 +484,7 @@ export const outboxEvents = pgTable(
   (table) => [
     check(
       "outbox_events_allowed_type",
-      sql`${table.type} in ('invitation.created', 'invitation.accepted', 'project.access_revoked', 'project.capability_granted', 'project.capability_revoked', 'project.access_level_set', 'project.member_label_set', 'project.phase_set', 'project.formal_roles_set', 'project.harness_set', 'workflow.request_submitted', 'workflow.request_revised', 'workflow.run_admitted', 'workflow.run_terminal', 'workflow.run_budget_reconciled', 'organization.default_cap_set', 'organization.model_account_set', 'organization.model_account_removed')`,
+      sql`${table.type} in ('invitation.created', 'invitation.accepted', 'project.access_revoked', 'project.capability_granted', 'project.capability_revoked', 'project.access_level_set', 'project.member_label_set', 'project.phase_set', 'project.formal_roles_set', 'project.harness_set', 'workflow.request_submitted', 'workflow.request_revised', 'workflow.run_admitted', 'workflow.run_terminal', 'workflow.run_budget_reconciled', 'organization.default_cap_set', 'organization.model_account_set', 'organization.model_account_removed', 'project.iris_model_set')`,
     ),
   ],
 );

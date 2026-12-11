@@ -792,6 +792,11 @@ export const workflowBudgetBindings = pgTable(
     projectCapId: uuid("project_cap_id").notNull(),
     accountCapId: uuid("account_cap_id").notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    // D70 lot 5: set on a project's account binding, the one its Iris calls through a connected
+    // model account are attributed to (the project's own caps and that account's cap). Null on
+    // the project's binding, the only one runs and the Go host path use. No foreign key: the
+    // binding outlives a removed account, as its committed money does.
+    modelAccountId: uuid("model_account_id"),
   },
   (t) => [
     foreignKey({
@@ -811,7 +816,10 @@ export const workflowBudgetBindings = pgTable(
     }),
     uniqueIndex("workflow_budget_active_binding")
       .on(t.projectId)
-      .where(sql`${t.revokedAt} is null`),
+      .where(sql`${t.revokedAt} is null and ${t.modelAccountId} is null`),
+    uniqueIndex("workflow_budget_active_account_binding")
+      .on(t.projectId, t.modelAccountId)
+      .where(sql`${t.revokedAt} is null and ${t.modelAccountId} is not null`),
     index("workflow_budget_binding_project").on(t.projectId),
     index("workflow_budget_binding_organization_cap").on(t.organizationCapId),
     index("workflow_budget_binding_project_cap").on(t.projectCapId),

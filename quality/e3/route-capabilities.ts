@@ -77,6 +77,9 @@ export const ROUTE_CAPABILITIES: Record<string, readonly Pair[]> = {
   [`PUT ${P}/model-accounts/:accountId`]: ["org.can_reconcile_budget"],
   [`DELETE ${P}/model-accounts/:accountId`]: ["org.can_reconcile_budget"],
   [`POST ${P}/model-accounts/:accountId/check`]: ["org.can_reconcile_budget"],
+  // D70 lot 5: the account Iris answers through in a project (iris-model.ts).
+  [`PUT ${P}/iris-model`]: ["org.can_reconcile_budget"],
+  [`DELETE ${P}/iris-model`]: ["org.can_reconcile_budget"],
   [`PUT ${P}/roles/:userId/:role`]: ["project.manage_roles"],
   [`DELETE ${P}/roles/:userId/:role`]: ["project.manage_roles"],
   // Sharing and requests (submissions.ts).

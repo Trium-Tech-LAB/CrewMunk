@@ -456,6 +456,8 @@ export async function runRecipe(
           "default-cap.vitest.config.ts",
           // D70: the organisation's model accounts; its own organisations, a local fake provider.
           "model-accounts.vitest.config.ts",
+          // D70 lot 5: Iris through a connected account; it provisions under the drain too.
+          "iris-account.vitest.config.ts",
           "fixture.vitest.config.ts",
           // COLLAB08-02: one refused and one admitted request per mutating route's capability. It
           // admits no run and restores the members of the shared project a it borrows.

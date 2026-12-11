@@ -367,7 +367,7 @@ const controls = [
     guard: "A learning call passes its own admission: spending right and shared caps",
     file: "apps/api/dist/chat.js",
     // The review's mutant: a bare binding lookup in place of the learning call's admission.
-    find: `const decision = await irisDecision(client, iris, project, true);
+    find: `const decision = await irisDecision(client, route, project, true);
     if ("refusal" in decision)
         return null;
     const turns = (await client.query(\`SELECT m.id,m.text`,
@@ -2007,6 +2007,46 @@ const controls = [
     ],
     expect: /MC-U10 Gemini: the key goes in x-goog-api-key, never in the address/,
   },
+  // D70 lot 5: Iris through a connected account.
+  {
+    id: "iris-account-hold",
+    guard: "An Iris call through an account holds the most it can cost at its price",
+    file: "apps/api/dist/iris-account.js",
+    find: "priceCents(price, ACCOUNT_MAX_BODY_BYTES, ACCOUNT_MAX_COMPLETION)",
+    replace: "priceCents(price, 1, 1)",
+    command: e3Api,
+    env: { CREWMUNK_E3_API_CONFIGS: "iris-account.vitest.config.ts" },
+    expect: /MC-IRIS-03 a reply through the account/,
+  },
+  {
+    id: "iris-account-server-error-unknown",
+    guard: "Only a provider's refusal (4xx) bills nothing; a server error leaves the cost unknown",
+    file: "apps/api/src/workflow/model-chat.ts",
+    find: "response.status >= 400 && response.status < 500",
+    replace: "response.status >= 400",
+    command: ["node_modules/.bin/vitest", "run", "--root", "apps/api", "test/model-chat.test.ts"],
+    expect: /MC-CHAT-U04 a refusal \(4xx\) bills nothing/,
+  },
+  {
+    id: "iris-account-not-go-money",
+    guard: "Iris calls through a connected account never count as the Go account's split money",
+    file: "apps/api/dist/workflow/plan-budget.js",
+    find: "WHERE bound.account_cap_id<>$1 AND bound.model_account_id IS NULL",
+    replace: "WHERE bound.account_cap_id<>$1",
+    command: e3Api,
+    env: { CREWMUNK_E3_API_CONFIGS: "iris-account.vitest.config.ts" },
+    expect: /MC-IRIS-06 calls through an account are never the Go account's money/,
+  },
+  {
+    id: "iris-model-manager",
+    guard: "Only the organisation's budget manager chooses the account Iris answers through",
+    file: "apps/api/dist/workflow/iris-model.js",
+    find: 'if (!org.manager)\n                throw new E1Error("FORBIDDEN");\n            const { rows: [account], }',
+    replace: "const { rows: [account], }",
+    command: e3Api,
+    env: { CREWMUNK_E3_API_CONFIGS: "iris-account.vitest.config.ts" },
+    expect: /MC-IRIS-01 only a provider with a built-in model can answer/,
+  },
   {
     id: "project-id-shape",
     guard: "A malformed project id never reaches SQL and answers as an unknown project",
@@ -2352,7 +2392,7 @@ const controls = [
     guard:
       "A plan call passes Iris admission: the spending right, the shared caps, one call's hold",
     file: "apps/api/dist/chat.js",
-    find: 'const decision = await irisDecision(client, iris, project, true);\n    if ("refusal" in decision)\n        return decision;',
+    find: 'const decision = await irisDecision(client, route, project, true);\n    if ("refusal" in decision)\n        return decision;',
     replace:
       "const decision = (await client.query('SELECT id AS \"bindingId\" FROM workflow_budget_bindings WHERE project_id=$1', [project.id])).rows[0];",
     command: e3Api,
