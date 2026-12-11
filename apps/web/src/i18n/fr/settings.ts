@@ -273,7 +273,7 @@ export const settings = {
   "models.cancel": "Annuler",
   "models.add": "Connecter un compte",
   "models.form.intro":
-    "Choisissez votre fournisseur et collez la clé qu’il vous a donnée. Pour un autre serveur qui parle le format OpenAI, indiquez aussi son adresse.",
+    "Choisissez votre fournisseur et collez la clé qu’il vous a donnée. Pour Azure OpenAI, indiquez aussi le nom de la ressource ; pour un autre serveur au format OpenAI, son adresse.",
   "models.form.keyNote":
     "La clé est gardée chiffrée et n’est plus jamais affichée. Pour la changer, remplacez-la.",
   "models.field.resource": "Nom de la ressource Azure",

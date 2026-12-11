@@ -261,7 +261,7 @@ export const settings = {
   "models.cancel": "Cancel",
   "models.add": "Connect an account",
   "models.form.intro":
-    "Choose your provider and paste the key it gave you. For another server that speaks the OpenAI format, also give its address.",
+    "Choose your provider and paste the key it gave you. For Azure OpenAI, also give the resource name; for another OpenAI-format server, its address.",
   "models.form.keyNote":
     "The key is kept encrypted and is never shown again. To change it, replace it.",
   "models.field.resource": "Azure resource name",

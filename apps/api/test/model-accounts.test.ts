@@ -11,6 +11,7 @@ import {
   ModelAccountCreateBodySchema,
   modelAccountApi,
   modelAccountBaseUrl,
+  modelAccountListPath,
   normalizeModelBaseUrl,
 } from "@crewmunk/contracts";
 import { afterEach, describe, expect, it } from "vitest";
@@ -312,9 +313,16 @@ describe("providers with their own API (D70 batch B2)", () => {
     await close?.();
     const refused = await serve((_req, res) => {
       res.writeHead(400);
-      res.end('{"error":{"status":"INVALID_ARGUMENT"}}');
+      res.end('{"error":{"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}');
     });
     expect((await checkAccount(refused.base, SECRET, fetch, "gemini")).result).toBe("refused");
+    // Another 400 (a region Gemini does not serve) is not the key's fault.
+    await close?.();
+    const region = await serve((_req, res) => {
+      res.writeHead(400);
+      res.end('{"error":{"status":"FAILED_PRECONDITION"}}');
+    });
+    expect((await checkAccount(region.base, SECRET, fetch, "gemini")).result).toBe("unexpected");
     // An OpenAI-format answer is not a Gemini listing, and the reverse.
     await close?.();
     const other = await serve(json({ data: [{ id: "m" }] }));
@@ -327,7 +335,7 @@ describe("providers with their own API (D70 batch B2)", () => {
     expect(
       ModelAccountCreateBodySchema.parse({ ...body, resource: " Ma-Ressource " }),
     ).toMatchObject({ baseUrl: "https://ma-ressource.openai.azure.com/openai" });
-    for (const resource of ["a.b", "-x", "x-", "evil.com/#", "x".repeat(65), ""])
+    for (const resource of ["a.b", "-x", "x-", "evil.com/#", "x".repeat(64), "", "a"])
       expect(ModelAccountCreateBodySchema.safeParse({ ...body, resource }).success, resource).toBe(
         false,
       );
@@ -350,6 +358,13 @@ describe("providers with their own API (D70 batch B2)", () => {
       null,
       "https://evil.example/openai",
       "https://r1.openai.azure.com.evil.example/openai",
+      "https://R1.openai.azure.com/openai",
+      "https://r1.openai.azure.com./openai",
+      "https://r1.openai.azure.com:8443/openai",
+      "https://r1.openai.azure.com/openai/",
+      "http://r1.openai.azure.com/openai",
+      "https://x@r1.openai.azure.com/openai",
+      "https://a.openai.azure.com/openai",
     ])
       expect(modelAccountBaseUrl("azure_openai", saved), String(saved)).toBeUndefined();
     const { base, seen } = await serve(
@@ -363,5 +378,15 @@ describe("providers with their own API (D70 batch B2)", () => {
     expect(seen[0]?.url).toBe("/v1/models?api-version=2024-10-21");
     expect(seen[0]?.headers["api-key"]).toBe(SECRET);
     expect(seen[0]?.headers.authorization).toBeUndefined();
+  });
+
+  it("MC-U12 OpenRouter and Vercel list through a call that needs the key", async () => {
+    expect(modelAccountListPath("openrouter")).toBe("/models/user");
+    expect(modelAccountListPath("vercel")).toBe("/models?include_availability");
+    expect(modelAccountListPath("mistral")).toBeUndefined();
+    const { base, seen } = await serve(json({ data: [{ id: "m" }] }));
+    await checkAccount(base, SECRET, fetch, "openai", "/models/user");
+    expect(seen[0]?.url).toBe("/v1/models/user");
+    expect(seen[0]?.headers.authorization).toBe(`Bearer ${SECRET}`);
   });
 });

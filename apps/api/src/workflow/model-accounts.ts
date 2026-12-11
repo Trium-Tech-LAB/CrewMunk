@@ -11,6 +11,7 @@ import {
   type ModelProviderApi,
   modelAccountApi,
   modelAccountBaseUrl,
+  modelAccountListPath,
 } from "@crewmunk/contracts";
 import type { PoolClient } from "@crewmunk/db";
 import { WorkflowError } from "@crewmunk/domain";
@@ -132,6 +133,7 @@ function listingCall(
   api: ModelProviderApi,
   baseUrl: string,
   secret: string,
+  listPath = "/models",
 ): { url: string; headers: Record<string, string> } {
   if (api === "anthropic")
     return {
@@ -142,7 +144,7 @@ function listingCall(
     return { url: `${baseUrl}/models?pageSize=1000`, headers: { "x-goog-api-key": secret } };
   if (api === "azure")
     return { url: `${baseUrl}/models?api-version=2024-10-21`, headers: { "api-key": secret } };
-  return { url: `${baseUrl}/models`, headers: { authorization: `Bearer ${secret}` } };
+  return { url: `${baseUrl}${listPath}`, headers: { authorization: `Bearer ${secret}` } };
 }
 // The model ids in a listing: `data[].id` (OpenAI format, Anthropic), `models[].name` (Gemini,
 // `models/<id>`); undefined when the answer is not a listing.
@@ -165,12 +167,13 @@ export async function checkAccount(
   secret: string,
   fetchImpl: typeof fetch = fetch,
   api: ModelProviderApi = "openai",
+  listPath?: string,
 ) {
   const answer = (result: "ok" | "refused" | "not_found" | "unreachable" | "unexpected") =>
     ModelAccountCheckResponseSchema.parse({ result, modelCount: 0, models: [] });
   let response: Response;
   try {
-    const call = listingCall(api, baseUrl, secret);
+    const call = listingCall(api, baseUrl, secret, listPath);
     response = await fetchImpl(call.url, {
       headers: { ...call.headers, accept: "application/json" },
       redirect: "manual",
@@ -179,15 +182,15 @@ export async function checkAccount(
   } catch {
     return answer("unreachable");
   }
-  // Gemini answers a key it does not know with 400 (API_KEY_INVALID); the listing call has no
-  // other argument that could be refused.
-  if (
-    response.status === 401 ||
-    response.status === 403 ||
-    (api === "gemini" && response.status === 400)
-  ) {
+  if (response.status === 401 || response.status === 403) {
     await response.body?.cancel().catch(() => {});
     return answer("refused");
+  }
+  // Gemini answers a key it does not know with 400 and API_KEY_INVALID; any other 400 (a region it
+  // does not serve, say) is not the key's fault.
+  if (api === "gemini" && response.status === 400) {
+    const text = await response.text().catch(() => "");
+    return answer(text.slice(0, 65_536).includes("API_KEY_INVALID") ? "refused" : "unexpected");
   }
   if (response.status === 404) {
     await response.body?.cancel().catch(() => {});
@@ -366,8 +369,13 @@ export function registerModelAccountRoutes(
       // sent anywhere.
       const baseUrl = modelAccountBaseUrl(row.provider, row.base_url);
       if (!baseUrl) throw new WorkflowError("INTERNAL_ERROR");
-      return { baseUrl, secret, api: modelAccountApi(row.provider) };
+      return {
+        baseUrl,
+        secret,
+        api: modelAccountApi(row.provider),
+        listPath: modelAccountListPath(row.provider),
+      };
     });
-    return checkAccount(target.baseUrl, target.secret, fetchImpl, target.api);
+    return checkAccount(target.baseUrl, target.secret, fetchImpl, target.api, target.listPath);
   });
 }

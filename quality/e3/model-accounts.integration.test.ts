@@ -389,6 +389,14 @@ it("MC-11 a named provider is stored without an address: the server knows where 
   });
   expect(azure.status).toBe(201);
   expect(azure.body.account.baseUrl).toBe("https://equipe-modeles.openai.azure.com/openai");
+  // The same resource in other letters is the same account.
+  const again = await create("d", P.y, {
+    provider: "azure_openai",
+    label: "Azure bis",
+    baseUrl: undefined,
+    resource: "equipe-MODELES",
+  });
+  expect(again.status).toBe(409);
   const listed = await call("d", "GET", route(P.y));
   expect(listed.body.accounts.map((a: { provider: string }) => a.provider).sort()).toEqual([
     "azure_openai",

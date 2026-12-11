@@ -29,7 +29,14 @@ export const MODEL_PROVIDERS = {
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     api: "gemini",
   },
-  openrouter: { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1" },
+  // OpenRouter's and Vercel's `/models` answer without a key, so their check lists through a call
+  // that needs one (`listPath`): OpenRouter's models for this key, Vercel's catalogue annotated for
+  // the key's team (401 without a valid key). Read from their docs on 2026-12-11.
+  openrouter: {
+    name: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    listPath: "/models/user",
+  },
   mistral: { name: "Mistral AI", baseUrl: "https://api.mistral.ai/v1" },
   deepseek: { name: "DeepSeek", baseUrl: "https://api.deepseek.com" },
   groq: { name: "Groq", baseUrl: "https://api.groq.com/openai/v1" },
@@ -38,7 +45,11 @@ export const MODEL_PROVIDERS = {
   fireworks: { name: "Fireworks AI", baseUrl: "https://api.fireworks.ai/inference/v1" },
   cerebras: { name: "Cerebras", baseUrl: "https://api.cerebras.ai/v1" },
   moonshot: { name: "Moonshot AI (Kimi)", baseUrl: "https://api.moonshot.ai/v1" },
-  vercel: { name: "Vercel AI Gateway", baseUrl: "https://ai-gateway.vercel.sh/v1" },
+  vercel: {
+    name: "Vercel AI Gateway",
+    baseUrl: "https://ai-gateway.vercel.sh/v1",
+    listPath: "/models?include_availability",
+  },
 } as const;
 export type NamedModelProvider = keyof typeof MODEL_PROVIDERS;
 // Batch B3 (D70), Azure OpenAI: each organisation has its own resource, so the person gives only
@@ -46,9 +57,9 @@ export type NamedModelProvider = keyof typeof MODEL_PROVIDERS;
 // never sends the key elsewhere. Models listed at `<address>/models?api-version=2024-10-21` with
 // the `api-key` header (Microsoft's REST reference, read on 2026-12-11).
 export const AZURE_OPENAI = { name: "Azure OpenAI", api: "azure" } as const;
-const AZURE_RESOURCE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
-const AZURE_ADDRESS =
-  /^https:\/\/([a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)\.openai\.azure\.com\/openai$/;
+// An Azure resource name is 2 to 63 letters, digits and hyphens, not starting or ending with one.
+const AZURE_RESOURCE = /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/;
+const AZURE_ADDRESS = /^https:\/\/[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.openai\.azure\.com\/openai$/;
 /** The address of an Azure OpenAI resource, from its name; undefined for a malformed name. */
 export function azureOpenAiBaseUrl(resource: string): string | undefined {
   const name = resource.trim().toLowerCase();
@@ -66,6 +77,12 @@ export function modelAccountApi(provider: string): ModelProviderApi {
   if (!Object.hasOwn(MODEL_PROVIDERS, provider)) return "openai";
   const entry = MODEL_PROVIDERS[provider as NamedModelProvider];
   return "api" in entry ? entry.api : "openai";
+}
+/** The path of a provider's listing call under its address, when it is not `/models`. */
+export function modelAccountListPath(provider: string): string | undefined {
+  if (!Object.hasOwn(MODEL_PROVIDERS, provider)) return undefined;
+  const entry = MODEL_PROVIDERS[provider as NamedModelProvider];
+  return "listPath" in entry ? entry.listPath : undefined;
 }
 /** Where an account's calls go: the provider's fixed address, or the one saved with it. */
 export function modelAccountBaseUrl(provider: string, saved: string | null): string | undefined {
