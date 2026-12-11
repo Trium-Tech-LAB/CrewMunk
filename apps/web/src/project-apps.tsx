@@ -68,10 +68,11 @@ export function appCheckSentence(app: ProjectApp, check: ProjectAppCheckResponse
   return t(`apps.result.${check.result === "ok" ? "unexpected" : check.result}`, { name });
 }
 /** The sentence a refused change leaves. */
-export function appsNotice(cause: unknown) {
+export function appsNotice(app: ProjectApp, cause: unknown) {
   if (!(cause instanceof ApiError)) return t("error.UNAVAILABLE");
   if (cause.code === "FORBIDDEN") return t("apps.readOnly");
-  if (cause.code === "VALIDATION_ERROR") return t("apps.result.wrong_kind", { name: "" }).trim();
+  if (cause.code === "VALIDATION_ERROR")
+    return t("apps.result.wrong_kind", { name: PROJECT_APPS[app].name });
   return cause.message;
 }
 /** The state line of an App: connected as whom, or what to do. */
@@ -106,7 +107,8 @@ export function appsActions({
     } catch (cause) {
       if (signal.aborted) return;
       if (cause instanceof ApiError && cause.status === 401) return onFailure(cause);
-      const refused = cause instanceof ApiError && [403, 404].includes(cause.status);
+      // A server that serves no Apps (the E4 pilot instance) answers 404: not a refusal.
+      const refused = cause instanceof ApiError && cause.status === 403;
       set({ load: { state: refused ? "refused" : "unavailable" } });
     }
   }
@@ -119,7 +121,7 @@ export function appsActions({
     } catch (cause) {
       if (signal.aborted) return;
       if (cause instanceof ApiError && cause.status === 401) return onFailure(cause);
-      notice(app, appsNotice(cause));
+      notice(app, appsNotice(app, cause));
       await read();
     } finally {
       if (!signal.aborted) set({ busy: false });

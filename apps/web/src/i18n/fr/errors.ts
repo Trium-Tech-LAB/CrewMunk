@@ -23,6 +23,8 @@ export const errors = {
   "error.PR_MODEL_UNAVAILABLE.irisNoProposal": E3ErrorDetails.IRIS_NO_PROPOSAL.message,
   "error.PLAN_INVALID.irisProposalInvalid": E3ErrorDetails.IRIS_PROPOSAL_INVALID.message,
   "error.REVISION_CONFLICT.irisPlanExists": E3ErrorDetails.IRIS_PLAN_EXISTS.message,
+  "error.PROFILE_UNAVAILABLE.appKeysUnavailable": E3ErrorDetails.APP_KEYS_UNAVAILABLE.message,
+  "error.PROFILE_UNAVAILABLE.appKeyUnreadable": E3ErrorDetails.APP_KEY_UNREADABLE.message,
   "error.UNAVAILABLE":
     "Le serveur Crewmunk est indisponible. Vérifiez la connexion puis réessayez.",
   "error.UNAVAILABLE.invalidResponse": "Le service local ne répond pas correctement. Réessayez.",

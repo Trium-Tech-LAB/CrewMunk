@@ -13,7 +13,7 @@ export const apps = {
   "apps.noHostKey": "This server cannot keep an App key yet: ask the person who installs it.",
   "apps.github.title": "GitHub (read only)",
   "apps.github.what":
-    "Iris will read the issues and pull requests of this project's repositories, never anything else.",
+    "Iris will read the issues and pull requests of this project's repositories, never anything else. CrewMunk only ever reads GitHub.",
   "apps.github.step1": "Open GitHub's page to create a key.",
   "apps.github.step2":
     "Name it CrewMunk, pick this project's repositories, and set Issues, Pull requests and Contents to “Read-only”. Then press “Generate token”.",
@@ -42,7 +42,7 @@ export const apps = {
   "apps.hint": "Key ending in {end}",
   "apps.state.none": "Not connected",
   "apps.state.connected": "Connected as {account}",
-  "apps.state.refused": "{name} refused the key: connect it again with a new key.",
+  "apps.state.refused": "This key can no longer be used: connect {name} again with a new key.",
   "apps.state.unreadable": "This server can no longer read the key: connect it again.",
   "apps.result.ok": "{name} accepted the key: connected as {account}.",
   "apps.result.wrong_kind": "This is not a {name} key: copy the key from the page above.",

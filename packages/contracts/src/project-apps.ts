@@ -18,6 +18,9 @@ export const PROJECT_APPS = {
     name: "GitHub",
     host: "https://api.github.com",
     // Where a person creates the key: a fine-grained token, read only, on chosen repositories.
+    // GitHub tells a classic token's scopes but not a fine-grained token's permissions, so the
+    // check cannot prove such a key only reads: "read only" is what CrewMunk does with it (the
+    // gateway's GitHub operations are reads, lot B), whatever the key could do.
     keyPage: "https://github.com/settings/personal-access-tokens/new",
   },
   linear: {

@@ -51,11 +51,16 @@ describe("checking a GitHub key", () => {
     expect((await checkAppKey("github", CLASSIC_KEY, reads.impl)).result).toBe("ok");
   });
 
-  it("APPS-U03 says refused for 401 and 403, and never follows a redirect", async () => {
+  it("APPS-U03 says refused for 401 and 403 (not a rate limit), and never follows a redirect", async () => {
     for (const status of [401, 403])
       expect(
         (await checkAppKey("github", GITHUB_KEY, stand(() => json({}, status)).impl)).result,
       ).toBe("refused");
+    // A valid key out of rate limit is not a refused key: nothing is said about it.
+    for (const limited of [{ "x-ratelimit-remaining": "0" }, { "retry-after": "60" }])
+      expect(
+        (await checkAppKey("github", GITHUB_KEY, stand(() => json({}, 403, limited)).impl)).result,
+      ).toBe("unreachable");
     const moved = stand(
       () => new Response(null, { status: 302, headers: { location: "https://elsewhere.test/" } }),
     );

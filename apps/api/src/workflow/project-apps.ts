@@ -124,6 +124,16 @@ export async function checkAppKey(
     return { result: "unreachable" };
   }
   try {
+    // GitHub also answers 403 to a valid key that used up its rate limit: that says nothing about
+    // the key, so it reads as no answer (as github-pr.ts reads it).
+    if (
+      app === "github" &&
+      response.status === 403 &&
+      (response.headers.get("x-ratelimit-remaining") === "0" || response.headers.has("retry-after"))
+    ) {
+      await response.body?.cancel().catch(() => {});
+      return { result: "unreachable" };
+    }
     if (response.status === 401 || response.status === 403) {
       await response.body?.cancel().catch(() => {});
       return { result: "refused" };
@@ -321,8 +331,12 @@ export function registerProjectAppRoutes(
            WHERE project_id=$1 AND app=$2`,
           [projectId, name],
         );
-      return dtoOf(await rowOf(c, projectId, name), secrets, true);
+      return { same, app: dtoOf(await rowOf(c, projectId, name), secrets, true) };
     });
-    return ProjectAppCheckResponseSchema.parse({ result: check.result, app: updated });
+    // A check of a key replaced meanwhile says nothing about the key now saved.
+    return ProjectAppCheckResponseSchema.parse({
+      result: updated.same ? check.result : "unexpected",
+      app: updated.app,
+    });
   });
 }

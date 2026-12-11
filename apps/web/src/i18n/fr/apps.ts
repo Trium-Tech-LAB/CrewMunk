@@ -15,7 +15,7 @@ export const apps = {
     "Ce serveur ne peut pas encore garder de clé d’App : demandez à la personne qui l’installe.",
   "apps.github.title": "GitHub (lecture seule)",
   "apps.github.what":
-    "Iris lira les tickets et les pull requests des dépôts de ce projet, et rien d’autre.",
+    "Iris lira les tickets et les pull requests des dépôts de ce projet, et rien d’autre. CrewMunk ne fait que lire GitHub.",
   "apps.github.step1": "Ouvrez la page GitHub de création de clé.",
   "apps.github.step2":
     "Nommez-la CrewMunk, choisissez les dépôts de ce projet, et mettez Issues, Pull requests et Contents sur « Read-only ». Puis appuyez sur « Generate token ».",
@@ -44,7 +44,8 @@ export const apps = {
   "apps.hint": "Clé se terminant par {end}",
   "apps.state.none": "Non connecté",
   "apps.state.connected": "Connecté en tant que {account}",
-  "apps.state.refused": "{name} a refusé la clé : connectez-le à nouveau avec une nouvelle clé.",
+  "apps.state.refused":
+    "Cette clé ne peut plus servir : connectez {name} à nouveau avec une nouvelle clé.",
   "apps.state.unreadable": "Ce serveur ne peut plus lire la clé : connectez-la à nouveau.",
   "apps.result.ok": "{name} a accepté la clé : connecté en tant que {account}.",
   "apps.result.wrong_kind":

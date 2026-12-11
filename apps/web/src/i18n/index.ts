@@ -211,6 +211,8 @@ export function errorMessage(code: string, serverText = "") {
     "irisNoProposal",
     "irisProposalInvalid",
     "irisPlanExists",
+    "appKeysUnavailable",
+    "appKeyUnreadable",
   ]) {
     const variant = `error.${code}.${suffix}` as MessageKey;
     if (Object.hasOwn(en, variant) && fr[variant] === serverText) return t(variant);

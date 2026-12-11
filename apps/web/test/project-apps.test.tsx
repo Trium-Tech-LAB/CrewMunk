@@ -84,7 +84,7 @@ test("APPS-WEB-03 connecting shows three steps with the App's own page, and a hi
 test("APPS-WEB-04 a refused or unreadable key says what to do", () => {
   lang("fr");
   expect(text(html(ready({ apps: [github({ state: "refused" })] })))).toContain(
-    "GitHub a refusé la clé : connectez-le à nouveau avec une nouvelle clé.",
+    "Cette clé ne peut plus servir : connectez GitHub à nouveau avec une nouvelle clé.",
   );
   const unreadable = html(ready({ apps: [github({ state: "unreadable" })] }));
   expect(text(unreadable)).toContain(t("apps.state.unreadable"));
