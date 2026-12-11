@@ -152,10 +152,10 @@ async function asSuperuser<T>(
 const posix = process.platform !== "win32";
 // Undoes the newest migration so that the next start has one to apply. It must be the newest:
 // Drizzle applies only migrations after the last one recorded, and the history must stay a prefix
-// of the code's. Every new migration therefore needs its revert written here. 0073 is reverted
-// exactly: it drops the memory index opt-in table and its keys, nothing else, as read from its own
-// file.
-const NEWEST_MIGRATION = "0073_memory_index";
+// of the code's. Every new migration therefore needs its revert written here. 0074 is reverted
+// exactly: it drops the model accounts table and its keys and puts back the outbox's previous
+// event types, nothing else, as read from its own file.
+const NEWEST_MIGRATION = "0074_model_accounts";
 const migrations = new URL("../../../packages/db/migrations/", import.meta.url);
 const statements = async (name: string) =>
   (await readFile(new URL(`${name}.sql`, migrations), "utf8")).split("--> statement-breakpoint");
@@ -176,19 +176,24 @@ const undoLastMigration = (data: string) =>
         .join(" "),
     );
     expect(changed).toEqual([
-      "CREATE TABLE project_memory_index",
-      "ADD CONSTRAINT project_memory_index_project_id_projects_id_fk",
-      "ADD CONSTRAINT project_memory_index_changed_by_user_id_fk",
+      "CREATE TABLE model_accounts",
+      "DROP CONSTRAINT outbox_events_allowed_type",
+      "ADD CONSTRAINT model_accounts_organization_id_organizations_id_fk",
+      "ADD CONSTRAINT model_accounts_created_by_user_id_fk",
+      "ADD CONSTRAINT model_accounts_updated_by_user_id_fk",
+      "ADD CONSTRAINT outbox_events_allowed_type",
     ]);
-    await pool.query(`DROP TABLE project_memory_index;
+    await pool.query(`DROP TABLE model_accounts;
+      ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_allowed_type;
+      ALTER TABLE outbox_events ADD CONSTRAINT outbox_events_allowed_type CHECK (type in ('invitation.created', 'invitation.accepted', 'project.access_revoked', 'project.capability_granted', 'project.capability_revoked', 'project.access_level_set', 'project.member_label_set', 'project.phase_set', 'project.formal_roles_set', 'project.harness_set', 'workflow.request_submitted', 'workflow.request_revised', 'workflow.run_admitted', 'workflow.run_terminal', 'workflow.run_budget_reconciled', 'organization.default_cap_set'));
       DELETE FROM drizzle.__drizzle_migrations WHERE id=(SELECT max(id) FROM drizzle.__drizzle_migrations)`);
   });
 const newestApplied = (data: string) =>
   asSuperuser(
     data,
     async (pool) =>
-      (await pool.query("SELECT to_regclass('project_memory_index') IS NOT NULL AS applied"))
-        .rows[0]?.applied,
+      (await pool.query("SELECT to_regclass('model_accounts') IS NOT NULL AS applied")).rows[0]
+        ?.applied,
   );
 const ownerCreatedAt = (data: string) =>
   asSuperuser(data, async (pool) => (await pool.query('SELECT created_at FROM "user"')).rows);
@@ -398,6 +403,26 @@ describe.skipIf(!bin)("solo start with PostgreSQL 18 binaries", () => {
     expect(await page.text()).toContain('<div id="root">');
     await stop(run.child);
   }, 60_000);
+});
+
+// D70: the desktop owner never sets up a key: solo makes the one that seals model provider keys,
+// once, in the private data dir, outside the database and its dumps, and keeps it across starts.
+describe.skipIf(!bin)("solo model secrets key", () => {
+  test("SOLO-MODELS-01 is made once at the first start and kept by the next", async () => {
+    const data = await dataDir();
+    const first = await started(data);
+    await stop(first.child);
+    const file = path.join(data, "model-secrets.key");
+    const key = await readFile(file, "utf8");
+    expect(key).toMatch(/^[0-9a-f]{64}\n$/);
+    if (posix) expect((await stat(file)).mode & 0o777).toBe(0o600);
+    const second = await started(data);
+    await stop(second.child);
+    expect(await readFile(file, "utf8")).toBe(key);
+    expect(await readdir(path.join(data, "backups")).catch(() => [])).not.toContain(
+      "model-secrets.key",
+    );
+  }, 90_000);
 });
 
 // D41 point 2 on real PostgreSQL. The solo owner holds `can_reconcile_budget`; the superuser plays

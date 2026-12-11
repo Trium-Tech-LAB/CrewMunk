@@ -13,6 +13,7 @@ import { registerBudgetReconciliationRoutes } from "./budget-reconciliation.js";
 import { expected, requestRow, runDto, transaction } from "./data.js";
 import { registerDefaultCapRoutes } from "./default-cap.js";
 import { registerHandoverRoutes } from "./handover.js";
+import { registerModelAccountRoutes } from "./model-accounts.js";
 import { dto } from "./request-view.js";
 import type { SnapshotStore } from "./storage.js";
 import { registerUsageRoutes } from "./usage.js";
@@ -29,6 +30,7 @@ export function registerRunRoutes(
   registerBudgetReconciliationRoutes(app, s);
   registerUsageRoutes(app, s);
   registerDefaultCapRoutes(app, s);
+  registerModelAccountRoutes(app, s);
   app.post(`${R}/tasks/:taskKey/runs`, { onRequest: s.access.gate(true) }, async (r, reply) => {
     const {
       projectId: p,

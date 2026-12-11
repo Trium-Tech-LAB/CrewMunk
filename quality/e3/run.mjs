@@ -454,6 +454,8 @@ export async function runRecipe(
           // D41 point 2: the organisation's EUR 200 default cap. It provisions through the real
           // triggers, which need a drainable database: later suites leave runs and effects.
           "default-cap.vitest.config.ts",
+          // D70: the organisation's model accounts; its own organisations, a local fake provider.
+          "model-accounts.vitest.config.ts",
           "fixture.vitest.config.ts",
           // COLLAB08-02: one refused and one admitted request per mutating route's capability. It
           // admits no run and restores the members of the shared project a it borrows.

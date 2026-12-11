@@ -11,6 +11,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema.js";
@@ -293,6 +294,53 @@ export const organizationMemberships = pgTable(
   (table) => [primaryKey({ columns: [table.organizationId, table.userId] })],
 );
 
+// D70: an organisation's account at a model provider. The key is AES-256-GCM encrypted with a
+// key the host holds outside the database (apps/api/src/model-secrets.ts), bound to the row's id,
+// organisation, provider and address; `key_id` names that host key, so a restore on a host without
+// it reads as unreadable instead of failing at a call. No column holds the key in clear; `hint` is
+// its last four characters.
+export const modelAccounts = pgTable(
+  "model_accounts",
+  {
+    id: uuid("id").primaryKey(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "restrict" }),
+    provider: text("provider").notNull(),
+    baseUrl: text("base_url"),
+    label: text("label").notNull(),
+    secretCiphertext: text("secret_ciphertext").notNull(),
+    keyId: text("key_id").notNull(),
+    hint: text("hint").notNull(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: text("updated_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("model_accounts_one_per_provider")
+      .on(table.organizationId, table.provider, table.baseUrl)
+      .nullsNotDistinct(),
+    check("model_accounts_provider", sql`${table.provider} ~ '^[a-z][a-z0-9_]{1,39}$'`),
+    check(
+      "model_accounts_base_url",
+      sql`${table.baseUrl} IS NULL OR (${table.baseUrl} ~ '^https?://[^\\s]+$' AND char_length(${table.baseUrl}) <= 300)`,
+    ),
+    check("model_accounts_label", sql`char_length(${table.label}) between 1 and 60`),
+    check(
+      "model_accounts_ciphertext",
+      // PostgreSQL bounds a repetition at 255: the length is checked apart (8 to 4096 bytes sealed).
+      sql`${table.secretCiphertext} ~ '^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]+$' AND char_length(${table.secretCiphertext}) between 54 and 5505`,
+    ),
+    check("model_accounts_key_id", sql`${table.keyId} ~ '^[0-9a-f]{16}$'`),
+    check("model_accounts_hint", sql`char_length(${table.hint}) = 4`),
+  ],
+);
+
 export const projectMemberships = pgTable(
   "project_memberships",
   {
@@ -403,7 +451,7 @@ export const outboxEvents = pgTable(
   (table) => [
     check(
       "outbox_events_allowed_type",
-      sql`${table.type} in ('invitation.created', 'invitation.accepted', 'project.access_revoked', 'project.capability_granted', 'project.capability_revoked', 'project.access_level_set', 'project.member_label_set', 'project.phase_set', 'project.formal_roles_set', 'project.harness_set', 'workflow.request_submitted', 'workflow.request_revised', 'workflow.run_admitted', 'workflow.run_terminal', 'workflow.run_budget_reconciled', 'organization.default_cap_set')`,
+      sql`${table.type} in ('invitation.created', 'invitation.accepted', 'project.access_revoked', 'project.capability_granted', 'project.capability_revoked', 'project.access_level_set', 'project.member_label_set', 'project.phase_set', 'project.formal_roles_set', 'project.harness_set', 'workflow.request_submitted', 'workflow.request_revised', 'workflow.run_admitted', 'workflow.run_terminal', 'workflow.run_budget_reconciled', 'organization.default_cap_set', 'organization.model_account_set', 'organization.model_account_removed')`,
     ),
   ],
 );

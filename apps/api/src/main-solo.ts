@@ -257,6 +257,17 @@ try {
   } finally {
     await storage.pool.end();
   }
+  checkpoint("model-secrets");
+  // D70: the key that seals model provider keys, made once in the private data dir and kept with
+  // it, outside the database and its dumps (backups/). It is only ever read by this process.
+  const modelKey = join(dataDir, "model-secrets.key");
+  await writeFile(modelKey, `${randomBytes(32).toString("hex")}\n`, {
+    mode: 0o600,
+    flag: "wx",
+  }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  process.env.CREWMUNK_MODEL_SECRETS_KEY_FILE = modelKey;
   checkpoint("web");
 
   const token = randomBytes(32).toString("base64url");

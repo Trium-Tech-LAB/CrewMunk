@@ -1182,6 +1182,28 @@ export const E3ErrorDetails = {
     message:
       "La proposition d’Iris n’est pas un plan valide : rien n’a été enregistré. Réessayez ou écrivez le plan.",
   },
+  // D70: the host holds no key to encrypt provider keys with (CREWMUNK_MODEL_SECRETS_KEY_FILE).
+  MODEL_SECRETS_UNAVAILABLE: {
+    code: "PROFILE_UNAVAILABLE",
+    message:
+      "Ce serveur ne peut pas encore garder de clé de fournisseur : la personne qui l’installe doit d’abord lui donner sa clé de chiffrement.",
+  },
+  // D70: one account per organisation and provider (per address for an OpenAI-compatible one).
+  MODEL_ACCOUNT_EXISTS: {
+    code: "REVISION_CONFLICT",
+    message:
+      "Ce fournisseur est déjà connecté : remplacez sa clé plutôt que d’en ajouter une autre.",
+  },
+  MODEL_ACCOUNTS_FULL: {
+    code: "REVISION_CONFLICT",
+    message: "Cette organisation a déjà 32 connexions : retirez-en une avant d’en ajouter.",
+  },
+  // D70: the saved key cannot be read with the host's key (changed or missing): enter it again.
+  MODEL_SECRET_UNREADABLE: {
+    code: "PROFILE_UNAVAILABLE",
+    message:
+      "La clé enregistrée pour ce fournisseur ne peut plus être lue sur ce serveur : saisissez-la à nouveau.",
+  },
 } as const;
 export type E3ErrorDetail = keyof typeof E3ErrorDetails;
 export const E3ErrorCodeSchema = z.enum(

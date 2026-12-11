@@ -72,6 +72,9 @@ services:
       # E10 lot 5: the memory index key (`vps.mjs memory`, 0600 uid 10001 in a 0700 uid 10001
       # directory), read only where api.env names CREWMUNK_MEMORY_INDEX_KEY_FILE; unused otherwise.
       - /etc/crewmunk/memory:/etc/crewmunk-memory:ro
+      # D70: the key that seals model provider keys (`vps.mjs models`, 0600 uid 10001 in a 0700 uid
+      # 10001 directory), read where api.env names CREWMUNK_MODEL_SECRETS_KEY_FILE; unused otherwise.
+      - /etc/crewmunk/models:/etc/crewmunk-models:ro
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
