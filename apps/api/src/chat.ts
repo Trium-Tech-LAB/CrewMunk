@@ -53,6 +53,7 @@ import {
   summaryOf,
   sweepLostCalls,
 } from "./chat-records.js";
+import { type IrisRoute, callAccount, irisRoute } from "./iris-account.js";
 import {
   IRIS_CONTEXT_TURNS,
   IRIS_LEARN_EVERY,
@@ -74,6 +75,7 @@ import {
   storableNote,
   storableSummary,
 } from "./iris.js";
+import { type ModelSecrets, modelSecretsFromEnvironment } from "./model-secrets.js";
 import { lockAttributedBudget } from "./workflow/plan-budget.js";
 import { hashText, storageText } from "./workshop/data.js";
 import { WorkshopError } from "./workshop/errors.js";
@@ -152,14 +154,14 @@ async function moveBarrier(
 // Under the conversation lock, inside the message's transaction.
 async function admitIris(
   client: PoolClient,
-  iris: IrisConfig,
+  route: IrisRoute,
   project: ProjectDto,
   ownerId: string,
   conversationId: string,
   messageId: string,
 ): Promise<{ outcome: ChatIrisOutcome } | { call: IrisCall }> {
   await sweepLostCalls(client);
-  const decision = await irisDecision(client, iris, project, true);
+  const decision = await irisDecision(client, route, project, true);
   if ("refusal" in decision) return { outcome: { status: "refused", reason: decision.refusal } };
   // Only this person's own thread: no other member's message or draft is ever read here. The
   // latest summary stands in for the turns it covers. D32 personal memory: the person's own notes
@@ -181,7 +183,7 @@ async function admitIris(
   );
   const id = await reserveCall(
     client,
-    iris,
+    route,
     decision.bindingId,
     conversationId,
     "reply",
@@ -205,7 +207,7 @@ async function admitIris(
 // call like a reply: a refusal makes none, and the next reply tries again.
 async function admitSummary(
   client: PoolClient,
-  iris: IrisConfig,
+  route: IrisRoute,
   project: ProjectDto,
   conversationId: string,
 ): Promise<IrisCall | null> {
@@ -220,7 +222,7 @@ async function admitSummary(
   const cut = irisSummaryDue(last, coveredTo);
   if (cut === null) return null;
   await sweepLostCalls(client);
-  const decision = await irisDecision(client, iris, project, true);
+  const decision = await irisDecision(client, route, project, true);
   if ("refusal" in decision) return null;
   const turns = await client.query(
     "SELECT sequence,role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND sequence<=$3 ORDER BY sequence DESC LIMIT $4",
@@ -231,7 +233,7 @@ async function admitSummary(
     summaryOf(previous),
     turns.rows,
   );
-  const id = await reserveCall(client, iris, decision.bindingId, conversationId, "summary");
+  const id = await reserveCall(client, route, decision.bindingId, conversationId, "summary");
   return {
     id,
     purpose: "summary",
@@ -249,7 +251,7 @@ async function admitSummary(
 // next reply asks again.
 async function admitMemory(
   client: PoolClient,
-  iris: IrisConfig,
+  route: IrisRoute,
   project: ProjectDto,
   ownerId: string,
   conversationId: string,
@@ -281,7 +283,7 @@ async function admitMemory(
   ).rows[0];
   if (today >= IRIS_LEARN_PER_DAY) return null;
   await sweepLostCalls(client);
-  const decision = await irisDecision(client, iris, project, true);
+  const decision = await irisDecision(client, route, project, true);
   if ("refusal" in decision) return null;
   const turns = (
     await client.query(
@@ -299,7 +301,7 @@ async function admitMemory(
   );
   const learn = irisMemoryBody(turns);
   if (!learn) return null;
-  const id = await reserveCall(client, iris, decision.bindingId, conversationId, "memory");
+  const id = await reserveCall(client, route, decision.bindingId, conversationId, "memory");
   return {
     id,
     purpose: "memory",
@@ -444,13 +446,15 @@ export async function admitPlanDraft(
   request: IrisPlanRequest,
 ): Promise<{ refusal: ChatIrisRefusal } | { call: IrisCall }> {
   await sweepLostCalls(client);
-  const decision = await irisDecision(client, iris, project, true);
+  // Plan drafts go through the Go host only for now (D70 lot 5 covers Chat).
+  const route = { via: "host", config: iris } as const;
+  const decision = await irisDecision(client, route, project, true);
   if ("refusal" in decision) return decision;
   const conversationId = String((await ensureMain(client, project.id, askerId, true)).id);
   const body = irisPlanBody(await projectFacts(client, project), request);
   const id = await reserveCall(
     client,
-    iris,
+    route,
     decision.bindingId,
     conversationId,
     "plan",
@@ -478,9 +482,17 @@ export async function draftPlan(pool: Pool, iris: IrisConfig, call: IrisCall) {
 
 // Only the timeout ends a call: closing the page must not turn a reply into an unknown cost.
 // The call settles anyway, and a replay of the message reports it (pending, then replied).
-async function runIris(pool: Pool, iris: IrisConfig, call: IrisCall) {
-  const signal = AbortSignal.timeout(iris.timeoutMs);
-  return settleIris(pool, call, await callIris(iris, call, signal));
+async function runIris(
+  pool: Pool,
+  route: IrisRoute,
+  call: IrisCall,
+  secrets: ModelSecrets | undefined,
+) {
+  const result =
+    route.via === "account"
+      ? await callAccount(route, secrets, call.body)
+      : await callIris(route.config, call, AbortSignal.timeout(route.config.timeoutMs));
+  return settleIris(pool, call, result);
 }
 
 /** Returns the earlier row for a repeated request key, refusing one reused with another payload. */
@@ -496,6 +508,8 @@ export function registerChat(
   access: AccessControl,
   pool: Pool,
   iris: IrisConfig | null,
+  // D70 lot 5: opens the key of the account Iris answers through, where the budget manager chose one.
+  secrets: ModelSecrets | undefined = modelSecretsFromEnvironment(process.env),
 ) {
   const prefix = "/api/chat/projects/:projectId";
   // D32 personal memory learns only where the server turns it on, in a project Iris answers in.
@@ -686,7 +700,8 @@ export function registerChat(
              WHERE project_id=$1 AND owner_id=$2`,
             [projectId, ownerId, message.id],
           );
-        if (!iris?.projectIds.includes(projectId))
+        const route = await irisRoute(client, iris, projectId);
+        if (!route)
           return { created, row: message, iris: { outcome: { status: "simulated" } as const } };
         // A replay reports its call; a message without one (Iris was off or refused) asks again.
         const known = old && (await irisOutcome(client, String(old.id)));
@@ -694,25 +709,33 @@ export function registerChat(
         return {
           created,
           row: message,
-          iris: await admitIris(client, iris, project, ownerId, conversationId, String(message.id)),
+          route,
+          iris: await admitIris(
+            client,
+            route,
+            project,
+            ownerId,
+            conversationId,
+            String(message.id),
+          ),
         };
       });
       const outcome =
         "outcome" in result.iris
           ? result.iris.outcome
-          : await runIris(pool, iris as IrisConfig, result.iris.call);
+          : await runIris(pool, result.route as IrisRoute, result.iris.call, secrets);
       // D32 long threads: after a fresh reply, and only where Iris is on, a summary of the older
       // turns when enough piled up. Before answering, so the account is free for the next message.
       let made: Row | undefined;
       if ("call" in result.iris) {
-        const enabled = iris as IrisConfig;
+        const enabled = result.route as IrisRoute;
         try {
           const summary = await chat(request, projectId, async (client, ownerId, project) => {
             await ownedConversation(client, projectId, ownerId, conversationId, true);
             return admitSummary(client, enabled, project, conversationId);
           });
           if (summary) {
-            await runIris(pool, enabled, summary);
+            await runIris(pool, enabled, summary, secrets);
             // Its row, if its text could be stored: this request's own call in the owner's thread.
             made = (
               await pool.query("SELECT * FROM chat_summaries WHERE iris_call_id=$1", [summary.id])
@@ -731,7 +754,7 @@ export function registerChat(
       let release = () => {};
       if ("call" in result.iris && outcome.status === "replied" && learns(projectId) && !closing) {
         release = hold();
-        const enabled = iris as IrisConfig;
+        const enabled = result.route as IrisRoute;
         try {
           call = await chat(request, projectId, async (client, ownerId, project) => {
             await ownedConversation(client, projectId, ownerId, conversationId, true);
@@ -750,7 +773,7 @@ export function registerChat(
       } finally {
         // A learning call left reserved by a crash becomes unknown at the next admission.
         if (call)
-          runIris(pool, iris as IrisConfig, call)
+          runIris(pool, result.route as IrisRoute, call, secrets)
             .catch((error) => request.log.warn({ err: error }, "Iris learning not settled"))
             .finally(release);
         else release();

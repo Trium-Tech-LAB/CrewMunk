@@ -320,10 +320,14 @@ export async function assertGoPilotBinding(c: PoolClient, config: GoPilotConfig,
   const {
     rows: [chat],
   } = await c.query<{ held: boolean; split: boolean }>(
-    `SELECT EXISTS (SELECT FROM chat_iris_calls WHERE state IN ('reserved','unknown')) AS held,
+    // D70 lot 5: Iris calls through a connected model account (account bindings) are not Go's.
+    `SELECT EXISTS (SELECT FROM chat_iris_calls call
+                 JOIN workflow_budget_bindings bound ON bound.id=call.budget_binding_id
+               WHERE call.state IN ('reserved','unknown') AND bound.model_account_id IS NULL) AS held,
        EXISTS (SELECT FROM chat_iris_calls call
                  JOIN workflow_budget_bindings bound ON bound.id=call.budget_binding_id
-               WHERE bound.account_cap_id<>$1 AND call.committed_cents>0) AS split`,
+               WHERE bound.account_cap_id<>$1 AND bound.model_account_id IS NULL
+                 AND call.committed_cents>0) AS split`,
     [config.accountCapId],
   );
   if (chat?.held || chat?.split) throw new WorkflowError("COST_UNKNOWN");

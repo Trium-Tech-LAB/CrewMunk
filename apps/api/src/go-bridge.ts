@@ -276,7 +276,7 @@ async function qualify(c: PoolClient, profile: ProvisionInput["profiles"][number
 async function accountCap(c: PoolClient, projectIds: string[]) {
   const { rows } = await c.query<{ account_cap_id: string }>(
     `SELECT DISTINCT account_cap_id FROM workflow_budget_bindings
-     WHERE project_id=ANY($1::uuid[]) AND revoked_at IS NULL`,
+     WHERE project_id=ANY($1::uuid[]) AND revoked_at IS NULL AND model_account_id IS NULL`,
     [projectIds],
   );
   if (rows.length > 1)
@@ -354,7 +354,7 @@ async function bindProject(
   const {
     rows: [bound],
   } = await c.query<{ account_cap_id: string }>(
-    "SELECT account_cap_id FROM workflow_budget_bindings WHERE project_id=$1 AND revoked_at IS NULL",
+    "SELECT account_cap_id FROM workflow_budget_bindings WHERE project_id=$1 AND revoked_at IS NULL AND model_account_id IS NULL",
     [projectId],
   );
   if (bound) {

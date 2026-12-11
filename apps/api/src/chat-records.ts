@@ -14,9 +14,11 @@ import {
 } from "@crewmunk/contracts";
 import type { PoolClient } from "@crewmunk/db";
 import { E1Error } from "./access.js";
+import { type IrisRoute, irisRoute } from "./iris-account.js";
 import { IRIS_MODEL, IRIS_SETTLE_MARGIN_SECONDS, type IrisConfig } from "./iris.js";
 import { GO_PILOT_ACCOUNT_CAP_MICROS, GO_PILOT_CALL_CENTS } from "./workflow/go-pilot.js";
-import { chatBudgetAdmission } from "./workflow/plan-budget.js";
+import { MODEL_CHAT_TIMEOUT_MS } from "./workflow/model-chat.js";
+import { accountChatAdmission, chatBudgetAdmission } from "./workflow/plan-budget.js";
 
 export type Row = Record<string, unknown> & { created_at: Date; updated_at: Date };
 export const conversationDto = (r: Row) =>
@@ -126,12 +128,24 @@ export const refusalOf = {
 // their locks for the screen and under them for a send (chatBudgetAdmission).
 export async function irisDecision(
   client: PoolClient,
-  iris: IrisConfig,
+  route: IrisRoute,
   project: ProjectDto,
   lock: boolean,
 ): Promise<{ refusal: ChatIrisRefusal } | { bindingId: string }> {
   if (!project.capabilities.includes("project.admit_metered_run"))
     return { refusal: "NO_SPENDING_RIGHT" };
+  // D70 lot 5: through a connected account, the project's and the account's caps decide.
+  if (route.via === "account") {
+    const admission = await accountChatAdmission(
+      client,
+      project.id,
+      route.accountId,
+      route.holdCents,
+      lock,
+    );
+    return "refusal" in admission ? { refusal: refusalOf[admission.refusal] } : admission;
+  }
+  const iris = route.config;
   // Every reply holds one Go call's EUR 0.25, the E4 relay's hold under the same limits.
   const account = { capId: iris.accountCapId, maxMicros: GO_PILOT_ACCOUNT_CAP_MICROS };
   const admission = await chatBudgetAdmission(
@@ -149,11 +163,12 @@ export async function irisMode(
   iris: IrisConfig | null,
   project: ProjectDto,
 ): Promise<ChatIrisMode> {
-  if (!iris?.projectIds.includes(project.id)) return { mode: "simulated" };
-  const decision = await irisDecision(client, iris, project, false);
+  const route = await irisRoute(client, iris, project.id);
+  if (!route) return { mode: "simulated" };
+  const decision = await irisDecision(client, route, project, false);
   return {
     mode: "model",
-    model: IRIS_MODEL,
+    model: route.via === "account" ? route.model : IRIS_MODEL,
     refusal: "refusal" in decision ? decision.refusal : null,
   };
 }
@@ -212,7 +227,7 @@ export async function projectFacts(client: PoolClient, project: ProjectDto) {
 // it counted.
 export async function reserveCall(
   client: PoolClient,
-  iris: IrisConfig,
+  route: IrisRoute,
   bindingId: string,
   conversationId: string,
   purpose: IrisCall["purpose"],
@@ -232,9 +247,10 @@ export async function reserveCall(
       purpose,
       messageId,
       bindingId,
-      IRIS_MODEL,
-      GO_PILOT_CALL_CENTS,
-      Math.ceil(iris.timeoutMs / 1000) + IRIS_SETTLE_MARGIN_SECONDS,
+      route.via === "account" ? route.model : IRIS_MODEL,
+      route.via === "account" ? route.holdCents : GO_PILOT_CALL_CENTS,
+      Math.ceil((route.via === "account" ? MODEL_CHAT_TIMEOUT_MS : route.config.timeoutMs) / 1000) +
+        IRIS_SETTLE_MARGIN_SECONDS,
       requestId,
     ],
   );

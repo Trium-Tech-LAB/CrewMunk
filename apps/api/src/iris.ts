@@ -489,8 +489,9 @@ export type IrisResult =
   | {
       sent: true;
       reply: string | null;
-      // 0 only for included Go usage, as the E4 pilot settles (go-pilot.ts); else unknown.
-      costCents: 0 | null;
+      // Go host: 0 only for included Go usage, as the E4 pilot settles (go-pilot.ts); else
+      // unknown. Connected account (iris-account.ts): its tokens at the chosen price.
+      costCents: number | null;
       promptTokens: number | null;
       completionTokens: number | null;
     };

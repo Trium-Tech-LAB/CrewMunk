@@ -45,7 +45,8 @@ async function readDefault(c: PoolClient, projectId: string, userId: string, loc
     rows: [cap],
   } = await c.query<{ id: string; limit_micros: string; enabled: boolean; bound: boolean }>(
     `SELECT id, limit_micros::text, enabled, EXISTS (SELECT FROM workflow_budget_bindings bound
-       WHERE bound.organization_cap_id=cap.id AND bound.revoked_at IS NULL) AS bound
+       WHERE bound.organization_cap_id=cap.id AND bound.revoked_at IS NULL
+         AND bound.model_account_id IS NULL) AS bound
      FROM workflow_budget_caps cap WHERE scope='organization' AND scope_id=$1`,
     [row.id],
   );

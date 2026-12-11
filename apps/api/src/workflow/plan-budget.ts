@@ -72,7 +72,7 @@ async function currentBinding(
     `SELECT project.organization_id, binding.id, binding.project_id, binding.organization_cap_id,
             binding.project_cap_id, binding.account_cap_id
      FROM projects project JOIN workflow_budget_bindings binding ON binding.project_id=project.id
-     WHERE project.id=$1 AND binding.revoked_at IS NULL${lock ? " FOR SHARE OF binding" : ""}`,
+     WHERE project.id=$1 AND binding.revoked_at IS NULL AND binding.model_account_id IS NULL${lock ? " FOR SHARE OF binding" : ""}`,
     [projectId],
   );
   if (binding) return binding;
@@ -240,6 +240,8 @@ export async function chatBudgetAdmission(
     // Money (held, unknown or spent) of the pilot or of Chat itself on another account cap would
     // split the one account's limit between two caps: no usable cap. Runs and calls settled at
     // zero cannot double-spend.
+    // D70 lot 5: calls through a connected model account (account bindings) are another
+    // account's money, never the Go account's.
     const { rows: shared } = await c.query<{ split: boolean; unknown: boolean; busy: boolean }>(
       `WITH account AS (SELECT id FROM workflow_budget_bindings WHERE account_cap_id=$1)
        SELECT EXISTS (SELECT FROM workflow_runs run
@@ -249,7 +251,8 @@ export async function chatBudgetAdmission(
                         AND pos.committed_cents>0)
            OR EXISTS (SELECT FROM chat_iris_calls call
                         JOIN workflow_budget_bindings bound ON bound.id=call.budget_binding_id
-                      WHERE bound.account_cap_id<>$1 AND call.committed_cents>0) AS split,
+                      WHERE bound.account_cap_id<>$1 AND bound.model_account_id IS NULL
+                        AND call.committed_cents>0) AS split,
          EXISTS (SELECT FROM chat_iris_calls WHERE state='unknown'
                         AND budget_binding_id IN (SELECT id FROM account))
            OR EXISTS (SELECT FROM workflow_effect_intents
@@ -265,6 +268,54 @@ export async function chatBudgetAdmission(
     if (shared[0]?.split) return { refusal: "COST_UNKNOWN" };
     if (shared[0]?.unknown) return { refusal: "SHARED_ACCOUNT_UNKNOWN" };
     if (shared[0]?.busy) return { refusal: "SHARED_ACCOUNT_BUSY" };
+    const refusal = refuse(holdCents);
+    return refusal ? { refusal } : { bindingId: binding.id };
+  } catch (error) {
+    if (error instanceof WorkflowError && error.code === "COST_UNKNOWN")
+      return { refusal: "COST_UNKNOWN" };
+    throw error;
+  }
+}
+
+// D70 lot 5: an Iris call through a connected model account. It needs the project's binding (the
+// caps in force) and the project's account binding for that account, naming the same organisation
+// and project caps and the account's own cap; then room for its hold under those three caps. A
+// hold bounds the call's cost at the chosen price, so calls may overlap and an unknown outcome
+// stays counted at its hold: neither the Go account's one-call rule nor its unknown block apply.
+// An account binding left behind by a later binding of the project answers COST_UNKNOWN until the
+// budget manager chooses the account again.
+export async function accountChatAdmission(
+  c: PoolClient,
+  projectId: string,
+  modelAccountId: string,
+  holdCents: number,
+  lock: boolean,
+): Promise<
+  | { bindingId: string }
+  | { refusal: "COST_UNKNOWN" | "SHARED_BUDGET_EXHAUSTED" | "SHARED_BUDGET_FROZEN" }
+> {
+  try {
+    const main = await currentBinding(c, projectId, lock);
+    if (!main) return { refusal: "COST_UNKNOWN" };
+    const {
+      rows: [binding],
+    } = await c.query<BudgetBinding>(
+      `SELECT project.organization_id, binding.id, binding.project_id, binding.organization_cap_id,
+              binding.project_cap_id, binding.account_cap_id
+       FROM projects project JOIN workflow_budget_bindings binding ON binding.project_id=project.id
+       WHERE project.id=$1 AND binding.revoked_at IS NULL AND binding.model_account_id=$2
+       ${lock ? "FOR SHARE OF binding" : ""}`,
+      [projectId, modelAccountId],
+    );
+    if (
+      !binding ||
+      binding.organization_cap_id !== main.organization_cap_id ||
+      binding.project_cap_id !== main.project_cap_id
+    )
+      return { refusal: "COST_UNKNOWN" };
+    const caps = await lockBoundCaps(c, binding, lock);
+    // No run is excluded from the legacy exposure check: the nil UUID matches none.
+    const refuse = await sharedCapacity(c, binding, caps, "00000000-0000-0000-0000-000000000000");
     const refusal = refuse(holdCents);
     return refusal ? { refusal } : { bindingId: binding.id };
   } catch (error) {
