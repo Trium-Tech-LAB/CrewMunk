@@ -9,6 +9,7 @@ import path from "node:path";
 import {
   MODEL_PROVIDERS,
   ModelAccountCreateBodySchema,
+  modelAccountApi,
   modelAccountBaseUrl,
   normalizeModelBaseUrl,
 } from "@crewmunk/contracts";
@@ -245,7 +246,78 @@ describe("named model providers (D70 batch B1)", () => {
     );
     expect(modelAccountBaseUrl("openai_compatible", null)).toBeUndefined();
     // A provider this release does not know, from a newer release's row: no address at all.
-    expect(modelAccountBaseUrl("anthropic", null)).toBeUndefined();
+    expect(modelAccountBaseUrl("zai", null)).toBeUndefined();
     expect(modelAccountBaseUrl("__proto__", null)).toBeUndefined();
+  });
+});
+
+describe("providers with their own API (D70 batch B2)", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+  async function serve(handler: (req: IncomingMessage, res: ServerResponse) => void) {
+    const seen: IncomingMessage[] = [];
+    const server = createServer((req, res) => {
+      seen.push(req);
+      handler(req, res);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    close = () =>
+      new Promise((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      });
+    return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, seen };
+  }
+  const json = (body: unknown) => (_req: IncomingMessage, res: ServerResponse) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
+
+  it("MC-U09 Anthropic: the key goes in x-api-key with a fixed version, never as a bearer token", async () => {
+    expect(modelAccountApi("anthropic")).toBe("anthropic");
+    expect(modelAccountBaseUrl("anthropic", null)).toBe("https://api.anthropic.com/v1");
+    const { base, seen } = await serve(
+      json({ data: [{ id: "claude-b" }, { id: "claude-a" }], has_more: false }),
+    );
+    expect(await checkAccount(base, SECRET, fetch, "anthropic")).toEqual({
+      result: "ok",
+      modelCount: 2,
+      models: ["claude-a", "claude-b"],
+    });
+    expect(seen[0]?.url).toBe("/v1/models?limit=1000");
+    expect(seen[0]?.headers["x-api-key"]).toBe(SECRET);
+    expect(seen[0]?.headers["anthropic-version"]).toBe("2023-06-01");
+    expect(seen[0]?.headers.authorization).toBeUndefined();
+  });
+
+  it("MC-U10 Gemini: the key goes in x-goog-api-key, never in the address; 400 is a refused key", async () => {
+    expect(modelAccountApi("gemini")).toBe("gemini");
+    expect(modelAccountApi("mistral")).toBe("openai");
+    expect(modelAccountApi("openai_compatible")).toBe("openai");
+    const { base, seen } = await serve(
+      json({ models: [{ name: "models/gemini-b" }, { name: "models/gemini-a" }, { id: "x" }] }),
+    );
+    expect(await checkAccount(base, SECRET, fetch, "gemini")).toEqual({
+      result: "ok",
+      modelCount: 2,
+      models: ["gemini-a", "gemini-b"],
+    });
+    expect(seen[0]?.url).toBe("/v1/models?pageSize=1000");
+    expect(seen[0]?.url).not.toContain(SECRET);
+    expect(seen[0]?.headers["x-goog-api-key"]).toBe(SECRET);
+    expect(seen[0]?.headers.authorization).toBeUndefined();
+    await close?.();
+    const refused = await serve((_req, res) => {
+      res.writeHead(400);
+      res.end('{"error":{"status":"INVALID_ARGUMENT"}}');
+    });
+    expect((await checkAccount(refused.base, SECRET, fetch, "gemini")).result).toBe("refused");
+    // An OpenAI-format answer is not a Gemini listing, and the reverse.
+    await close?.();
+    const other = await serve(json({ data: [{ id: "m" }] }));
+    expect((await checkAccount(other.base, SECRET, fetch, "gemini")).result).toBe("unexpected");
   });
 });

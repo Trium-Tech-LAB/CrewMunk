@@ -11,12 +11,24 @@ import { UserDtoSchema } from "./e1.js";
 // Connecting a provider spends nothing: a call still goes through admission, the caps and a
 // reservation, and a model serves attempts only once its profile is qualified (ADR-013).
 
-// Batch B1 (D70): providers that speak the OpenAI format at a fixed address and list their models
-// at `<address>/models`, each address read from the provider's own documentation on 2026-12-10.
-// A named provider takes no address from the person: the server uses this one, so a key typed for
-// a provider only ever goes to that provider. Any other server stays `openai_compatible`.
+// Named providers (D70 batches), each address read from the provider's own documentation: B1 on
+// 2026-12-10 (OpenAI format, models listed at `<address>/models`), B2 on 2026-12-11 (Anthropic and
+// Google Gemini, each with its own API: `api`). A named provider takes no address from the person:
+// the server uses this one, so a key typed for a provider only ever goes to that provider. Any
+// other server stays `openai_compatible`.
+export type ModelProviderApi = "openai" | "anthropic" | "gemini";
 export const MODEL_PROVIDERS = {
   openai: { name: "OpenAI", baseUrl: "https://api.openai.com/v1" },
+  anthropic: {
+    name: "Anthropic (Claude)",
+    baseUrl: "https://api.anthropic.com/v1",
+    api: "anthropic",
+  },
+  gemini: {
+    name: "Google Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    api: "gemini",
+  },
   openrouter: { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1" },
   mistral: { name: "Mistral AI", baseUrl: "https://api.mistral.ai/v1" },
   deepseek: { name: "DeepSeek", baseUrl: "https://api.deepseek.com" },
@@ -33,6 +45,12 @@ export const ModelProviderSchema = z.enum([
   "openai_compatible",
 ]);
 export type ModelProvider = z.infer<typeof ModelProviderSchema>;
+/** Which API a provider speaks; the OpenAI format unless its catalogue entry says otherwise. */
+export function modelAccountApi(provider: string): ModelProviderApi {
+  if (!Object.hasOwn(MODEL_PROVIDERS, provider)) return "openai";
+  const entry = MODEL_PROVIDERS[provider as NamedModelProvider];
+  return "api" in entry ? entry.api : "openai";
+}
 /** Where an account's calls go: the provider's fixed address, or the one saved with it. */
 export function modelAccountBaseUrl(provider: string, saved: string | null): string | undefined {
   if (provider === "openai_compatible") return saved ?? undefined;

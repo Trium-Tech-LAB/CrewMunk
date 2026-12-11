@@ -296,6 +296,8 @@ const HOSTS: Record<string, string> = {
   "https://api.fireworks.ai": "model provider, D70 batch B1",
   "https://api.cerebras.ai": "model provider, D70 batch B1",
   "https://api.moonshot.ai": "model provider, D70 batch B1",
+  "https://api.anthropic.com": "model provider, D70 batch B2",
+  "https://generativelanguage.googleapis.com": "model provider, D70 batch B2",
   // Settings › Models tells a person how an address starts; these texts name no host (D70).
   "https://": "hint text in Settings › Models, no host (D70, web i18n settings.ts)",
   "http://": "hint text in Settings › Models, no host (D70, web i18n settings.ts)",

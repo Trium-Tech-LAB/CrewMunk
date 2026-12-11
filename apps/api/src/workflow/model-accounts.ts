@@ -8,6 +8,8 @@ import {
   ModelAccountResponseSchema,
   ModelAccountUpdateBodySchema,
   ModelAccountsResponseSchema,
+  type ModelProviderApi,
+  modelAccountApi,
   modelAccountBaseUrl,
 } from "@crewmunk/contracts";
 import type { PoolClient } from "@crewmunk/db";
@@ -122,25 +124,61 @@ const audited = (row: Pick<Row, "id" | "organization_id" | "provider" | "base_ur
 });
 const hintOf = (secret: string) => secret.slice(-4);
 
-/** `GET <address>/models` with the key; never throws, never returns the key. */
+// The free listing call each API offers, with the key in a header (never in the address): the
+// OpenAI format's bearer token, Anthropic's `x-api-key` with its stable `anthropic-version`, and
+// Gemini's `x-goog-api-key`. One page, as large as each provider allows.
+function listingCall(api: ModelProviderApi, baseUrl: string, secret: string) {
+  if (api === "anthropic")
+    return {
+      url: `${baseUrl}/models?limit=1000`,
+      headers: { "x-api-key": secret, "anthropic-version": "2023-06-01" },
+    };
+  if (api === "gemini")
+    return { url: `${baseUrl}/models?pageSize=1000`, headers: { "x-goog-api-key": secret } };
+  return { url: `${baseUrl}/models`, headers: { authorization: `Bearer ${secret}` } };
+}
+// The model ids in a listing: `data[].id` (OpenAI format, Anthropic), `models[].name` (Gemini,
+// `models/<id>`); undefined when the answer is not a listing.
+function listedIds(api: ModelProviderApi, body: unknown): string[] | undefined {
+  const list = Reflect.get(Object(body), api === "gemini" ? "models" : "data");
+  if (!Array.isArray(list)) return undefined;
+  return list
+    .map((m: unknown) =>
+      typeof m === "object" && m !== null
+        ? Reflect.get(m, api === "gemini" ? "name" : "id")
+        : undefined,
+    )
+    .filter((id: unknown): id is string => typeof id === "string" && id.length > 0)
+    .map((id) => (api === "gemini" ? id.replace(/^models\//, "") : id));
+}
+
+/** The provider's model listing with the key; never throws, never returns the key. */
 export async function checkAccount(
   baseUrl: string,
   secret: string,
   fetchImpl: typeof fetch = fetch,
+  api: ModelProviderApi = "openai",
 ) {
   const answer = (result: "ok" | "refused" | "not_found" | "unreachable" | "unexpected") =>
     ModelAccountCheckResponseSchema.parse({ result, modelCount: 0, models: [] });
   let response: Response;
   try {
-    response = await fetchImpl(`${baseUrl}/models`, {
-      headers: { authorization: `Bearer ${secret}`, accept: "application/json" },
+    const call = listingCall(api, baseUrl, secret);
+    response = await fetchImpl(call.url, {
+      headers: { ...call.headers, accept: "application/json" },
       redirect: "manual",
       signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
     });
   } catch {
     return answer("unreachable");
   }
-  if (response.status === 401 || response.status === 403) {
+  // Gemini answers a key it does not know with 400 (API_KEY_INVALID); the listing call has no
+  // other argument that could be refused.
+  if (
+    response.status === 401 ||
+    response.status === 403 ||
+    (api === "gemini" && response.status === 400)
+  ) {
     await response.body?.cancel().catch(() => {});
     return answer("refused");
   }
@@ -171,11 +209,9 @@ export async function checkAccount(
   }
   let ids: string[];
   try {
-    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    if (!Array.isArray(body?.data)) return answer("unexpected");
-    ids = body.data
-      .map((m: unknown) => (typeof m === "object" && m !== null ? Reflect.get(m, "id") : undefined))
-      .filter((id: unknown): id is string => typeof id === "string" && id.length > 0);
+    const listed = listedIds(api, JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    if (!listed) return answer("unexpected");
+    ids = listed;
   } catch {
     return answer("unexpected");
   }
@@ -323,8 +359,8 @@ export function registerModelAccountRoutes(
       // sent anywhere.
       const baseUrl = modelAccountBaseUrl(row.provider, row.base_url);
       if (!baseUrl) throw new WorkflowError("INTERNAL_ERROR");
-      return { baseUrl, secret };
+      return { baseUrl, secret, api: modelAccountApi(row.provider) };
     });
-    return checkAccount(target.baseUrl, target.secret, fetchImpl);
+    return checkAccount(target.baseUrl, target.secret, fetchImpl, target.api);
   });
 }

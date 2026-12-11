@@ -1993,6 +1993,21 @@ const controls = [
     expect: /MC-U08 a named provider's calls go to its own https address/,
   },
   {
+    id: "model-account-gemini-key-header",
+    guard: "A Gemini key travels in its header, never in the address of the listing call",
+    file: "apps/api/src/workflow/model-accounts.ts",
+    find: 'return { url: `${baseUrl}/models?pageSize=1000`, headers: { "x-goog-api-key": secret } };',
+    replace: "return { url: `${baseUrl}/models?pageSize=1000&key=${secret}`, headers: {} };",
+    command: [
+      "node_modules/.bin/vitest",
+      "run",
+      "--root",
+      "apps/api",
+      "test/model-accounts.test.ts",
+    ],
+    expect: /MC-U10 Gemini: the key goes in x-goog-api-key, never in the address/,
+  },
+  {
     id: "project-id-shape",
     guard: "A malformed project id never reaches SQL and answers as an unknown project",
     file: "apps/api/dist/access.js",
