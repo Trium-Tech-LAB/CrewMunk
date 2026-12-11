@@ -34,6 +34,7 @@ const chosen = {
   model: "Claude Haiku 5.5",
   capCents: 2000,
   countedCents: 37,
+  keyReady: true,
 };
 const noActions = new Proxy({}, { get: () => () => {} }) as IrisModelActions;
 const html = (state: Partial<IrisModelState>) =>
@@ -59,6 +60,11 @@ test("IRISMODEL-01 says whether Iris answers for real, with which model, account
   expect(using).toContain("Iris répond avec Claude Haiku 5.5, par le compte « Anthropic ».");
   expect(using.replace(/\s/g, " ")).toMatch(/0,37 € sur 20,00 €/);
   expect(using).toContain(t("irisModel.stop"));
+  expect(using).not.toContain(t("irisModel.keyNotReady"));
+  // A key this server cannot open: said plainly, Iris gives test replies meanwhile.
+  expect(text(html(ready({ choice: { ...chosen, keyReady: false } })))).toContain(
+    t("irisModel.keyNotReady"),
+  );
 });
 
 test("IRISMODEL-02 a member only reads; a manager without an eligible account is told what to connect", () => {
@@ -107,6 +113,12 @@ test("IRISMODEL-03 the limit is read in euros; a refusal shows the server's sent
   expect(client.choose).toHaveBeenCalledWith(ACCOUNT, 1500);
   expect(state.notice).toBe("Le budget de ce projet n’est pas encore en place.");
   expect(onFailure).not.toHaveBeenCalled();
+  // Work in flight (409 CAPACITY_BUSY): the plain "try again" sentence, not the generic one.
+  client.choose = vi.fn(async () =>
+    Promise.reject(new ApiError(409, "CAPACITY_BUSY", "La ressource locale est réservée.")),
+  );
+  await on.choose();
+  expect(state.notice).toBe(t("irisModel.busy"));
   client.choose = vi.fn(async () => data({ choice: chosen }));
   await on.choose();
   expect(state.notice).toBe(t("irisModel.saved"));

@@ -55,8 +55,8 @@ const euros = (cents: number) =>
   }).format(cents / 100);
 
 function noticeOf(cause: unknown) {
-  if (cause instanceof ApiError && cause.status === 409 && cause.message) return cause.message;
   if (cause instanceof ApiError && cause.code === "CAPACITY_BUSY") return t("irisModel.busy");
+  if (cause instanceof ApiError && cause.status === 409 && cause.message) return cause.message;
   return t("irisModel.failed");
 }
 
@@ -127,6 +127,12 @@ export function IrisModelView({ state, on }: { state: IrisModelState; on: IrisMo
             counted: euros(choice.countedCents),
             cap: euros(choice.capCents),
           })}
+          {!choice.keyReady && (
+            <>
+              {" "}
+              <strong>{t("irisModel.keyNotReady")}</strong>
+            </>
+          )}
         </p>
       ) : (
         <p>{t("irisModel.simulated")}</p>

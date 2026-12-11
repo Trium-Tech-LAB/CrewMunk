@@ -44,6 +44,9 @@ export function chatRequest(
   secret: string,
   model: string,
   body: OpenAiChatBody,
+  // OpenAI's own reasoning models refuse `max_tokens` and bound the completion, reasoning
+  // included, with `max_completion_tokens`; other OpenAI-format providers still read `max_tokens`.
+  completionField: "max_tokens" | "max_completion_tokens" = "max_tokens",
 ): { url: string; headers: Record<string, string>; payload: unknown } {
   const json = { "content-type": "application/json", accept: "application/json" };
   if (api === "anthropic")
@@ -53,6 +56,9 @@ export function chatRequest(
       payload: {
         model,
         max_tokens: body.max_tokens,
+        // The built-in Anthropic model thinks by default; a short chat reply needs no thinking,
+        // which would otherwise share (and may use up) the bounded completion.
+        thinking: { type: "disabled" },
         system: joinSystem(body.messages),
         messages: dialogue(body.messages),
       },
@@ -75,7 +81,7 @@ export function chatRequest(
   return {
     url: `${baseUrl}/chat/completions`,
     headers: { ...json, authorization: `Bearer ${secret}` },
-    payload: { model, messages: body.messages, max_tokens: body.max_tokens, stream: false },
+    payload: { model, messages: body.messages, [completionField]: body.max_tokens, stream: false },
   };
 }
 
@@ -83,8 +89,13 @@ const record = (value: unknown) =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
+// The call table stores counts as 32-bit integers: a count past that is no count (cost unknown).
 const tokenCount = (value: unknown) =>
-  Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
+  Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= 2_147_483_647
+    ? (value as number)
+    : null;
+// Thinking blocks carry no reply (their text is empty or a summary); they never make it unplain.
+const THINKING = new Set(["thinking", "redacted_thinking"]);
 const texts = (parts: unknown) =>
   Array.isArray(parts)
     ? parts
@@ -103,7 +114,9 @@ export function readChatAnswer(api: ModelProviderApi, answer: unknown) {
   const body = record(answer);
   if (api === "anthropic") {
     const usage = record(body?.usage);
-    const content = Array.isArray(body?.content) ? body.content.map(record) : [];
+    const content = (Array.isArray(body?.content) ? body.content.map(record) : []).filter(
+      (part) => !THINKING.has(part?.type as string),
+    );
     const plain =
       ["end_turn", "max_tokens", "stop_sequence"].includes(body?.stop_reason as string) &&
       content.every((part) => part?.type === "text" && typeof part.text === "string");
@@ -145,7 +158,7 @@ export function readChatAnswer(api: ModelProviderApi, answer: unknown) {
     message?.role === "assistant" &&
     typeof message.content === "string" &&
     !(Array.isArray(message.tool_calls) && message.tool_calls.length > 0) &&
-    message.function_call === undefined;
+    message.function_call == null;
   return {
     reply: plain ? (message?.content as string).trim() || null : null,
     promptTokens: tokenCount(usage?.prompt_tokens),
@@ -173,7 +186,13 @@ async function boundedText(response: Response) {
 
 /** Sends one Iris body through a connected account. */
 export async function sendModelChat(
-  call: { api: ModelProviderApi; baseUrl: string; secret: string; model: string },
+  call: {
+    api: ModelProviderApi;
+    baseUrl: string;
+    secret: string;
+    model: string;
+    completionField?: "max_tokens" | "max_completion_tokens";
+  },
   body: OpenAiChatBody,
   signal: AbortSignal,
   fetchImpl: typeof fetch = fetch,
@@ -187,7 +206,14 @@ export async function sendModelChat(
   };
   let request: ReturnType<typeof chatRequest>;
   try {
-    request = chatRequest(call.api, call.baseUrl, call.secret, call.model, body);
+    request = chatRequest(
+      call.api,
+      call.baseUrl,
+      call.secret,
+      call.model,
+      body,
+      call.completionField,
+    );
   } catch {
     return { sent: false };
   }
@@ -207,7 +233,11 @@ export async function sendModelChat(
   }
   // 4xx: the provider refused the request before generating anything (bad key, unknown model,
   // too large, rate limited). A redirect (3xx) or a server error (5xx) leaves the cost unknown.
-  if (response.status >= 400 && response.status < 500) {
+  // Anthropic's 529 (overloaded) is answered before any generation and is not billed either.
+  if (
+    (response.status >= 400 && response.status < 500) ||
+    (call.api === "anthropic" && response.status === 529)
+  ) {
     await response.body?.cancel().catch(() => {});
     return { sent: true, refused: true };
   }

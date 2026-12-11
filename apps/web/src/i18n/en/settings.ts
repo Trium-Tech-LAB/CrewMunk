@@ -235,7 +235,9 @@ export const settings = {
   // Settings › Models, "Iris answers with" (D70 lot 5).
   "irisModel.title": "Iris answers with",
   "irisModel.using": "In this project, Iris answers with {model}, through the “{account}” account.",
-  "irisModel.spent": "Spent so far on this account: {counted} of {cap}.",
+  "irisModel.spent": "Spent so far on this account, all projects included: {counted} of {cap}.",
+  "irisModel.keyNotReady":
+    "For now Iris only gives practice answers: this account’s key must be entered again above.",
   "irisModel.simulated":
     "In this project, Iris only gives practice answers for now: choose an account so she really answers.",
   "irisModel.readOnly":
@@ -243,7 +245,7 @@ export const settings = {
   "irisModel.noneEligible":
     "First connect an OpenAI, Anthropic, Google Gemini, Mistral AI or DeepSeek account above.",
   "irisModel.field.account": "Account",
-  "irisModel.field.cap": "Most to spend on this account, in euros",
+  "irisModel.field.cap": "Most to spend on this account (all projects together), in euros",
   "irisModel.use": "Use this account",
   "irisModel.change": "Save",
   "irisModel.stop": "Stop",

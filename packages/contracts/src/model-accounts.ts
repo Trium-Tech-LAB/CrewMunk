@@ -275,6 +275,9 @@ export const IrisModelResponseSchema = z.strictObject({
       provider: z.string(),
       model: z.string(),
       capCents: z.int().nonnegative(),
+      // False when this host cannot open the account's key: Iris gives test replies until the
+      // key is entered again in Settings › Models.
+      keyReady: z.boolean(),
       // Held, unknown or spent on that account's cap so far, every project counted.
       countedCents: z.int().nonnegative(),
     })

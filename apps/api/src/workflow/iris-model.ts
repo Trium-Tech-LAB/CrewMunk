@@ -17,6 +17,7 @@ import { WorkflowError } from "@crewmunk/domain";
 import type { FastifyInstance } from "fastify";
 import { E1Error } from "../access.js";
 import { ACCOUNT_MAX_HOLD_CENTS, accountHoldCents } from "../iris-account.js";
+import { type ModelSecrets, modelSecretsFromEnvironment } from "../model-secrets.js";
 import type { ApplicationServices } from "../services.js";
 import { failClosed, outbox, readTransaction, transaction } from "./data.js";
 import { organizationOf } from "./model-accounts.js";
@@ -38,11 +39,26 @@ async function countedCents(c: PoolClient, capId: string) {
   return Number(row?.cents ?? 0);
 }
 
-async function read(c: PoolClient, projectId: string, userId: string) {
+// The model's display name: the built-in one while the stored model is still the catalogue's,
+// else the stored id (a release changed the catalogue; calls keep the stored model).
+const modelName = (provider: string, model: string) => {
+  const built = irisModelOf(provider);
+  return built?.model === model ? built.name : model;
+};
+
+async function read(
+  c: PoolClient,
+  projectId: string,
+  userId: string,
+  hostKeyId: string | undefined,
+) {
   const org = await organizationOf(c, projectId, userId);
+  // Only accounts whose key this host can open are offered (Settings › Models shows the others
+  // as "its key must be entered again").
   const { rows: accounts } = await c.query<{ id: string; label: string; provider: string }>(
-    "SELECT id, label, provider FROM model_accounts WHERE organization_id=$1 ORDER BY created_at, id",
-    [org.organizationId],
+    `SELECT id, label, provider FROM model_accounts WHERE organization_id=$1 AND key_id=$2
+     ORDER BY created_at, id`,
+    [org.organizationId, hostKeyId ?? null],
   );
   const {
     rows: [chosen],
@@ -51,10 +67,12 @@ async function read(c: PoolClient, projectId: string, userId: string) {
     label: string;
     provider: string;
     model: string;
+    key_id: string;
     cap_id: string | null;
     limit_micros: string | null;
   }>(
-    `SELECT account.id, account.label, account.provider, choice.model, cap.id AS cap_id,
+    `SELECT account.id, account.label, account.provider, choice.model, account.key_id,
+       cap.id AS cap_id,
        cap.limit_micros::text
      FROM project_iris_models choice JOIN model_accounts account ON account.id=choice.model_account_id
      LEFT JOIN workflow_budget_caps cap ON cap.scope='account' AND cap.scope_id=account.id
@@ -81,7 +99,8 @@ async function read(c: PoolClient, projectId: string, userId: string) {
           accountId: chosen.id,
           label: chosen.label,
           provider: chosen.provider,
-          model: irisModelOf(chosen.provider)?.name ?? chosen.model,
+          model: modelName(chosen.provider, chosen.model),
+          keyReady: chosen.key_id === hostKeyId,
           capCents: chosen.limit_micros ? Number(BigInt(chosen.limit_micros) / 10_000n) : 0,
           countedCents: chosen.cap_id ? await countedCents(c, chosen.cap_id) : 0,
         }
@@ -179,10 +198,15 @@ export async function provisionIrisAccount(
   ]);
 }
 
-export function registerIrisModelRoutes(app: FastifyInstance, s: ApplicationServices) {
+export function registerIrisModelRoutes(
+  app: FastifyInstance,
+  s: ApplicationServices,
+  secrets: ModelSecrets | undefined = modelSecretsFromEnvironment(process.env),
+) {
+  const hostKeyId = secrets?.keyId;
   app.get(path, { onRequest: s.access.gate() }, async (r) => {
     const { projectId } = parseE3(params, r.params);
-    return readTransaction(s, r, projectId, (c, me) => read(c, projectId, me));
+    return readTransaction(s, r, projectId, (c, me) => read(c, projectId, me, hostKeyId));
   });
 
   app.put(path, { onRequest: s.access.gate(true) }, async (r) => {
@@ -193,13 +217,16 @@ export function registerIrisModelRoutes(app: FastifyInstance, s: ApplicationServ
       if (!org.manager) throw new E1Error("FORBIDDEN");
       const {
         rows: [account],
-      } = await c.query<{ id: string; provider: string; label: string }>(
-        "SELECT id, provider, label FROM model_accounts WHERE id=$1 AND organization_id=$2 FOR SHARE",
+      } = await c.query<{ id: string; provider: string; label: string; key_id: string }>(
+        `SELECT id, provider, label, key_id FROM model_accounts
+         WHERE id=$1 AND organization_id=$2 FOR SHARE`,
         [body.accountId, org.organizationId],
       );
       if (!account) throw new E1Error("NOT_FOUND");
       const built = irisModelOf(account.provider);
-      if (!built) throw new WorkflowError("REVISION_CONFLICT", undefined, "IRIS_MODEL_UNAVAILABLE");
+      // No built-in price, or a key this host cannot open: Iris could not answer through it.
+      if (!built || account.key_id !== hostKeyId)
+        throw new WorkflowError("REVISION_CONFLICT", undefined, "IRIS_MODEL_UNAVAILABLE");
       // The built-in prices keep every hold under the call table's bound (chat_iris_calls_hold).
       if (accountHoldCents(built) > ACCOUNT_MAX_HOLD_CENTS)
         throw new WorkflowError("INTERNAL_ERROR");
@@ -227,7 +254,7 @@ export function registerIrisModelRoutes(app: FastifyInstance, s: ApplicationServ
         model: built.model,
         capCents: body.capCents,
       });
-      return read(c, projectId, me);
+      return read(c, projectId, me, hostKeyId);
     });
   });
 
@@ -243,7 +270,7 @@ export function registerIrisModelRoutes(app: FastifyInstance, s: ApplicationServ
         await outbox(c, projectId, me, "project.iris_model_set", randomUUID(), {
           accountId: null,
         });
-      return read(c, projectId, me);
+      return read(c, projectId, me, hostKeyId);
     });
   });
 }

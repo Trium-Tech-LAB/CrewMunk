@@ -62,6 +62,9 @@ export async function irisRoute(
   client: PoolClient,
   iris: IrisConfig | null,
   projectId: string,
+  // This host's model-secrets key id: an account whose key it cannot open answers nothing, so the
+  // project stays in test replies (Settings › Models asks for the key again) rather than failing.
+  hostKeyId: string | undefined,
 ): Promise<IrisRoute | null> {
   if (iris?.projectIds.includes(projectId)) return { via: "host", config: iris };
   const {
@@ -75,7 +78,7 @@ export async function irisRoute(
      WHERE choice.project_id=$1 AND account.organization_id=project.organization_id`,
     [projectId],
   );
-  if (!row) return null;
+  if (!row || row.key_id !== hostKeyId) return null;
   const price = {
     inputMicrosPerMillion: Number(row.input_micros_per_million),
     outputMicrosPerMillion: Number(row.output_micros_per_million),
@@ -112,10 +115,25 @@ export async function callAccount(
     provider: route.provider,
     baseUrl: route.storedBaseUrl,
   });
-  if (!baseUrl || !secret || Buffer.byteLength(JSON.stringify(body)) > ACCOUNT_MAX_BODY_BYTES)
+  // The hold assumes at most ACCOUNT_MAX_COMPLETION tokens: a body asking for more is not sent.
+  const asked = (body as { max_tokens?: unknown } | null)?.max_tokens;
+  if (
+    !baseUrl ||
+    !secret ||
+    !Number.isSafeInteger(asked) ||
+    (asked as number) < 1 ||
+    (asked as number) > ACCOUNT_MAX_COMPLETION ||
+    Buffer.byteLength(JSON.stringify(body)) > ACCOUNT_MAX_BODY_BYTES
+  )
     return { sent: false };
   const result = await sendModelChat(
-    { api: route.api, baseUrl, secret, model: route.model },
+    {
+      api: route.api,
+      baseUrl,
+      secret,
+      model: route.model,
+      completionField: route.provider === "openai" ? "max_completion_tokens" : "max_tokens",
+    },
     body as OpenAiChatBody,
     AbortSignal.timeout(MODEL_CHAT_TIMEOUT_MS),
     fetchImpl,

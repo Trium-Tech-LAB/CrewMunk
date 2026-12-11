@@ -644,7 +644,7 @@ export function registerChat(
             hasEarlier: page.length > 0 && page[0].sequence > first,
             hasLater: page.length > 0 && page[page.length - 1].sequence < last,
             drafts: drafts.rows.map(draftDto),
-            iris: await irisMode(client, iris, project),
+            iris: await irisMode(client, iris, project, secrets?.keyId),
             summary: summaryDto(await latestSummary(client, conversationId)),
           });
         },
@@ -700,7 +700,7 @@ export function registerChat(
              WHERE project_id=$1 AND owner_id=$2`,
             [projectId, ownerId, message.id],
           );
-        const route = await irisRoute(client, iris, projectId);
+        const route = await irisRoute(client, iris, projectId, secrets?.keyId);
         if (!route)
           return { created, row: message, iris: { outcome: { status: "simulated" } as const } };
         // A replay reports its call; a message without one (Iris was off or refused) asks again.

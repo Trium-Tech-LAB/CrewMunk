@@ -327,6 +327,7 @@ it("MC-IRIS-02 choosing makes the account's cap and the project's account bindin
     provider: "anthropic",
     model: IRIS_MODELS.anthropic.name,
     capCents: 2000,
+    keyReady: true,
     countedCents: 0,
   });
   const read = async () =>

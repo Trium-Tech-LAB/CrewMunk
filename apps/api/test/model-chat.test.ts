@@ -82,13 +82,39 @@ describe("D70 lot 5, Iris through a connected account", () => {
       max_tokens: 512,
       stream: false,
     });
+    // OpenAI's own models bound the completion with max_completion_tokens instead.
+    const openai = await serve(
+      json({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: { role: "assistant", content: "Oui", function_call: null },
+          },
+        ],
+        usage: { prompt_tokens: 40, completion_tokens: 2 },
+      }),
+    );
+    expect(
+      await sendModelChat(
+        { ...call(openai.base), completionField: "max_completion_tokens" },
+        BODY,
+        signal(),
+      ),
+    ).toMatchObject({ reply: "Oui", completionTokens: 2 });
+    const asked = JSON.parse(openai.seen[0]?.body ?? "{}");
+    expect(asked.max_completion_tokens).toBe(512);
+    expect(asked.max_tokens).toBeUndefined();
   });
 
   it("MC-CHAT-U02 Anthropic: system apart, x-api-key and version, cache tokens billed as input", async () => {
     const { base, seen } = await serve(
       json({
         stop_reason: "end_turn",
-        content: [{ type: "text", text: "Réponse" }],
+        // A thinking block (empty by default) is no reply and does not void the text.
+        content: [
+          { type: "thinking", thinking: "", signature: "s" },
+          { type: "text", text: "Réponse" },
+        ],
         usage: { input_tokens: 30, output_tokens: 5, cache_read_input_tokens: 10 },
       }),
     );
@@ -106,6 +132,13 @@ describe("D70 lot 5, Iris through a connected account", () => {
       "user",
     ]);
     expect(sent.max_tokens).toBe(512);
+    expect(sent.thinking).toEqual({ type: "disabled" });
+    // Overloaded (529) is answered before any generation: refused, billed nothing.
+    const overloaded = await serve(json({ type: "error" }, 529));
+    expect(await sendModelChat(call(overloaded.base, "anthropic"), BODY, signal())).toEqual({
+      sent: true,
+      refused: true,
+    });
   });
 
   it("MC-CHAT-U03 Gemini: the key in a header, never in the address; thinking tokens billed as output", async () => {

@@ -244,14 +244,16 @@ export const settings = {
   // Settings › Models, "Iris répond avec" (D70 lot 5).
   "irisModel.title": "Iris répond avec",
   "irisModel.using": "Dans ce projet, Iris répond avec {model}, par le compte « {account} ».",
-  "irisModel.spent": "Dépensé jusqu’ici sur ce compte : {counted} sur {cap}.",
+  "irisModel.spent": "Dépensé jusqu’ici sur ce compte, tous projets compris : {counted} sur {cap}.",
+  "irisModel.keyNotReady":
+    "Pour l’instant, Iris ne donne que des réponses d’essai : la clé de ce compte doit être saisie à nouveau ci-dessus.",
   "irisModel.simulated":
     "Dans ce projet, Iris ne donne encore que des réponses d’essai : choisissez un compte pour qu’elle réponde vraiment.",
   "irisModel.readOnly": "Seule la personne qui gère le budget de l’organisation choisit ce compte.",
   "irisModel.noneEligible":
     "Connectez d’abord un compte OpenAI, Anthropic, Google Gemini, Mistral AI ou DeepSeek ci-dessus.",
   "irisModel.field.account": "Compte",
-  "irisModel.field.cap": "Dépense maximale sur ce compte, en euros",
+  "irisModel.field.cap": "Dépense maximale sur ce compte (pour tous les projets), en euros",
   "irisModel.use": "Utiliser ce compte",
   "irisModel.change": "Enregistrer",
   "irisModel.stop": "Arrêter",

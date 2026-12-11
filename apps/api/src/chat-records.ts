@@ -162,8 +162,9 @@ export async function irisMode(
   client: PoolClient,
   iris: IrisConfig | null,
   project: ProjectDto,
+  hostKeyId: string | undefined,
 ): Promise<ChatIrisMode> {
-  const route = await irisRoute(client, iris, project.id);
+  const route = await irisRoute(client, iris, project.id, hostKeyId);
   if (!route) return { mode: "simulated" };
   const decision = await irisDecision(client, route, project, false);
   return {
