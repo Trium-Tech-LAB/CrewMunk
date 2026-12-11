@@ -3581,6 +3581,38 @@ it("E7-BUDGET-01 arbitre la dernière admission entre atelier et exécution, pui
   }
 });
 
+it("CLOCK-STEP-01 a database clock that steps back while the executor runs still ends the run", async () => {
+  // A clock stepped back after the claim: started_at is later than clock_timestamp() at the stop.
+  let runId: string | undefined;
+  await start({
+    protocol: RECIPE_EXECUTOR_PROTOCOL,
+    async run(input) {
+      runId = input.runId;
+      await pool.query(
+        "UPDATE workflow_runs SET started_at=clock_timestamp()+interval '5 seconds' WHERE id=$1",
+        [input.runId],
+      );
+      return { text: "Résultat synthétique public" };
+    },
+  });
+  const x = await prepared();
+  const admitted = await call(x.a, "POST", `${x.R}/tasks/local/runs`, x.admitBody);
+  expect(admitted.status).toBe(202);
+  const { run } = await admitted.json();
+  await observed(run.id, ["simulated", "failed", "uncertain"]);
+  expect(runId).toBe(run.id);
+  const row = (
+    await pool.query(
+      `SELECT state,local_stopped_at>=started_at AS ordered FROM workflow_runs WHERE id=$1`,
+      [run.id],
+    )
+  ).rows[0];
+  expect(row, "CLOCK-STEP-01 the stop is never stamped before the start").toEqual({
+    state: "simulated",
+    ordered: true,
+  });
+});
+
 it("cancel fences a held executor and preserves one durable terminal event", async () => {
   const gate = held();
   await start(gate.executor);
