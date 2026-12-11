@@ -52,6 +52,7 @@ import {
   initialLocale,
   savedLastProject,
 } from "./preferences";
+import { AppsView } from "./project-apps";
 import { type ArchitectureView, ProjectArchitecture } from "./project-architecture";
 import { ProjectBranchMap } from "./project-branch-map";
 import { ProjectGitBuilds } from "./project-git-builds";
@@ -1361,7 +1362,13 @@ function App() {
                     project={project}
                     onFailure={failure}
                   />
-                ) : area === "apps" || area === "channels" || area === "vault" ? (
+                ) : area === "apps" ? (
+                  <AppsView
+                    key={`apps:${session.user.id}:${project.id}`}
+                    project={project}
+                    onFailure={failure}
+                  />
+                ) : area === "channels" || area === "vault" ? (
                   <ComingSoon kind={area} />
                 ) : (
                   <>

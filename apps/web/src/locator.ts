@@ -19,7 +19,8 @@ const views = {
   requests: ["workshop", "chat"],
   work: ["branches", "architecture"],
   review: [],
-  // Usage is the read-only ledger; Apps, Channels and Vault are placeholders (D38). None has a view.
+  // Usage is the read-only ledger; Apps lists the connected Apps (P3); Channels and Vault are
+  // placeholders (D38). None has a view.
   usage: [],
   apps: [],
   channels: [],

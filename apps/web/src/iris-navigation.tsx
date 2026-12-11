@@ -1,6 +1,7 @@
 import type { ProjectDto } from "@crewmunk/contracts";
 import {
   ArrowLeft,
+  Blocks,
   Brain,
   ChartColumn,
   ChevronRight,
@@ -49,6 +50,7 @@ const icons = {
   team: Users,
   settings: SlidersHorizontal,
   usage: ChartColumn,
+  apps: Blocks,
   appearance: Palette,
   expert: FlaskConical,
   memory: Brain,
@@ -388,9 +390,19 @@ export function ProjectNavigation({
       count: needsYou,
     },
   ];
-  // D46 L8: Apps, Channels and Vault ("Coming") are out of the rail until they work; they come
-  // back above Usage, and their addresses stay readable (the placeholders of coming-soon.tsx).
+  // D46 L8: Channels and Vault ("Coming") are out of the rail until they work; they come back
+  // above Usage, and their addresses stay readable (the placeholders of coming-soon.tsx). Apps is
+  // back since P3 lot A (project-apps.tsx).
   const lower: RailEntry[] = [
+    {
+      id: "nav-area-apps",
+      label: t("nav.apps"),
+      icon: "apps",
+      locator: { area: "apps" },
+      current: area === "apps",
+      go: () => onArea("apps"),
+      low: true,
+    },
     {
       id: "nav-area-usage",
       label: t("nav.usage"),
@@ -398,7 +410,6 @@ export function ProjectNavigation({
       locator: { area: "usage" },
       current: area === "usage",
       go: () => onArea("usage"),
-      low: true,
     },
     {
       id: "nav-area-settings",

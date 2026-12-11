@@ -1,3 +1,4 @@
+import { apps as enApps } from "./en/apps";
 import { candidate as enCandidate } from "./en/candidate";
 import { chat as enChat } from "./en/chat";
 import { coming as enComing } from "./en/coming";
@@ -13,6 +14,7 @@ import { shell as enShell } from "./en/shell";
 import { solo as enSolo } from "./en/solo";
 import { usage as enUsage } from "./en/usage";
 import { work as enWork } from "./en/work";
+import { apps as frApps } from "./fr/apps";
 import { candidate as frCandidate } from "./fr/candidate";
 import { chat as frChat } from "./fr/chat";
 import { coming as frComing } from "./fr/coming";
@@ -50,6 +52,7 @@ const en = {
   ...enUsage,
   ...enComing,
   ...enPeople,
+  ...enApps,
 };
 export type MessageKey = keyof typeof en;
 type Catalogue = Record<MessageKey, Message>;
@@ -69,6 +72,7 @@ const fr: Catalogue = {
   ...frUsage,
   ...frComing,
   ...frPeople,
+  ...frApps,
 };
 
 const accents = Object.fromEntries(

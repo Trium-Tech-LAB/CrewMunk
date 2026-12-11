@@ -1216,6 +1216,18 @@ export const E3ErrorDetails = {
     message:
       "Le budget de ce projet n’est pas encore en place : il faut d’abord lui donner un plafond.",
   },
+  // P3 lot A: the host holds no key to seal App keys with (CREWMUNK_MODEL_SECRETS_KEY_FILE).
+  APP_KEYS_UNAVAILABLE: {
+    code: "PROFILE_UNAVAILABLE",
+    message:
+      "Ce serveur ne peut pas encore garder de clé d’App : la personne qui l’installe doit d’abord lui donner sa clé de chiffrement.",
+  },
+  // P3 lot A: the saved App key cannot be read with the host's key (changed or missing).
+  APP_KEY_UNREADABLE: {
+    code: "PROFILE_UNAVAILABLE",
+    message:
+      "La clé enregistrée pour cette App ne peut plus être lue sur ce serveur : connectez-la à nouveau.",
+  },
 } as const;
 export type E3ErrorDetail = keyof typeof E3ErrorDetails;
 export const E3ErrorCodeSchema = z.enum(

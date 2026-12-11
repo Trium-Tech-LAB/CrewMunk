@@ -152,11 +152,10 @@ async function asSuperuser<T>(
 const posix = process.platform !== "win32";
 // Undoes the newest migration so that the next start has one to apply. It must be the newest:
 // Drizzle applies only migrations after the last one recorded, and the history must stay a prefix
-// of the code's. Every new migration therefore needs its revert written here. 0075 is reverted
-// exactly: it drops the Iris model choices and the account bindings' column, puts back the
-// project's one active binding index, the two budget trigger functions as 0062 and 0037 wrote them
-// and the outbox's previous event types as 0074 wrote them, nothing else, read from those files.
-const NEWEST_MIGRATION = "0075_iris_model_accounts";
+// of the code's. Every new migration therefore needs its revert written here. 0076 is reverted
+// exactly: it drops the connected Apps table and its keys and puts back the outbox's previous event
+// types as 0075 wrote them, nothing else, read from those files.
+const NEWEST_MIGRATION = "0076_project_apps";
 const migrations = new URL("../../../packages/db/migrations/", import.meta.url);
 const statements = async (name: string) =>
   (await readFile(new URL(`${name}.sql`, migrations), "utf8")).split("--> statement-breakpoint");
@@ -184,40 +183,19 @@ const undoLastMigration = (data: string) =>
         .join(" "),
     );
     expect(changed).toEqual([
-      "CREATE TABLE project_iris_models",
+      "CREATE TABLE project_apps",
       "DROP CONSTRAINT outbox_events_allowed_type",
-      "DROP INDEX workflow_budget_active_binding",
-      "ADD COLUMN model_account_id",
-      "ADD CONSTRAINT project_iris_models_project_id_projects_id_fk",
-      "ADD CONSTRAINT project_iris_models_model_account_id_model_accounts_id_fk",
-      "ADD CONSTRAINT project_iris_models_changed_by_user_id_fk",
-      "INDEX workflow_budget_active_account_binding",
-      "INDEX workflow_budget_active_binding",
+      "ADD CONSTRAINT project_apps_project_id_projects_id_fk",
+      "ADD CONSTRAINT project_apps_connected_by_user_id_fk",
       "ADD CONSTRAINT outbox_events_allowed_type",
-      "FUNCTION validate_workflow_budget_binding",
-      "FUNCTION preserve_workflow_budget_commitment",
     ]);
     const outbox = await statementOf(
-      "0074_model_accounts",
+      "0075_iris_model_accounts",
       'ALTER TABLE "outbox_events" ADD CONSTRAINT',
     );
-    const binding = await statementOf(
-      "0062_organization_default_cap_lock",
-      "CREATE OR REPLACE FUNCTION validate_workflow_budget_binding()",
-    );
-    const commitment = await statementOf(
-      "0037_workflow_shared_budget",
-      "CREATE FUNCTION preserve_workflow_budget_commitment()",
-    );
-    await pool.query(`DROP TABLE project_iris_models;
-      DROP INDEX workflow_budget_active_account_binding;
-      DROP INDEX workflow_budget_active_binding;
-      ALTER TABLE workflow_budget_bindings DROP COLUMN model_account_id;
-      CREATE UNIQUE INDEX workflow_budget_active_binding ON workflow_budget_bindings USING btree (project_id) WHERE revoked_at is null;
+    await pool.query(`DROP TABLE project_apps;
       ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_allowed_type;`);
     await pool.query(outbox);
-    await pool.query(binding);
-    await pool.query(commitment);
     await pool.query(
       "DELETE FROM drizzle.__drizzle_migrations WHERE id=(SELECT max(id) FROM drizzle.__drizzle_migrations)",
     );
@@ -226,7 +204,7 @@ const newestApplied = (data: string) =>
   asSuperuser(
     data,
     async (pool) =>
-      (await pool.query("SELECT to_regclass('project_iris_models') IS NOT NULL AS applied")).rows[0]
+      (await pool.query("SELECT to_regclass('project_apps') IS NOT NULL AS applied")).rows[0]
         ?.applied,
   );
 const ownerCreatedAt = (data: string) =>

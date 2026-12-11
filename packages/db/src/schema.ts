@@ -341,6 +341,42 @@ export const modelAccounts = pgTable(
   ],
 );
 
+// P3 lot A (ADR-017): an outside App a project connected (contracts project-apps.ts): one row per
+// project and App. The key is sealed like a model key (apps/api/src/model-secrets.ts), bound to the
+// project and the App; `key_id` names the host key, `hint` is its last four characters. `account`
+// is who the key acts as, as the App named it at the last check; `refused_at` is set while the
+// last check was refused.
+export const projectApps = pgTable(
+  "project_apps",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    app: text("app").notNull(),
+    account: text("account").notNull(),
+    secretCiphertext: text("secret_ciphertext").notNull(),
+    keyId: text("key_id").notNull(),
+    hint: text("hint").notNull(),
+    connectedBy: text("connected_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+    refusedAt: timestamp("refused_at", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.app] }),
+    check("project_apps_app", sql`${table.app} ~ '^[a-z][a-z0-9_]{1,39}$'`),
+    check("project_apps_account", sql`char_length(${table.account}) between 1 and 120`),
+    check(
+      "project_apps_ciphertext",
+      sql`${table.secretCiphertext} ~ '^v1\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]+$' AND char_length(${table.secretCiphertext}) between 54 and 1000`,
+    ),
+    check("project_apps_key_id", sql`${table.keyId} ~ '^[0-9a-f]{16}$'`),
+    check("project_apps_hint", sql`char_length(${table.hint}) = 4`),
+  ],
+);
+
 // D70 lot 5: the connected account and model Iris answers with in one project, chosen by the
 // organisation's budget manager. The price is fixed when the choice is made, in EUR micros per
 // million tokens, so every call of the choice is priced alike. Removing the account removes the
@@ -484,7 +520,7 @@ export const outboxEvents = pgTable(
   (table) => [
     check(
       "outbox_events_allowed_type",
-      sql`${table.type} in ('invitation.created', 'invitation.accepted', 'project.access_revoked', 'project.capability_granted', 'project.capability_revoked', 'project.access_level_set', 'project.member_label_set', 'project.phase_set', 'project.formal_roles_set', 'project.harness_set', 'workflow.request_submitted', 'workflow.request_revised', 'workflow.run_admitted', 'workflow.run_terminal', 'workflow.run_budget_reconciled', 'organization.default_cap_set', 'organization.model_account_set', 'organization.model_account_removed', 'project.iris_model_set')`,
+      sql`${table.type} in ('invitation.created', 'invitation.accepted', 'project.access_revoked', 'project.capability_granted', 'project.capability_revoked', 'project.access_level_set', 'project.member_label_set', 'project.phase_set', 'project.formal_roles_set', 'project.harness_set', 'workflow.request_submitted', 'workflow.request_revised', 'workflow.run_admitted', 'workflow.run_terminal', 'workflow.run_budget_reconciled', 'organization.default_cap_set', 'organization.model_account_set', 'organization.model_account_removed', 'project.iris_model_set', 'project.app_connected', 'project.app_removed')`,
     ),
   ],
 );

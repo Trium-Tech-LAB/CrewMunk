@@ -3,11 +3,6 @@ import type { Message } from "..";
 // Restyle lot 2b-2: the Apps, Channels and Vault placeholders (DIRECTION section 10). Words only:
 // what they will be and the rules that will hold, with no fake content.
 export const coming = {
-  "coming.apps.title": "Apps",
-  "coming.apps.lede": "Apps arrive after the E9 pilot, so this is off for now.",
-  "coming.apps.tag": "Coming · after the E9 pilot",
-  "coming.apps.rule1":
-    "Until then Iris works only on this project and on GitHub; nothing reaches outside tools.",
   "coming.channels.title": "Channels",
   "coming.channels.lede": "Follow your project from a chat app.",
   "coming.channels.tag": "Coming · M3",

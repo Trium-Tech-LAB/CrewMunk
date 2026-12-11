@@ -73,21 +73,23 @@ const entries = (html: string) =>
       .trim(),
   }));
 const ids = (html: string) => entries(html).map((entry) => entry.id);
-const placeholders = ["apps", "channels", "vault"] as const;
+const placeholders = ["channels", "vault"] as const;
 
 test("the rail keeps work at the top and Settings at the foot, in the order of the mock", () => {
-  // D46 L8: Architecture and Branches are tabs of Work, and Apps, Channels and Vault are hidden
-  // until they work (their addresses stay readable): six entries, the same in solo.
-  const six = [
+  // D46 L8: Architecture and Branches are tabs of Work, and Channels and Vault are hidden until
+  // they work (their addresses stay readable). Apps is back since P3 lot A, above Usage: seven
+  // entries, the same in solo.
+  const seven = [
     "nav-chat",
     "nav-area-requests",
     "nav-area-work",
     "nav-area-review",
+    "nav-area-apps",
     "nav-area-usage",
     "nav-area-settings",
   ];
-  expect(ids(rail())).toEqual(six);
-  expect(ids(rail({ solo: true }))).toEqual(six);
+  expect(ids(rail())).toEqual(seven);
+  expect(ids(rail({ solo: true }))).toEqual(seven);
 });
 
 const three = [manager, other(1, "Site vitrine"), other(2, "Application mobile")];
@@ -143,7 +145,7 @@ test("the last line of the list is + New project, or + Join a project when the p
     );
     // After the last project, before the lower group.
     expect(html.indexOf('id="rail-create"')).toBeGreaterThan(html.indexOf("Application mobile"));
-    expect(html.indexOf('id="rail-create"')).toBeLessThan(html.indexOf('id="nav-area-usage"'));
+    expect(html.indexOf('id="rail-create"')).toBeLessThan(html.indexOf('id="nav-area-apps"'));
     const cannot = rail({ projects: three, actions: true, canCreate: false });
     expect(cannot).toContain(`${join}</button>`);
     expect(cannot).not.toContain(`${create}</button>`);
@@ -191,6 +193,7 @@ test("each entry carries its icon and name in English and French", () => {
     ["nav-area-requests", "nav.requests"],
     ["nav-area-work", "nav.work"],
     ["nav-area-review", "nav.review"],
+    ["nav-area-apps", "nav.apps"],
     ["nav-area-usage", "nav.usage"],
     ["nav-area-settings", "nav.settings"],
   ] as const;
@@ -205,7 +208,7 @@ test("each entry carries its icon and name in English and French", () => {
   lang("en");
   const html = rail();
   // One Lucide icon per entry and one for the open project, hidden from assistive technology (§8).
-  expect(html.match(/class="lucide [^"]*iris-icon"/g)).toHaveLength(7);
+  expect(html.match(/class="lucide [^"]*iris-icon"/g)).toHaveLength(8);
   expect(t("nav.settings")).toBe("Settings");
   expect(t("nav.work")).toBe("Work");
 });
@@ -215,14 +218,14 @@ test("the lower group follows the top group and is set apart by space only", () 
   // The first entry of the lower group is the one the stylesheet pushes down; no rule, no label.
   expect(html.match(/class="rail-low"/g)).toHaveLength(1);
   expect(html).toMatch(
-    /<a [^>]*id="nav-area-usage"[^>]*class="rail-low"|class="rail-low"[^>]*id="nav-area-usage"/,
+    /<a [^>]*id="nav-area-apps"[^>]*class="rail-low"|class="rail-low"[^>]*id="nav-area-apps"/,
   );
   expect(html).not.toContain("<hr");
   expect(html).not.toContain("<h2");
   expect(html).not.toContain("<h3");
 });
 
-test("Apps, Channels and Vault are not in the rail, and nothing says Coming", () => {
+test("Channels and Vault are not in the rail, and nothing says Coming", () => {
   for (const locale of ["en", "fr"] as const) {
     lang(locale);
     const html = rail();
@@ -349,7 +352,7 @@ const screen = (kind: (typeof placeholders)[number]) =>
   renderToStaticMarkup(<ComingSoon kind={kind} />);
 const actionable = /<(?:button|a|input|select|textarea|form)\b/;
 
-test("Apps, Channels and Vault are placeholders: words only, no control that does anything", () => {
+test("Channels and Vault are placeholders: words only, no control that does anything", () => {
   for (const locale of ["en", "fr"] as const) {
     lang(locale);
     for (const kind of placeholders) {
@@ -368,10 +371,6 @@ test("Apps, Channels and Vault are placeholders: words only, no control that doe
 
 test("the placeholders say what DIRECTION §10 says, in both languages", () => {
   lang("en");
-  expect(t("coming.apps.lede")).toBe("Apps arrive after the E9 pilot, so this is off for now.");
-  expect(screen("apps")).toContain(
-    "Until then Iris works only on this project and on GitHub; nothing reaches outside tools.",
-  );
   expect(screen("channels")).toContain(
     "Telegram first; no decisions from a channel; titles and status only.",
   );
@@ -379,7 +378,6 @@ test("the placeholders say what DIRECTION §10 says, in both languages", () => {
     "Write-only: a secret is never shown again after saving. You can only replace or delete it.",
   );
   expect(screen("vault")).toContain("Managed by people who can manage the project.");
-  expect(t("coming.apps.tag")).toBe("Coming · after the E9 pilot");
   expect(t("coming.channels.tag")).toBe("Coming · M3");
   expect(t("coming.vault.tag")).toBe("Coming · after the E9 pilot");
   lang("fr");

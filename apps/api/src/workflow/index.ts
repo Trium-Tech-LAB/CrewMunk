@@ -34,6 +34,7 @@ import {
   createGoPilotEffectHost,
 } from "./go-pilot.js";
 import { registerIdeaProjects } from "./idea.js";
+import { registerProjectAppRoutes } from "./project-apps.js";
 import { registerWorkflowRoutes } from "./routes.js";
 import { registerRunRoutes } from "./runs.js";
 import { stagingWorkflowPaths, validateStagingWorkflowStorage } from "./staging-storage.js";
@@ -54,6 +55,9 @@ export interface E3Options {
   parallelWorkers?: true;
   // D11: the staged profile for the solo owner, with idea projects and no Git reader.
   solo?: true;
+  // P3: how the API reaches the outside Apps' fixed addresses; tests pass a fake that answers for
+  // them. Unset in every server: the real `fetch`.
+  appFetch?: typeof fetch;
 }
 const roleLabels = {
   product: "Pilotage produit",
@@ -176,6 +180,8 @@ export function registerWorkflow(
   registerWorkflowRoutes(app, services, store, worker, options.solo === true, iris);
   registerTaskBoardRoutes(app, services, store);
   registerWorkflowDocument(app, services);
+  // The pilot instance's only outside effect is the gated Go call: it connects no App.
+  if (!pilot) registerProjectAppRoutes(app, services, options.appFetch);
   if (git) registerIdeaProjects(app, services, git);
   else if (options.solo) registerIdeaProjects(app, services, undefined, true);
   const prefix = "/api/e3/projects/:projectId";

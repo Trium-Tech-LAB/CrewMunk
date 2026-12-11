@@ -456,6 +456,8 @@ export async function runRecipe(
           "default-cap.vitest.config.ts",
           // D70: the organisation's model accounts; its own organisations, a local fake provider.
           "model-accounts.vitest.config.ts",
+          // P3 lot A: a project's connected Apps; its own organisation, a stand-in GitHub and Linear.
+          "project-apps.vitest.config.ts",
           // D70 lot 5: Iris through a connected account; it provisions under the drain too.
           "iris-account.vitest.config.ts",
           "fixture.vitest.config.ts",
