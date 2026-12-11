@@ -823,8 +823,12 @@ export class WorkflowWorker {
       );
       if (!held.rowCount) return;
       const cost = outcome.noDispatch ? 0 : outcome.result?.costCents;
+      // The database clock can step back (NTP, a VM resumed): a stop stamped before the start
+      // would break workflow_run_local_dispatch and leave the run running for good. The stop is
+      // never earlier than the start it closes.
       await c.query(
-        `UPDATE workflow_runs SET local_stopped_at=clock_timestamp(),local_executor_called=$2,
+        `UPDATE workflow_runs SET local_stopped_at=greatest(clock_timestamp(),started_at),
+           local_executor_called=$2,
            local_executor_cost_cents=$3 WHERE id=$1`,
         [id, !outcome.noDispatch, cost !== undefined && validObservedCost(cost) ? cost : null],
       );

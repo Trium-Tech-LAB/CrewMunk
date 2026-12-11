@@ -2951,10 +2951,31 @@ it("E8-WORKER-01 refuse un exécuteur incompatible avant la remise du même job 
   ]);
   expect(pending.rows).toEqual([{ state: "queued", started_at: null }]);
 
-  const compatible = { protocol, run: execute };
+  // CLOCK-STEP-01 rides on this job (a request of its own would push project a past its request
+  // limit, which later suites need): the database clock steps back while the executor runs, so
+  // started_at is later than clock_timestamp() when the stop is stamped. The run still ends.
+  const compatible = {
+    protocol,
+    run: async (input: Parameters<RecipeExecutor["run"]>[0]) => {
+      await pool.query(
+        "UPDATE workflow_runs SET started_at=clock_timestamp()+interval '5 seconds' WHERE id=$1",
+        [input.runId],
+      );
+      return execute();
+    },
+  };
   await start(compatible);
   expect(await store.ownedIds()).not.toContain(orphan);
   await observed(runId, ["simulated"]);
+  expect(
+    (
+      await pool.query(
+        "SELECT state,local_stopped_at>=started_at AS ordered FROM workflow_runs WHERE id=$1",
+        [runId],
+      )
+    ).rows[0],
+    "CLOCK-STEP-01 the stop is never stamped before the start",
+  ).toEqual({ state: "simulated", ordered: true });
   await expect.poll(queueJob, { timeout: 8000, interval: 100 }).toMatchObject({
     state: "completed",
     retry_count: 0,
