@@ -16,7 +16,7 @@ import { UserDtoSchema } from "./e1.js";
 // Google Gemini, each with its own API: `api`; Vercel AI Gateway, OpenAI format). A named provider
 // takes no address from the person: the server uses this one, so a key typed for a provider only
 // ever goes to that provider. Any other server stays `openai_compatible`.
-export type ModelProviderApi = "openai" | "anthropic" | "gemini";
+export type ModelProviderApi = "openai" | "anthropic" | "gemini" | "azure";
 export const MODEL_PROVIDERS = {
   openai: { name: "OpenAI", baseUrl: "https://api.openai.com/v1" },
   anthropic: {
@@ -41,13 +41,28 @@ export const MODEL_PROVIDERS = {
   vercel: { name: "Vercel AI Gateway", baseUrl: "https://ai-gateway.vercel.sh/v1" },
 } as const;
 export type NamedModelProvider = keyof typeof MODEL_PROVIDERS;
+// Batch B3 (D70), Azure OpenAI: each organisation has its own resource, so the person gives only
+// the resource's name and the address is built from it at `<name>.openai.azure.com`; the server
+// never sends the key elsewhere. Models listed at `<address>/models?api-version=2024-10-21` with
+// the `api-key` header (Microsoft's REST reference, read on 2026-12-11).
+export const AZURE_OPENAI = { name: "Azure OpenAI", api: "azure" } as const;
+const AZURE_RESOURCE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+const AZURE_ADDRESS =
+  /^https:\/\/([a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)\.openai\.azure\.com\/openai$/;
+/** The address of an Azure OpenAI resource, from its name; undefined for a malformed name. */
+export function azureOpenAiBaseUrl(resource: string): string | undefined {
+  const name = resource.trim().toLowerCase();
+  return AZURE_RESOURCE.test(name) ? `https://${name}.openai.azure.com/openai` : undefined;
+}
 export const ModelProviderSchema = z.enum([
   ...(Object.keys(MODEL_PROVIDERS) as NamedModelProvider[]),
+  "azure_openai",
   "openai_compatible",
 ]);
 export type ModelProvider = z.infer<typeof ModelProviderSchema>;
 /** Which API a provider speaks; the OpenAI format unless its catalogue entry says otherwise. */
 export function modelAccountApi(provider: string): ModelProviderApi {
+  if (provider === "azure_openai") return AZURE_OPENAI.api;
   if (!Object.hasOwn(MODEL_PROVIDERS, provider)) return "openai";
   const entry = MODEL_PROVIDERS[provider as NamedModelProvider];
   return "api" in entry ? entry.api : "openai";
@@ -55,6 +70,8 @@ export function modelAccountApi(provider: string): ModelProviderApi {
 /** Where an account's calls go: the provider's fixed address, or the one saved with it. */
 export function modelAccountBaseUrl(provider: string, saved: string | null): string | undefined {
   if (provider === "openai_compatible") return saved ?? undefined;
+  if (provider === "azure_openai")
+    return saved !== null && AZURE_ADDRESS.test(saved) ? saved : undefined;
   return Object.hasOwn(MODEL_PROVIDERS, provider) && saved === null
     ? MODEL_PROVIDERS[provider as NamedModelProvider].baseUrl
     : undefined;
@@ -125,11 +142,23 @@ export const ModelAccountCreateBodySchema = z
     provider: ModelProviderSchema,
     label: LabelSchema,
     baseUrl: BaseUrlSchema.optional(),
+    // Azure OpenAI only: the resource's name, from which the server builds the address.
+    resource: z.string().max(64).optional(),
     secret: ModelSecretSchema,
   })
   .refine((v) => (v.provider === "openai_compatible") === (v.baseUrl !== undefined), {
     message: "an OpenAI-compatible server needs its address, and only it takes one",
-  });
+  })
+  .refine(
+    (v) =>
+      v.provider === "azure_openai"
+        ? v.resource !== undefined && azureOpenAiBaseUrl(v.resource) !== undefined
+        : v.resource === undefined,
+    { message: "an Azure OpenAI account needs its resource name, and only it takes one" },
+  )
+  .transform(({ resource, ...v }) =>
+    resource === undefined ? v : { ...v, baseUrl: azureOpenAiBaseUrl(resource) },
+  );
 export const ModelAccountUpdateBodySchema = z
   .strictObject({ label: LabelSchema.optional(), secret: ModelSecretSchema.optional() })
   .refine((v) => v.label !== undefined || v.secret !== undefined, {

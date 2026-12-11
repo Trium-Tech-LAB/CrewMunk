@@ -320,4 +320,48 @@ describe("providers with their own API (D70 batch B2)", () => {
     const other = await serve(json({ data: [{ id: "m" }] }));
     expect((await checkAccount(other.base, SECRET, fetch, "gemini")).result).toBe("unexpected");
   });
+
+  it("MC-U11 Azure OpenAI: the address is built from the resource's name; the key goes in api-key", async () => {
+    const body = { provider: "azure_openai", label: "Azure", secret: "sk-typed-0000" };
+    expect(ModelAccountCreateBodySchema.safeParse(body).success).toBe(false);
+    expect(
+      ModelAccountCreateBodySchema.parse({ ...body, resource: " Ma-Ressource " }),
+    ).toMatchObject({ baseUrl: "https://ma-ressource.openai.azure.com/openai" });
+    for (const resource of ["a.b", "-x", "x-", "evil.com/#", "x".repeat(65), ""])
+      expect(ModelAccountCreateBodySchema.safeParse({ ...body, resource }).success, resource).toBe(
+        false,
+      );
+    // Only Azure takes a resource; Azure takes no address.
+    expect(
+      ModelAccountCreateBodySchema.safeParse({
+        ...body,
+        baseUrl: "https://x.openai.azure.com/openai",
+      }).success,
+    ).toBe(false);
+    expect(
+      ModelAccountCreateBodySchema.safeParse({ ...body, provider: "openai", resource: "r" })
+        .success,
+    ).toBe(false);
+    expect(modelAccountApi("azure_openai")).toBe("azure");
+    expect(modelAccountBaseUrl("azure_openai", "https://r1.openai.azure.com/openai")).toBe(
+      "https://r1.openai.azure.com/openai",
+    );
+    for (const saved of [
+      null,
+      "https://evil.example/openai",
+      "https://r1.openai.azure.com.evil.example/openai",
+    ])
+      expect(modelAccountBaseUrl("azure_openai", saved), String(saved)).toBeUndefined();
+    const { base, seen } = await serve(
+      json({ object: "list", data: [{ id: "gpt-b" }, { id: "gpt-a" }] }),
+    );
+    expect(await checkAccount(base, SECRET, fetch, "azure")).toEqual({
+      result: "ok",
+      modelCount: 2,
+      models: ["gpt-a", "gpt-b"],
+    });
+    expect(seen[0]?.url).toBe("/v1/models?api-version=2024-10-21");
+    expect(seen[0]?.headers["api-key"]).toBe(SECRET);
+    expect(seen[0]?.headers.authorization).toBeUndefined();
+  });
 });

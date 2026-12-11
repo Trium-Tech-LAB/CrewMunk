@@ -380,8 +380,18 @@ it("MC-11 a named provider is stored without an address: the server knows where 
   const steered = await create("d", P.y, { ...named, provider: "openai", baseUrl: provider.base });
   expect(steered.status).toBe(400);
   expect((await rows(org.y)).filter((row) => row.provider === "openai")).toHaveLength(0);
+  // Azure OpenAI: the server builds the address from the resource's name.
+  const azure = await create("d", P.y, {
+    provider: "azure_openai",
+    label: "Azure",
+    baseUrl: undefined,
+    resource: "Equipe-Modeles",
+  });
+  expect(azure.status).toBe(201);
+  expect(azure.body.account.baseUrl).toBe("https://equipe-modeles.openai.azure.com/openai");
   const listed = await call("d", "GET", route(P.y));
   expect(listed.body.accounts.map((a: { provider: string }) => a.provider).sort()).toEqual([
+    "azure_openai",
     "mistral",
     "openai_compatible",
   ]);

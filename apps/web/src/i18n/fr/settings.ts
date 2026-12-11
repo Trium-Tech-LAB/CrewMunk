@@ -276,6 +276,13 @@ export const settings = {
     "Choisissez votre fournisseur et collez la clé qu’il vous a donnée. Pour un autre serveur qui parle le format OpenAI, indiquez aussi son adresse.",
   "models.form.keyNote":
     "La clé est gardée chiffrée et n’est plus jamais affichée. Pour la changer, remplacez-la.",
+  "models.field.resource": "Nom de la ressource Azure",
+  "models.field.resourceExample": "ma-ressource",
+  "models.missingResource": "Indiquez le nom de la ressource Azure et la clé.",
+  "models.invalidResource":
+    "Ce nom de ressource ou cette clé n’est pas valide. Le nom ne contient que des lettres, des chiffres et des tirets.",
+  "models.check.resource":
+    "Aucune ressource Azure OpenAI ne répond sous ce nom. Vérifiez le nom de la ressource.",
   "models.field.provider": "Fournisseur",
   "models.provider.other": "Autre serveur (format OpenAI)",
   "models.provider.unknown": "Fournisseur inconnu de cette version",

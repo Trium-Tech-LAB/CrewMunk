@@ -125,9 +125,14 @@ const audited = (row: Pick<Row, "id" | "organization_id" | "provider" | "base_ur
 const hintOf = (secret: string) => secret.slice(-4);
 
 // The free listing call each API offers, with the key in a header (never in the address): the
-// OpenAI format's bearer token, Anthropic's `x-api-key` with its stable `anthropic-version`, and
-// Gemini's `x-goog-api-key`. One page, as large as each provider allows.
-function listingCall(api: ModelProviderApi, baseUrl: string, secret: string) {
+// OpenAI format's bearer token, Anthropic's `x-api-key` with its stable `anthropic-version`,
+// Gemini's `x-goog-api-key` and Azure OpenAI's `api-key` with its dated `api-version`. One page,
+// as large as each provider allows.
+function listingCall(
+  api: ModelProviderApi,
+  baseUrl: string,
+  secret: string,
+): { url: string; headers: Record<string, string> } {
   if (api === "anthropic")
     return {
       url: `${baseUrl}/models?limit=1000`,
@@ -135,6 +140,8 @@ function listingCall(api: ModelProviderApi, baseUrl: string, secret: string) {
     };
   if (api === "gemini")
     return { url: `${baseUrl}/models?pageSize=1000`, headers: { "x-goog-api-key": secret } };
+  if (api === "azure")
+    return { url: `${baseUrl}/models?api-version=2024-10-21`, headers: { "api-key": secret } };
   return { url: `${baseUrl}/models`, headers: { authorization: `Bearer ${secret}` } };
 }
 // The model ids in a listing: `data[].id` (OpenAI format, Anthropic), `models[].name` (Gemini,

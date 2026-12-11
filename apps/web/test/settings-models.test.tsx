@@ -86,7 +86,13 @@ test("MODELS-03 the add form asks for an address and a key, the key as a passwor
   lang("en");
   const form = html({
     ...ready(),
-    adding: { provider: "openai_compatible", label: "", baseUrl: "", secret: "typed-key" },
+    adding: {
+      provider: "openai_compatible",
+      label: "",
+      baseUrl: "",
+      resource: "",
+      secret: "typed-key",
+    },
   });
   expect(form).toContain('type="password"');
   expect(form).toContain('type="url"');
@@ -144,6 +150,7 @@ test("MODELS-05 adding sends the draft, forgets the key, reads again and checks 
     provider: "openai_compatible",
     label: "",
     baseUrl: " https://models.example/v1 ",
+    resource: "",
     secret: "sk-typed-0000",
   });
   expect(get().adding).toBeNull();
@@ -207,7 +214,7 @@ test("MODELS-09 a named provider is picked from a list and asks for its key only
   lang("fr");
   const form = html({
     ...ready({ accounts: [account({ provider: "mistral", label: "Équipe", baseUrl: null })] }),
-    adding: { provider: "mistral", label: "", baseUrl: "", secret: "" },
+    adding: { provider: "mistral", label: "", baseUrl: "", resource: "", secret: "" },
   });
   // The row names the provider where an address would stand.
   expect(text(form)).toContain("Mistral AI · Clé se terminant par 1111");
@@ -220,10 +227,10 @@ test("MODELS-09 a named provider is picked from a list and asks for its key only
     text(html(ready({ accounts: [account({ provider: "zai", label: "Z", baseUrl: null })] }))),
   ).toContain(t("models.provider.unknown"));
   // A provider down is never blamed on an address the person did not type.
-  expect(checkSentence({ result: "unreachable", modelCount: 0, models: [] }, true)).toBe(
+  expect(checkSentence({ result: "unreachable", modelCount: 0, models: [] }, "named")).toBe(
     t("models.check.providerDown"),
   );
-  expect(checkSentence({ result: "refused", modelCount: 0, models: [] }, true)).toBe(
+  expect(checkSentence({ result: "refused", modelCount: 0, models: [] }, "named")).toBe(
     t("models.check.refused"),
   );
 
@@ -244,6 +251,7 @@ test("MODELS-09 a named provider is picked from a list and asks for its key only
     provider: "mistral",
     label: "",
     baseUrl: "",
+    resource: "",
     secret: "sk-typed-0000",
   });
   expect(get().notices.form).toBe(t("models.invalidKey"));
@@ -278,7 +286,35 @@ test("MODELS-10 without a host key the manager can still remove; a row never sen
   expect(unknown).not.toContain("Remplacer la clé");
   const form = html({
     ...ready(),
-    adding: { provider: "openai", label: "", baseUrl: "", secret: "" },
+    adding: { provider: "openai", label: "", baseUrl: "", resource: "", secret: "" },
   });
   expect(form).toContain('maxLength="60"');
+});
+
+test("MODELS-11 Azure OpenAI asks for its resource's name, not an address", async () => {
+  lang("fr");
+  const form = html({
+    ...ready(),
+    adding: { provider: "azure_openai", label: "", baseUrl: "", resource: "", secret: "" },
+  });
+  expect(text(form)).toContain(t("models.field.resource"));
+  expect(form).not.toContain('type="url"');
+  expect(form).toContain('placeholder="Azure OpenAI"');
+  expect(form).toContain('value="azure_openai"');
+  expect(checkSentence({ result: "unreachable", modelCount: 0, models: [] }, "resource")).toBe(
+    t("models.check.resource"),
+  );
+  const invalid = new ApiError(400, "VALIDATION_ERROR", "invalid");
+  const { on, client, get } = harness({ add: vi.fn(async () => Promise.reject(invalid)) });
+  on.open();
+  on.typeDraft({ provider: "azure_openai", secret: "sk-typed-0000" });
+  await on.add();
+  expect(client.add).not.toHaveBeenCalled();
+  expect(get().notices.form).toBe(t("models.missingResource"));
+  on.typeDraft({ resource: "Ma-Ressource" });
+  await on.add();
+  expect(client.add).toHaveBeenCalledWith(
+    expect.objectContaining({ provider: "azure_openai", resource: "Ma-Ressource" }),
+  );
+  expect(get().notices.form).toBe(t("models.invalidResource"));
 });
