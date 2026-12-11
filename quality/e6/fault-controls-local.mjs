@@ -2024,13 +2024,7 @@ const controls = [
     file: "apps/api/src/workflow/model-chat.ts",
     find: "response.status >= 400 && response.status < 500",
     replace: "response.status >= 400",
-    command: [
-      "node_modules/.bin/vitest",
-      "run",
-      "--root",
-      "apps/api",
-      "test/model-chat.test.ts",
-    ],
+    command: ["node_modules/.bin/vitest", "run", "--root", "apps/api", "test/model-chat.test.ts"],
     expect: /MC-CHAT-U04 a refusal \(4xx\) bills nothing/,
   },
   {

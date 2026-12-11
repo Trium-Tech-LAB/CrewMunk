@@ -100,7 +100,12 @@ const busy = (error: unknown) => {
 // cap (made or moved) and the project's account binding (made, or made again when the project's
 // binding has changed caps since). The cap and binding triggers still refuse while a run,
 // reservation or job is in flight: the change answers CAPACITY_BUSY and nothing moves.
-export async function provisionIrisAccount(c: PoolClient, projectId: string, accountId: string, limitMicros: bigint) {
+export async function provisionIrisAccount(
+  c: PoolClient,
+  projectId: string,
+  accountId: string,
+  limitMicros: bigint,
+) {
   const {
     rows: [main],
   } = await c.query<{ organization_cap_id: string; project_cap_id: string }>(
