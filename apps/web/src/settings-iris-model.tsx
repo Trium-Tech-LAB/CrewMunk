@@ -74,7 +74,12 @@ export function irisModelActions({
   const ready = (data: IrisModelResponse) =>
     set({
       load: { state: "ready", data },
-      accountId: data.choice?.accountId ?? data.eligible[0]?.accountId ?? "",
+      // The chosen account only while it is still offered (its key opens here); else the first
+      // offered one, so the list shows and sends the same account.
+      accountId:
+        data.eligible.find((a) => a.accountId === data.choice?.accountId)?.accountId ??
+        data.eligible[0]?.accountId ??
+        "",
       euros: data.choice ? String(data.choice.capCents / 100) : get().euros,
       busy: false,
     });

@@ -123,6 +123,16 @@ test("IRISMODEL-03 the limit is read in euros; a refusal shows the server's sent
   await on.choose();
   expect(state.notice).toBe(t("irisModel.saved"));
   expect(state.euros).toBe("20");
+  // A chosen account whose key no longer opens is not offered: the form starts on one that is.
+  const OTHER = "11111111-2222-4333-8444-999999999999";
+  client.read = vi.fn(async () =>
+    data({
+      eligible: [{ accountId: OTHER, label: "OpenAI", provider: "openai", model: "GPT-5.4 mini" }],
+      choice: { ...chosen, keyReady: false },
+    }),
+  );
+  await on.read();
+  expect(state.accountId).toBe(OTHER);
 });
 
 test("IRISMODEL-04 a server that does not offer the choice shows nothing", async () => {
