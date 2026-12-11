@@ -221,3 +221,63 @@ export const ModelAccountCheckResponseSchema = z.strictObject({
 export type ModelAccountDto = z.infer<typeof ModelAccountDtoSchema>;
 export type ModelAccountsResponse = z.infer<typeof ModelAccountsResponseSchema>;
 export type ModelAccountCheckResponse = z.infer<typeof ModelAccountCheckResponseSchema>;
+
+// D70 lot 5, owner choice (2026-12-11): Iris answers through one recommended model per provider,
+// whose price is built in, so nobody types a price. Prices are the provider's list price in USD
+// per million tokens on `checkedOn`, counted as EUR (the euro is worth more than the dollar, so
+// this overstates) plus a 20 % margin, in EUR micros. Revised at each release; a choice keeps the
+// price it was made at. Anthropic's price is its tier for prompts up to 100 000 tokens: an Iris
+// body is at most 96 KiB, so at most 98 304 tokens. DeepSeek's is its peak price.
+const irisPrice = (inputUsd: number, outputUsd: number) => ({
+  inputMicrosPerMillion: Math.round(inputUsd * 1.2 * 1_000_000),
+  outputMicrosPerMillion: Math.round(outputUsd * 1.2 * 1_000_000),
+});
+export const IRIS_MODELS = {
+  openai: { model: "gpt-5.4-mini", name: "GPT-5.4 mini", ...irisPrice(0.75, 4.5) },
+  anthropic: { model: "claude-haiku-5-5", name: "Claude Haiku 5.5", ...irisPrice(0.1, 0.5) },
+  gemini: { model: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite", ...irisPrice(0.3, 2.5) },
+  mistral: { model: "mistral-small-2603", name: "Mistral Small 4", ...irisPrice(0.15, 0.6) },
+  deepseek: { model: "deepseek-flash", name: "DeepSeek Flash", ...irisPrice(0.3, 1.2) },
+} as const satisfies Partial<
+  Record<
+    NamedModelProvider,
+    { model: string; name: string; inputMicrosPerMillion: number; outputMicrosPerMillion: number }
+  >
+>;
+export const IRIS_MODELS_CHECKED_ON = "2026-12-11";
+export type IrisModelProvider = keyof typeof IRIS_MODELS;
+export const irisModelOf = (provider: string) =>
+  Object.hasOwn(IRIS_MODELS, provider) ? IRIS_MODELS[provider as IrisModelProvider] : undefined;
+
+// The budget manager's choice: the account Iris answers through in this project and that
+// account's own spending cap, in whole euro cents (at least EUR 1, at most EUR 10 000).
+export const IrisModelPutBodySchema = z.strictObject({
+  accountId: z.uuid(),
+  capCents: z.int().min(100).max(1_000_000),
+});
+export const IrisModelResponseSchema = z.strictObject({
+  canEdit: z.boolean(),
+  // The accounts of the organisation Iris can answer through (a built-in model exists).
+  eligible: z
+    .array(
+      z.strictObject({
+        accountId: z.uuid(),
+        label: z.string(),
+        provider: z.string(),
+        model: z.string(),
+      }),
+    )
+    .max(MODEL_ACCOUNTS_PER_ORGANIZATION),
+  choice: z
+    .strictObject({
+      accountId: z.uuid(),
+      label: z.string(),
+      provider: z.string(),
+      model: z.string(),
+      capCents: z.int().nonnegative(),
+      // Held, unknown or spent on that account's cap so far, every project counted.
+      countedCents: z.int().nonnegative(),
+    })
+    .nullable(),
+});
+export type IrisModelResponse = z.infer<typeof IrisModelResponseSchema>;

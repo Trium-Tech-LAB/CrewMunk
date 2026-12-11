@@ -1204,6 +1204,18 @@ export const E3ErrorDetails = {
     message:
       "La clé enregistrée pour ce fournisseur ne peut plus être lue sur ce serveur : saisissez-la à nouveau.",
   },
+  // D70 lot 5: Iris answers only through a provider with a built-in model and price.
+  IRIS_MODEL_UNAVAILABLE: {
+    code: "REVISION_CONFLICT",
+    message:
+      "Iris ne sait pas encore répondre avec ce fournisseur : choisissez-en un autre de la liste.",
+  },
+  // D70 lot 5: Iris through an account needs the project's caps in force first.
+  IRIS_MODEL_NO_CAP: {
+    code: "COST_UNKNOWN",
+    message:
+      "Le budget de ce projet n’est pas encore en place : il faut d’abord lui donner un plafond.",
+  },
 } as const;
 export type E3ErrorDetail = keyof typeof E3ErrorDetails;
 export const E3ErrorCodeSchema = z.enum(

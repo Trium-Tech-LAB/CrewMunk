@@ -578,6 +578,18 @@ const cases: Case[] = [
     send: (who) => call(who, "POST", `${e3()}/model-accounts/${randomUUID()}/check`, {}),
     admitted: 404,
   },
+  // D70 lot 5: an unknown account stops an admitted choice; removing no choice changes nothing.
+  {
+    route: "PUT /api/e3/projects/:projectId/iris-model",
+    send: (who) =>
+      call(who, "PUT", `${e3()}/iris-model`, { accountId: randomUUID(), capCents: 2000 }),
+    admitted: 404,
+  },
+  {
+    route: "DELETE /api/e3/projects/:projectId/iris-model",
+    send: (who) => call(who, "DELETE", `${e3()}/iris-model`),
+    admitted: 200,
+  },
   ...(["PUT", "DELETE"] as const).map((method) => ({
     route: `${method} /api/e3/projects/:projectId/roles/:userId/:role`,
     send: (who: Who) => call(who, method, `${e3()}/roles/${absent}/quality`),

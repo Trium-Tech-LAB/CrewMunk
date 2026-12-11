@@ -54,7 +54,12 @@ type Row = {
 // readDefault: the same grant, read the same way). With `lock`, a command holds the organisation
 // row until commit, so two changes made through two projects of one organisation run one after the
 // other (the count bound holds), and the grant NOWAIT, so a removal in flight fails closed.
-async function organizationOf(c: PoolClient, projectId: string, userId: string, lock = false) {
+export async function organizationOf(
+  c: PoolClient,
+  projectId: string,
+  userId: string,
+  lock = false,
+) {
   const {
     rows: [row],
   } = await failClosed(
