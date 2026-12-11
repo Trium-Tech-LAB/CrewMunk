@@ -261,9 +261,16 @@ export const settings = {
   "models.cancel": "Cancel",
   "models.add": "Connect an account",
   "models.form.intro":
-    "Choose your provider and paste the key it gave you. For another server that speaks the OpenAI format, also give its address.",
+    "Choose your provider and paste the key it gave you. For Azure OpenAI, also give the resource name; for another OpenAI-format server, its address.",
   "models.form.keyNote":
     "The key is kept encrypted and is never shown again. To change it, replace it.",
+  "models.field.resource": "Azure resource name",
+  "models.field.resourceExample": "my-resource",
+  "models.missingResource": "Enter the Azure resource name and the key.",
+  "models.invalidResource":
+    "This resource name or key is not valid. The name holds only letters, digits and hyphens.",
+  "models.check.resource":
+    "No Azure OpenAI resource answers under this name. Check the resource name.",
   "models.field.provider": "Provider",
   "models.provider.other": "Other server (OpenAI format)",
   "models.provider.unknown": "Provider unknown to this version",

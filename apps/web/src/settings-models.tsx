@@ -1,4 +1,5 @@
 import {
+  AZURE_OPENAI,
   E3ErrorResponseSchema,
   MODEL_PROVIDERS,
   type ModelAccountCheckResponse,
@@ -29,20 +30,31 @@ export type ModelsDraft = {
   provider: ModelProvider;
   label: string;
   baseUrl: string;
+  /** Azure OpenAI only: the resource's name. */
+  resource: string;
   secret: string;
 };
-/** The providers offered, in the catalogue's order, then any other OpenAI-format server. */
+/** The providers offered, in the catalogue's order, then Azure OpenAI and any other server. */
 export const MODEL_PROVIDER_CHOICES = [
   ...(Object.keys(MODEL_PROVIDERS) as ModelProvider[]),
+  "azure_openai",
   "openai_compatible",
 ] as const;
 const isNamed = (provider: string) => Object.hasOwn(MODEL_PROVIDERS, provider);
+/**
+ * What the person gives besides the key: nothing for a named provider, a resource's name for
+ * Azure OpenAI, an address for any other server. Failures are worded after it.
+ */
+export type ProviderKind = "named" | "resource" | "address";
+export const kindOf = (provider: string): ProviderKind =>
+  provider === "openai_compatible" ? "address" : provider === "azure_openai" ? "resource" : "named";
 /** Whether this version can send the account anywhere, as the server decides (modelAccountBaseUrl). */
 const sendable = (account: ModelAccountDto) =>
   modelAccountBaseUrl(account.provider, account.baseUrl) !== undefined;
 /** A provider's name as a person knows it. */
 export function providerName(provider: string) {
   if (isNamed(provider)) return MODEL_PROVIDERS[provider as keyof typeof MODEL_PROVIDERS].name;
+  if (provider === "azure_openai") return AZURE_OPENAI.name;
   // A provider a newer version added: shown so it can be removed, never used here.
   return provider === "openai_compatible"
     ? t("models.provider.other")
@@ -52,6 +64,7 @@ const emptyDraft = (): ModelsDraft => ({
   provider: MODEL_PROVIDER_CHOICES[0],
   label: "",
   baseUrl: "",
+  resource: "",
   secret: "",
 });
 export type ModelsState = {
@@ -84,13 +97,15 @@ function modelsClient(projectId: string, signal: AbortSignal): ModelsClient {
   ) => requestJson(url, schema, signal, method, body, E3ErrorResponseSchema);
   return {
     read: () => call(base, ModelAccountsResponseSchema),
-    // A named provider sends no address: the server knows it, so the key only goes there.
-    add: async ({ provider, label, baseUrl, secret }) =>
+    // A named provider sends no address: the server knows it, so the key only goes there; Azure
+    // OpenAI sends its resource's name, from which the server builds the address.
+    add: async ({ provider, label, baseUrl, resource, secret }) =>
       (
         await call(base, ModelAccountResponseSchema, "POST", {
           provider,
           label: label.trim() || defaultLabel(provider),
-          ...(isNamed(provider) ? {} : { baseUrl: baseUrl.trim() }),
+          ...(kindOf(provider) === "address" && { baseUrl: baseUrl.trim() }),
+          ...(kindOf(provider) === "resource" && { resource: resource.trim() }),
           secret,
         })
       ).account,
@@ -116,26 +131,34 @@ function modelsClient(projectId: string, signal: AbortSignal): ModelsClient {
 
 /** The name an account gets when the person leaves it empty. */
 export const defaultLabel = (provider: string) =>
-  isNamed(provider) ? providerName(provider) : t("models.defaultLabel");
+  kindOf(provider) === "address" ? t("models.defaultLabel") : providerName(provider);
 
 /**
  * What a check found, in one sentence. A named provider's address is not the person's to check:
- * its failures say to try again later instead.
+ * its failures say to try again later instead; an Azure resource's, to check its name.
  */
-export function checkSentence(check: ModelAccountCheckResponse, named = false) {
+export function checkSentence(check: ModelAccountCheckResponse, kind: ProviderKind = "address") {
   if (check.result === "ok")
     return check.modelCount === 1
       ? t("models.check.okOne")
       : t("models.check.ok", { count: String(check.modelCount) });
-  if (named && check.result !== "refused") return t("models.check.providerDown");
+  if (kind !== "address" && check.result !== "refused")
+    return t(kind === "named" ? "models.check.providerDown" : "models.check.resource");
   return t(`models.check.${check.result}`);
 }
 
-/** The sentence a refused change leaves; a named provider has no address to blame. */
-export function modelsNotice(cause: unknown, named = false) {
+/** The sentence a refused change leaves, naming only what the person typed. */
+export function modelsNotice(cause: unknown, kind: ProviderKind = "address") {
   if (!(cause instanceof ApiError)) return t("error.UNAVAILABLE");
   if (cause.code === "FORBIDDEN") return t("models.readOnly");
-  if (cause.code === "VALIDATION_ERROR") return t(named ? "models.invalidKey" : "models.invalid");
+  if (cause.code === "VALIDATION_ERROR")
+    return t(
+      kind === "named"
+        ? "models.invalidKey"
+        : kind === "resource"
+          ? "models.invalidResource"
+          : "models.invalid",
+    );
   return cause.message;
 }
 
@@ -157,8 +180,8 @@ export function modelsActions({
   onFailure: (cause: unknown) => void;
 }) {
   const notice = (key: string, text: string) => set({ notices: { ...get().notices, [key]: text } });
-  // Whether the form's or an account's provider is a named one (it then has no address).
-  const named = (key: string) => {
+  // What the form's or an account's provider asks besides the key (failures are worded after it).
+  const kind = (key: string): ProviderKind => {
     const load = get().load;
     const provider =
       key === "form"
@@ -166,7 +189,7 @@ export function modelsActions({
         : load.state === "ready"
           ? load.data.accounts.find((account) => account.id === key)?.provider
           : undefined;
-    return provider !== undefined && isNamed(provider);
+    return provider === undefined ? "address" : kindOf(provider);
   };
   async function read() {
     try {
@@ -187,7 +210,7 @@ export function modelsActions({
     } catch (cause) {
       if (signal.aborted) return;
       if (cause instanceof ApiError && cause.status === 401) return onFailure(cause);
-      notice(key, modelsNotice(cause, named(key)));
+      notice(key, modelsNotice(cause, kind(key)));
       await read();
     } finally {
       if (!signal.aborted) set({ busy: false });
@@ -195,7 +218,7 @@ export function modelsActions({
   }
   async function check(id: string) {
     notice(id, t("models.checking"));
-    notice(id, checkSentence(await client.check(id), named(id)));
+    notice(id, checkSentence(await client.check(id), kind(id)));
   }
   return {
     read,
@@ -209,10 +232,19 @@ export function modelsActions({
       work("form", async () => {
         const draft = get().adding;
         if (!draft) return;
-        if (!draft.secret.trim() || (!isNamed(draft.provider) && !draft.baseUrl.trim()))
+        const asked = kindOf(draft.provider);
+        const extra =
+          asked === "address" ? draft.baseUrl : asked === "resource" ? draft.resource : "x";
+        if (!draft.secret.trim() || !extra.trim())
           return notice(
             "form",
-            t(isNamed(draft.provider) ? "models.missingKey" : "models.missing"),
+            t(
+              asked === "named"
+                ? "models.missingKey"
+                : asked === "resource"
+                  ? "models.missingResource"
+                  : "models.missing",
+            ),
           );
         notice("form", t("models.saving"));
         const added = await client.add(draft);
@@ -403,7 +435,22 @@ function AddForm({ state, on }: { state: ModelsState; on: ModelsActions }) {
           ))}
         </select>
       </label>
-      {!isNamed(draft.provider) && (
+      {kindOf(draft.provider) === "resource" && (
+        <label className="field">
+          {t("models.field.resource")}
+          <input
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={64}
+            placeholder={t("models.field.resourceExample")}
+            aria-describedby="model-accounts-form-notice"
+            value={draft.resource}
+            onChange={(event) => on.typeDraft({ resource: event.currentTarget.value })}
+          />
+        </label>
+      )}
+      {kindOf(draft.provider) === "address" && (
         <label className="field">
           {t("models.field.baseUrl")}
           <input

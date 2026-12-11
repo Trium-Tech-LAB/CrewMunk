@@ -11,13 +11,32 @@ import { UserDtoSchema } from "./e1.js";
 // Connecting a provider spends nothing: a call still goes through admission, the caps and a
 // reservation, and a model serves attempts only once its profile is qualified (ADR-013).
 
-// Batch B1 (D70): providers that speak the OpenAI format at a fixed address and list their models
-// at `<address>/models`, each address read from the provider's own documentation on 2026-12-10.
-// A named provider takes no address from the person: the server uses this one, so a key typed for
-// a provider only ever goes to that provider. Any other server stays `openai_compatible`.
+// Named providers (D70 batches), each address read from the provider's own documentation: B1 on
+// 2026-12-10 (OpenAI format, models listed at `<address>/models`), B2 on 2026-12-11 (Anthropic and
+// Google Gemini, each with its own API: `api`; Vercel AI Gateway, OpenAI format). A named provider
+// takes no address from the person: the server uses this one, so a key typed for a provider only
+// ever goes to that provider. Any other server stays `openai_compatible`.
+export type ModelProviderApi = "openai" | "anthropic" | "gemini" | "azure";
 export const MODEL_PROVIDERS = {
   openai: { name: "OpenAI", baseUrl: "https://api.openai.com/v1" },
-  openrouter: { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1" },
+  anthropic: {
+    name: "Anthropic (Claude)",
+    baseUrl: "https://api.anthropic.com/v1",
+    api: "anthropic",
+  },
+  gemini: {
+    name: "Google Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    api: "gemini",
+  },
+  // OpenRouter's and Vercel's `/models` answer without a key, so their check lists through a call
+  // that needs one (`listPath`): OpenRouter's models for this key, Vercel's catalogue annotated for
+  // the key's team (401 without a valid key). Read from their docs on 2026-12-11.
+  openrouter: {
+    name: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    listPath: "/models/user",
+  },
   mistral: { name: "Mistral AI", baseUrl: "https://api.mistral.ai/v1" },
   deepseek: { name: "DeepSeek", baseUrl: "https://api.deepseek.com" },
   groq: { name: "Groq", baseUrl: "https://api.groq.com/openai/v1" },
@@ -26,16 +45,50 @@ export const MODEL_PROVIDERS = {
   fireworks: { name: "Fireworks AI", baseUrl: "https://api.fireworks.ai/inference/v1" },
   cerebras: { name: "Cerebras", baseUrl: "https://api.cerebras.ai/v1" },
   moonshot: { name: "Moonshot AI (Kimi)", baseUrl: "https://api.moonshot.ai/v1" },
+  vercel: {
+    name: "Vercel AI Gateway",
+    baseUrl: "https://ai-gateway.vercel.sh/v1",
+    listPath: "/models?include_availability",
+  },
 } as const;
 export type NamedModelProvider = keyof typeof MODEL_PROVIDERS;
+// Batch B3 (D70), Azure OpenAI: each organisation has its own resource, so the person gives only
+// the resource's name and the address is built from it at `<name>.openai.azure.com`; the server
+// never sends the key elsewhere. Models listed at `<address>/models?api-version=2024-10-21` with
+// the `api-key` header (Microsoft's REST reference, read on 2026-12-11).
+export const AZURE_OPENAI = { name: "Azure OpenAI", api: "azure" } as const;
+// An Azure resource name is 2 to 63 letters, digits and hyphens, not starting or ending with one.
+const AZURE_RESOURCE = /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/;
+const AZURE_ADDRESS = /^https:\/\/[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.openai\.azure\.com\/openai$/;
+/** The address of an Azure OpenAI resource, from its name; undefined for a malformed name. */
+export function azureOpenAiBaseUrl(resource: string): string | undefined {
+  const name = resource.trim().toLowerCase();
+  return AZURE_RESOURCE.test(name) ? `https://${name}.openai.azure.com/openai` : undefined;
+}
 export const ModelProviderSchema = z.enum([
   ...(Object.keys(MODEL_PROVIDERS) as NamedModelProvider[]),
+  "azure_openai",
   "openai_compatible",
 ]);
 export type ModelProvider = z.infer<typeof ModelProviderSchema>;
+/** Which API a provider speaks; the OpenAI format unless its catalogue entry says otherwise. */
+export function modelAccountApi(provider: string): ModelProviderApi {
+  if (provider === "azure_openai") return AZURE_OPENAI.api;
+  if (!Object.hasOwn(MODEL_PROVIDERS, provider)) return "openai";
+  const entry = MODEL_PROVIDERS[provider as NamedModelProvider];
+  return "api" in entry ? entry.api : "openai";
+}
+/** The path of a provider's listing call under its address, when it is not `/models`. */
+export function modelAccountListPath(provider: string): string | undefined {
+  if (!Object.hasOwn(MODEL_PROVIDERS, provider)) return undefined;
+  const entry = MODEL_PROVIDERS[provider as NamedModelProvider];
+  return "listPath" in entry ? entry.listPath : undefined;
+}
 /** Where an account's calls go: the provider's fixed address, or the one saved with it. */
 export function modelAccountBaseUrl(provider: string, saved: string | null): string | undefined {
   if (provider === "openai_compatible") return saved ?? undefined;
+  if (provider === "azure_openai")
+    return saved !== null && AZURE_ADDRESS.test(saved) ? saved : undefined;
   return Object.hasOwn(MODEL_PROVIDERS, provider) && saved === null
     ? MODEL_PROVIDERS[provider as NamedModelProvider].baseUrl
     : undefined;
@@ -106,11 +159,23 @@ export const ModelAccountCreateBodySchema = z
     provider: ModelProviderSchema,
     label: LabelSchema,
     baseUrl: BaseUrlSchema.optional(),
+    // Azure OpenAI only: the resource's name, from which the server builds the address.
+    resource: z.string().max(64).optional(),
     secret: ModelSecretSchema,
   })
   .refine((v) => (v.provider === "openai_compatible") === (v.baseUrl !== undefined), {
     message: "an OpenAI-compatible server needs its address, and only it takes one",
-  });
+  })
+  .refine(
+    (v) =>
+      v.provider === "azure_openai"
+        ? v.resource !== undefined && azureOpenAiBaseUrl(v.resource) !== undefined
+        : v.resource === undefined,
+    { message: "an Azure OpenAI account needs its resource name, and only it takes one" },
+  )
+  .transform(({ resource, ...v }) =>
+    resource === undefined ? v : { ...v, baseUrl: azureOpenAiBaseUrl(resource) },
+  );
 export const ModelAccountUpdateBodySchema = z
   .strictObject({ label: LabelSchema.optional(), secret: ModelSecretSchema.optional() })
   .refine((v) => v.label !== undefined || v.secret !== undefined, {
