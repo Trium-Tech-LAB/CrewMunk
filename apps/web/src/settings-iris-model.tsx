@@ -202,7 +202,7 @@ function irisModelClient(projectId: string, signal: AbortSignal): IrisModelClien
   };
 }
 
-/** Read again whenever `accounts` changes (an account added or removed above it). */
+/** Read again whenever `accounts` changes (an account added, removed or its key entered again). */
 export function IrisModelSettings({
   projectId,
   accounts,

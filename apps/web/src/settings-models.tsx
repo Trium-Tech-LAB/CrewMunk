@@ -583,9 +583,12 @@ function ModelsSettings({
     return () => controller.abort();
   }, [projectId, onFailure]);
   if (!on) return null;
-  // Iris's choice lists the accounts above: it is read again when they change.
+  // Iris's choice lists the accounts above whose key this server opens: it is read again when one
+  // is added, removed or has its key entered again (same id, state unreadable → ready).
   const accounts =
-    state.load.state === "ready" ? state.load.data.accounts.map((a) => a.id).join() : "";
+    state.load.state === "ready"
+      ? state.load.data.accounts.map((a) => `${a.id}:${a.state}`).join()
+      : "";
   return (
     <>
       <ModelsView state={state} on={on} />
