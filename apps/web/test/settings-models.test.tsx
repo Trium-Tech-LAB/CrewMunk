@@ -260,6 +260,15 @@ test("MODELS-10 without a host key the manager can still remove; a row never sen
   expect(keyless).not.toContain("Remplacer la clé");
   expect(keyless).not.toContain("Vérifier");
   expect(keyless).toContain(t("models.noHostKey"));
+  // A ready account on a keyless server: Remove only, and an open replace form closes.
+  const keylessReady = text(
+    html({ ...ready({ available: false }), replacing: { id: ID, secret: "sk-new-2222" } }),
+  );
+  expect(keylessReady).toContain("Retirer");
+  expect(keylessReady).not.toContain("Vérifier");
+  expect(keylessReady).not.toContain("Nouvelle clé");
+  // An OpenAI-format row without an address is never sent either.
+  expect(text(html(ready({ accounts: [account({ baseUrl: null })] })))).not.toContain("Vérifier");
   // A provider a newer version added: only Remove.
   const unknown = text(
     html(ready({ accounts: [account({ provider: "zai", label: "Z", baseUrl: null })] })),

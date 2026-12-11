@@ -8,6 +8,7 @@ import {
   type ModelAccountsResponse,
   ModelAccountsResponseSchema,
   type ModelProvider,
+  modelAccountBaseUrl,
 } from "@crewmunk/contracts";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, requestJson, requestResponse } from "./api";
@@ -38,7 +39,7 @@ export const MODEL_PROVIDER_CHOICES = [
 const isNamed = (provider: string) => Object.hasOwn(MODEL_PROVIDERS, provider);
 /** Whether this version can send the account anywhere, as the server decides (modelAccountBaseUrl). */
 const sendable = (account: ModelAccountDto) =>
-  account.provider === "openai_compatible" ? account.baseUrl !== null : isNamed(account.provider);
+  modelAccountBaseUrl(account.provider, account.baseUrl) !== undefined;
 /** A provider's name as a person knows it. */
 export function providerName(provider: string) {
   if (isNamed(provider)) return MODEL_PROVIDERS[provider as keyof typeof MODEL_PROVIDERS].name;
@@ -263,7 +264,9 @@ function AccountRow({
   on: ModelsActions;
 }) {
   const notice = state.notices[account.id] ?? "";
-  const replacing = state.replacing?.id === account.id ? state.replacing : null;
+  // The replace form only stays while a new key can be sealed and sent (a read may lose the key).
+  const replacing =
+    available && sendable(account) && state.replacing?.id === account.id ? state.replacing : null;
   const noticeId = `model-account-notice-${account.id}`;
   return (
     <li className="stack">
