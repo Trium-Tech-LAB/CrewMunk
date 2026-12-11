@@ -1,4 +1,4 @@
-# Fault bench on Linux (M3 lot CI-3): the 398 fault controls of quality/e6/fault-controls-local.mjs,
+# Fault bench on Linux (M3 lot CI-3): the 412 fault controls of quality/e6/fault-controls-local.mjs,
 # 24 shards in parallel (every 24th control from the k-th), each seeding one guard bypass into a
 # copy of the built checkout and requiring its recipe to fail for the expected reason. The E2
 # PostgreSQL resource is a native PostgreSQL 18 (quality/e2/native-postgres.mjs). The controls that

@@ -13,6 +13,7 @@ import path from "node:path";
 import { E3ErrorDetails, IRIS_MODELS } from "@crewmunk/contracts";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildApp } from "../../apps/api/dist/app.js";
+import { modelSecrets } from "../../apps/api/dist/model-secrets.js";
 import { provisionIrisAccount } from "../../apps/api/dist/workflow/iris-model.js";
 import { chatBudgetAdmission } from "../../apps/api/dist/workflow/plan-budget.js";
 import { createDatabase } from "../../packages/db/dist/index.js";
@@ -26,12 +27,17 @@ const keyDir = mkdtempSync(path.join(tmpdir(), "iris-account-"));
 const keyFile = path.join(keyDir, "model-secrets.key");
 writeFileSync(keyFile, randomBytes(32).toString("hex"), { mode: 0o600 });
 process.env.CREWMUNK_MODEL_SECRETS_KEY_FILE = keyFile;
+// P3 lot B: the stand-in Linear a reply may read (MC-IRIS-08); no App is ever called.
+const appFetch = (async () =>
+  Response.json({
+    data: { teams: { nodes: [{ key: "ENG", name: "Engineering" }] } },
+  })) as typeof fetch;
 const app = (() => {
   try {
     return Reflect.apply(buildApp, null, [
       context,
       { artifactRoot: path.join(context.artifactRoot, "e2"), simulationOnly: true },
-      { ...context, simulationOnly: true },
+      { ...context, simulationOnly: true, appFetch },
     ]);
   } finally {
     Reflect.deleteProperty(process.env, "CREWMUNK_MODEL_SECRETS_KEY_FILE");
@@ -55,6 +61,8 @@ const cookies: Record<string, string> = {};
 
 type Mode = "ok" | "refused" | "broken";
 let mode: Mode = "ok";
+// P3 lot B: the replies the fake provider gives next, before its default one.
+let script: string[] = [];
 const seen: { url?: string; auth?: string; body: Record<string, unknown> }[] = [];
 let provider: { base: string; close: () => Promise<void> };
 async function fakeProvider() {
@@ -84,7 +92,10 @@ async function fakeProvider() {
       res.end(
         JSON.stringify({
           choices: [
-            { finish_reason: "stop", message: { role: "assistant", content: "Bonjour du faux" } },
+            {
+              finish_reason: "stop",
+              message: { role: "assistant", content: script.shift() ?? "Bonjour du faux" },
+            },
           ],
           usage: { prompt_tokens: 40_000, completion_tokens: 300 },
         }),
@@ -472,6 +483,62 @@ it("MC-IRIS-06 calls through an account are never the Go account's money", async
     expect(admission).toEqual({ bindingId: mainBinding });
   } finally {
     c.release();
+  }
+});
+
+it("MC-IRIS-08 through an account, a reply that reads Apps holds both requests and settles both", async () => {
+  await chooseServer(2000);
+  const sealer = modelSecrets(Buffer.from(readFileSync(keyFile, "utf8").trim(), "hex"));
+  await pool.query(
+    `INSERT INTO project_apps(project_id,app,account,secret_ciphertext,key_id,hint,connected_by)
+     VALUES($1,'linear','Ada · Acme',$2,$3,'WXYZ',$4)`,
+    [
+      P.x1,
+      sealer.seal(`lin_api_${"Ac".repeat(20)}WXYZ`, { projectId: P.x1, app: "linear" }),
+      sealer.keyId,
+      ids.e.id,
+    ],
+  );
+  try {
+    script = ['READ {"operation":"linear.listTeams","input":{}}', "Une équipe : ENG."];
+    const before = seen.length;
+    const sent = await say("Quelles équipes ?");
+    expect(sent.body.iris).toMatchObject({
+      status: "replied",
+      reply: { text: "Une équipe : ENG." },
+    });
+    expect(seen.length - before).toBe(2);
+    const row = await lastCall();
+    // Two requests of 40 000 + 300 tokens, 5 cents each: within the hold of two.
+    expect(row).toMatchObject({
+      state: "settled",
+      reserved_cents: 2 * HOLD,
+      spent_cents: 10,
+      prompt_tokens: 80_000,
+      completion_tokens: 600,
+      model_account_id: server,
+    });
+    // The deadline covers both requests (50 s each), three reads (15 s each) and the margin.
+    const span = (row.deadline_at.getTime() - row.created_at.getTime()) / 1000;
+    expect(span).toBeGreaterThanOrEqual(2 * 50 + 3 * 15 + 120);
+    expect(span).toBeLessThan(2 * 50 + 3 * 15 + 120 + 5);
+    // A price whose doubled hold would pass the bound of a call offers no read: one request.
+    await pool.query(
+      "UPDATE project_iris_models SET input_micros_per_million=25000000 WHERE project_id=$1",
+      [P.x1],
+    );
+    const plain = await say("Et sans lecture ?");
+    expect(plain.body.iris).toMatchObject({ status: "replied" });
+    expect(seen.length - before).toBe(3);
+    expect(JSON.stringify(seen.at(-1)?.body)).toContain("You have no tools");
+    expect((await lastCall()).reserved_cents).toBe(
+      Math.ceil((98_304 * 25_000_000 + 2048 * PRICE.output) / 1e10),
+    );
+  } finally {
+    script = [];
+    await pool.query("DELETE FROM project_app_calls WHERE project_id=$1", [P.x1]);
+    await pool.query("DELETE FROM project_apps WHERE project_id=$1", [P.x1]);
+    await chooseServer(2000);
   }
 });
 

@@ -15,7 +15,13 @@ import {
 import type { PoolClient } from "@crewmunk/db";
 import { E1Error } from "./access.js";
 import { type IrisRoute, irisRoute } from "./iris-account.js";
-import { IRIS_MODEL, IRIS_SETTLE_MARGIN_SECONDS, type IrisConfig } from "./iris.js";
+import {
+  IRIS_MODEL,
+  IRIS_READS_PER_TURN,
+  IRIS_SETTLE_MARGIN_SECONDS,
+  type IrisConfig,
+} from "./iris.js";
+import { APP_CALL_TIMEOUT_MS } from "./workflow/app-gateway.js";
 import { GO_PILOT_ACCOUNT_CAP_MICROS, GO_PILOT_CALL_CENTS } from "./workflow/go-pilot.js";
 import { MODEL_CHAT_TIMEOUT_MS } from "./workflow/model-chat.js";
 import { accountChatAdmission, chatBudgetAdmission } from "./workflow/plan-budget.js";
@@ -131,6 +137,8 @@ export async function irisDecision(
   route: IrisRoute,
   project: ProjectDto,
   lock: boolean,
+  // P3 lot B: a reply that may read Apps holds two requests (reserveCall).
+  steps: 1 | 2 = 1,
 ): Promise<{ refusal: ChatIrisRefusal } | { bindingId: string }> {
   if (!project.capabilities.includes("project.admit_metered_run"))
     return { refusal: "NO_SPENDING_RIGHT" };
@@ -140,7 +148,7 @@ export async function irisDecision(
       client,
       project.id,
       route.accountId,
-      route.holdCents,
+      route.holdCents * steps,
       lock,
     );
     return "refusal" in admission ? { refusal: refusalOf[admission.refusal] } : admission;
@@ -151,7 +159,7 @@ export async function irisDecision(
   const admission = await chatBudgetAdmission(
     client,
     project.id,
-    GO_PILOT_CALL_CENTS,
+    GO_PILOT_CALL_CENTS * steps,
     account,
     lock,
   );
@@ -199,7 +207,12 @@ export type IrisCall = {
   bindingId: string;
   body: unknown;
 } & (
-  | { purpose: "reply"; messageId: string }
+  | {
+      purpose: "reply";
+      messageId: string;
+      // P3 lot B: set when the reply may read the project's Apps first, as this person.
+      reads?: { actorId: string };
+    }
   // M2 lot 3: a summary call answers no message; it stores the range it covers.
   | { purpose: "summary"; range: { fromSequence: number; toSequence: number } }
   // M2 lot 4: a learning call answers no message; each reference maps a line to its message.
@@ -224,6 +237,10 @@ export async function projectFacts(client: PoolClient, project: ProjectDto) {
   return { name: project.name, organization: project.organization.name, phase: phase ?? null };
 }
 
+/** One request's hold on this route. */
+export const callHoldCents = (route: IrisRoute) =>
+  route.via === "account" ? route.holdCents : GO_PILOT_CALL_CENTS;
+
 // The hold is committed with the call row before any byte leaves, so a crash after sending keeps
 // it counted.
 export async function reserveCall(
@@ -235,8 +252,12 @@ export async function reserveCall(
   messageId: string | null = null,
   // COLLAB23: the shared request a plan call drafts for.
   requestId: string | null = null,
+  // P3 lot B: a reply that may read the project's Apps first sends up to two requests; its hold
+  // and its deadline cover both, and the reads between them.
+  steps: 1 | 2 = 1,
 ) {
   const id = randomUUID();
+  const timeoutMs = route.via === "account" ? MODEL_CHAT_TIMEOUT_MS : route.config.timeoutMs;
   await client.query(
     `INSERT INTO chat_iris_calls(id,conversation_id,purpose,user_message_id,budget_binding_id,model,
        reserved_cents,state,deadline_at,created_at,request_id)
@@ -249,9 +270,10 @@ export async function reserveCall(
       messageId,
       bindingId,
       route.via === "account" ? route.model : IRIS_MODEL,
-      route.via === "account" ? route.holdCents : GO_PILOT_CALL_CENTS,
-      Math.ceil((route.via === "account" ? MODEL_CHAT_TIMEOUT_MS : route.config.timeoutMs) / 1000) +
-        IRIS_SETTLE_MARGIN_SECONDS,
+      callHoldCents(route) * steps,
+      Math.ceil(
+        (timeoutMs * steps + (steps > 1 ? IRIS_READS_PER_TURN * APP_CALL_TIMEOUT_MS : 0)) / 1000,
+      ) + IRIS_SETTLE_MARGIN_SECONDS,
       requestId,
     ],
   );
