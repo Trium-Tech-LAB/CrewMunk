@@ -99,9 +99,12 @@ export async function irisRoute(
 }
 
 /** Whether two routes reach the same place: the Go host, or the same account with the same model. */
-export const sameRoute = (a: IrisRoute | null, b: IrisRoute | null) =>
-  a !== null &&
-  b !== null &&
+export const sameRoute = (
+  a: IrisRoute | null | undefined,
+  b: IrisRoute | null | undefined,
+): a is IrisRoute =>
+  a != null &&
+  b != null &&
   (a.via === "host"
     ? b.via === "host"
     : b.via === "account" && a.accountId === b.accountId && a.model === b.model);

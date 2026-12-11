@@ -1,6 +1,7 @@
-import { IRIS_MODELS } from "@crewmunk/contracts";
 // D70 lot 5: the account route Iris answers through, its hold and the check that a follow-up call
 // (summary, learning) still goes where the reply went.
+
+import { IRIS_MODELS } from "@crewmunk/contracts";
 import { describe, expect, it } from "vitest";
 import {
   ACCOUNT_MAX_HOLD_CENTS,

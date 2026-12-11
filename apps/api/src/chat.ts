@@ -735,9 +735,9 @@ export function registerChat(
             // deleted it, while the reply waited for its provider. A summary goes only through
             // the account (or host) the reply used, and only while it is still the project's.
             const now = await irisRoute(client, iris, projectId, secrets?.keyId);
-            if (!sameRoute(now, result.route as IrisRoute)) return null;
-            const summary = await admitSummary(client, now as IrisRoute, project, conversationId);
-            return summary && { summary, route: now as IrisRoute };
+            if (!sameRoute(now, result.route)) return null;
+            const summary = await admitSummary(client, now, project, conversationId);
+            return summary && { summary, route: now };
           });
           if (due) {
             const { summary, route: enabled } = due;
@@ -756,7 +756,7 @@ export function registerChat(
       // D32 personal memory: after a fresh answer, a learning call may be due. Its admission is
       // database work only; its call runs once the answer is sent, so the person's reply never
       // waits for it and never fails with it.
-      let call: LearningCall | null = null;
+      let call: { learning: LearningCall; route: IrisRoute } | null = null;
       let release = () => {};
       if ("call" in result.iris && outcome.status === "replied" && learns(projectId) && !closing) {
         release = hold();
@@ -764,8 +764,10 @@ export function registerChat(
           call = await chat(request, projectId, async (client, ownerId, project) => {
             await ownedConversation(client, projectId, ownerId, conversationId, true);
             const now = await irisRoute(client, iris, projectId, secrets?.keyId);
-            if (!sameRoute(now, result.route as IrisRoute)) return null;
-            return admitMemory(client, now as IrisRoute, project, ownerId, conversationId);
+            if (!sameRoute(now, result.route)) return null;
+            // Sent later with this fresh route, its key included, not the one read before the reply.
+            const learning = await admitMemory(client, now, project, ownerId, conversationId);
+            return learning && { learning, route: now };
           });
         } catch (error) {
           request.log.warn({ err: error }, "Iris learning skipped");
@@ -780,7 +782,7 @@ export function registerChat(
       } finally {
         // A learning call left reserved by a crash becomes unknown at the next admission.
         if (call)
-          runIris(pool, result.route as IrisRoute, call, secrets)
+          runIris(pool, call.route, call.learning, secrets)
             .catch((error) => request.log.warn({ err: error }, "Iris learning not settled"))
             .finally(release);
         else release();
