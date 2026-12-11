@@ -10,6 +10,7 @@ import {
   type ChatIrisRefusal,
   ChatMessageDtoSchema,
   ChatSummaryDtoSchema,
+  type ProjectApp,
   type ProjectDto,
 } from "@crewmunk/contracts";
 import type { PoolClient } from "@crewmunk/db";
@@ -44,7 +45,13 @@ export const messageDto = (r: Row) =>
     role: r.role,
     text: r.text,
     createdAt: r.created_at.toISOString(),
+    ...(Array.isArray(r.app_reads) && r.app_reads.length > 0 && { reads: r.app_reads }),
   });
+// P3 lot C: the App calls a reply's Iris call made (its execution), settled ones only, as
+// `app_reads` for messageDto. `call` is an expression naming the Iris call's id.
+export const appReadsColumn = (call: string) =>
+  `(SELECT json_agg(json_build_object('operation',a.operation,'outcome',a.outcome) ORDER BY a.call_index)
+    FROM project_app_calls a WHERE a.execution_id=${call} AND a.outcome IS NOT NULL) AS app_reads`;
 export const summaryDto = (r: Row | undefined) =>
   r
     ? ChatSummaryDtoSchema.parse({
@@ -189,7 +196,8 @@ export async function irisOutcome(
 ): Promise<ChatIrisOutcome | null> {
   const row = (
     await client.query(
-      `SELECT call.state AS call_state, reply.* FROM chat_iris_calls call
+      `SELECT call.state AS call_state, reply.*, ${appReadsColumn("reply.iris_call_id")}
+       FROM chat_iris_calls call
        LEFT JOIN chat_messages reply ON reply.iris_call_id=call.id WHERE call.user_message_id=$1`,
       [messageId],
     )
@@ -211,7 +219,7 @@ export type IrisCall = {
       purpose: "reply";
       messageId: string;
       // P3 lot B: set when the reply may read the project's Apps first, as this person.
-      reads?: { actorId: string };
+      reads?: { actorId: string; apps: ProjectApp[] };
     }
   // M2 lot 3: a summary call answers no message; it stores the range it covers.
   | { purpose: "summary"; range: { fromSequence: number; toSequence: number } }

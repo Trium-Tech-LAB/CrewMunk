@@ -16,7 +16,14 @@ import type { ChatPanels } from "./preferences";
 import "./chat.css";
 
 /** One turn of the thread: the person's, or Iris's reply where a real model is on (M2 lot 2). */
-export type ChatTurnModel = { id: string; role: "user" | "iris"; text: string; createdAt: string };
+export type ChatTurnModel = {
+  id: string;
+  role: "user" | "iris";
+  text: string;
+  createdAt: string;
+  // P3 lot C: what an Iris reply read in the project's Apps first.
+  reads?: ChatMessageDto["reads"];
+};
 export type ChatSearchState = {
   open: boolean;
   query: string;
@@ -102,6 +109,7 @@ export const turnFrom = (message: ChatMessageDto): ChatTurnModel => ({
   role: message.role,
   text: message.text,
   createdAt: message.createdAt,
+  ...(message.reads && { reads: message.reads }),
 });
 
 const day = (iso: string) => fmt.date(new Date(iso));

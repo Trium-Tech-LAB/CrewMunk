@@ -139,3 +139,57 @@ for (const locale of ["en", "fr"] as const) {
     expect(t("chat.irisFailed.unknown")).toMatch(/cap|plafond/i);
   });
 }
+
+// P3 lot C: under a reply, which Apps Iris read for it, each read on demand; nothing under the
+// person's turns or under a reply that read nothing.
+test("IRIS-WEB-READS-01 a reply lists what Iris read, in words, folded", () => {
+  lang("fr");
+  const read = turnFrom({
+    id: uuid(4),
+    conversationId: main.id,
+    sequence: 4,
+    role: "iris",
+    text: "ENG-7 est en cours.",
+    createdAt: stamp,
+    reads: [
+      { operation: "linear.getIssue", outcome: "ok" },
+      { operation: "github.getPullRequest", outcome: "not_found" },
+      { operation: "linear.someLaterRead", outcome: "a-later-outcome" },
+    ],
+  });
+  const html = renderToStaticMarkup(<ChatTurn turn={read} />);
+  expect(html).toContain('<details class="chat-reads">');
+  expect(html).toContain(t("chat.reads.read", { apps: "Linear" }));
+  expect(html).toContain(
+    t("chat.reads.line", { what: t("chat.reads.op.linear.getIssue"), outcome: t("chat.reads.ok") }),
+  );
+  expect(html).toContain(
+    t("chat.reads.line", {
+      what: t("chat.reads.op.github.getPullRequest"),
+      outcome: t("chat.reads.not_found"),
+    }),
+  );
+  // An operation or outcome a later release adds still reads as words.
+  expect(html).toContain(
+    t("chat.reads.line", { what: t("chat.reads.op.other"), outcome: t("chat.reads.other") }),
+  );
+  const tried = turnFrom({
+    id: uuid(5),
+    conversationId: main.id,
+    sequence: 5,
+    role: "iris",
+    text: "Je n'ai pas pu lire.",
+    createdAt: stamp,
+    reads: [
+      { operation: "github.listIssues", outcome: "unreachable" },
+      { operation: "linear.listTeams", outcome: "app_refused" },
+    ],
+  });
+  expect(renderToStaticMarkup(<ChatTurn turn={tried} />)).toContain(
+    t("chat.reads.tried", { apps: `GitHub${t("chat.reads.and")}Linear` }),
+  );
+  expect(renderToStaticMarkup(<ChatTurn turn={reply} />)).not.toContain("chat-reads");
+  expect(renderToStaticMarkup(<ChatTurn turn={{ ...mine, reads: read.reads }} />)).not.toContain(
+    "chat-reads",
+  );
+});

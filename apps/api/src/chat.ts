@@ -7,7 +7,9 @@
 // and project, and given to their replies as data.
 import { randomUUID } from "node:crypto";
 import {
+  APP_OPERATIONS,
   AddChatMessageBodySchema,
+  type AppCallResult,
   ChatConversationParamsSchema,
   ChatConversationQuerySchema,
   ChatConversationResponseSchema,
@@ -38,6 +40,7 @@ import {
   type IrisCall,
   type LearningCall,
   type Row,
+  appReadsColumn,
   conversationDto,
   draftDto,
   ensureMain,
@@ -73,6 +76,7 @@ import {
   afterReads,
   callIris,
   irisAfterReadsBody,
+  irisAfterScriptBody,
   irisMemoryBody,
   irisPlanBody,
   irisRequestBody,
@@ -80,12 +84,15 @@ import {
   irisSummaryDue,
   learnedNotes,
   readRequests,
+  scriptName,
+  scriptRequest,
   sensitiveNote,
   storableNote,
   storableSummary,
 } from "./iris.js";
 import { type ModelSecrets, modelSecretsFromEnvironment } from "./model-secrets.js";
 import { type AppGateway, createAppGateway, readableApps } from "./workflow/app-gateway.js";
+import { type CodeMode, createCodeMode } from "./workflow/codemode.js";
 import { lockAttributedBudget } from "./workflow/plan-budget.js";
 import { hashText, storageText } from "./workshop/data.js";
 import { WorkshopError } from "./workshop/errors.js";
@@ -170,6 +177,8 @@ async function admitIris(
   conversationId: string,
   messageId: string,
   hostKeyId: string | undefined,
+  // P3 lot C: Iris reads by script where the Code Mode sandbox runs here.
+  script = false,
 ): Promise<{ outcome: ChatIrisOutcome } | { call: IrisCall }> {
   await sweepLostCalls(client);
   // P3 lot B: where the project connected an App, the reply may read it first: its hold covers
@@ -183,7 +192,7 @@ async function admitIris(
     decision = await irisDecision(client, route, project, true, steps);
   }
   if ("refusal" in decision) return { outcome: { status: "refused", reason: decision.refusal } };
-  const reads = steps === 2 && apps ? apps : undefined;
+  const reads = steps === 2 && apps ? { ...apps, script } : undefined;
   // Only this person's own thread: no other member's message or draft is ever read here. The
   // latest summary stands in for the turns it covers. D32 personal memory: the person's own notes
   // in this project, never another's and never another project's.
@@ -222,7 +231,7 @@ async function admitIris(
       messageId,
       bindingId: decision.bindingId,
       body,
-      ...(reads && { reads: { actorId: ownerId } }),
+      ...(reads && { reads: { actorId: ownerId, apps: reads.apps } }),
     },
   };
 }
@@ -513,6 +522,7 @@ async function runIris(
   call: IrisCall,
   secrets: ModelSecrets | undefined,
   gateway?: AppGateway,
+  codeMode?: CodeMode,
 ) {
   const send = (body: unknown) =>
     route.via === "account"
@@ -521,30 +531,50 @@ async function runIris(
   let result = await send(call.body);
   // P3 lot B: a reply admitted to read may first ask for reads. The gateway runs each one as the
   // person, checking their rights, the connection and its bounds again; one more request then
-  // answers with what was read, under the same call row and hold.
-  const asked = call.purpose === "reply" && call.reads && result.sent && readRequests(result.reply);
-  if (asked && result.sent && call.purpose === "reply" && call.reads && gateway) {
+  // answers with what was read, under the same call row and hold. P3 lot C: or it asks to run
+  // one script, in the sandbox, whose every read goes through the same gateway.
+  if (result.sent && call.purpose === "reply" && call.reads && gateway) {
     const context = {
       projectId: call.projectId,
       actorId: call.reads.actorId,
       executionId: call.id,
     };
-    const read = [];
-    for (const { operation, input } of asked)
-      read.push({
-        operation,
-        result: await gateway
-          .call(context, operation, input)
-          .catch(() => ({ ok: false as const, reason: "unexpected" as const })),
-      });
-    const second = await send(
-      irisAfterReadsBody(
-        call.body as Parameters<typeof irisAfterReadsBody>[0],
-        result.reply ?? "",
-        read,
-      ),
-    );
-    result = afterReads(result, second);
+    const read = (operation: string, input: unknown) =>
+      gateway
+        .call(context, operation, input)
+        .catch((): AppCallResult => ({ ok: false, reason: "unexpected" }));
+    const first = call.body as Parameters<typeof irisAfterReadsBody>[0];
+    const asked = readRequests(result.reply);
+    const script = !asked && codeMode ? scriptRequest(result.reply) : null;
+    let second: Parameters<typeof send>[0] | undefined;
+    if (asked) {
+      const done = [];
+      for (const { operation, input } of asked)
+        done.push({ operation, result: await read(operation, input) });
+      second = irisAfterReadsBody(first, result.reply ?? "", done);
+    } else if (script && codeMode) {
+      // The script calls an operation by its script name; only the offered ones exist.
+      const offered = new Map(
+        Object.entries(APP_OPERATIONS)
+          .filter(([, operation]) => call.reads?.apps.includes(operation.app))
+          .map(([name, operation]) => [scriptName(name), { name, operation }]),
+      );
+      const run = await codeMode.run(
+        script,
+        [...offered].map(([tool, { operation }]) => ({
+          name: tool,
+          description: operation.description,
+        })),
+        (tool, input) => {
+          const found = offered.get(tool);
+          return found
+            ? read(found.name, input)
+            : Promise.resolve({ ok: false, reason: "unknown_operation" });
+        },
+      );
+      second = irisAfterScriptBody(first, result.reply ?? "", run);
+    }
+    if (second) result = afterReads(result, await send(second));
   }
   return settleIris(pool, call, result);
 }
@@ -566,6 +596,8 @@ export function registerChat(
   secrets: ModelSecrets | undefined = modelSecretsFromEnvironment(process.env),
   // P3 lot B: where the App gateway sends; tests give a stand-in (E3Options.appFetch).
   appFetch: typeof fetch = fetch,
+  // P3 lot C: the Code Mode sandbox, where its package is installed; tests may leave it out.
+  codeMode: CodeMode | undefined = createCodeMode(),
 ) {
   const prefix = "/api/chat/projects/:projectId";
   const gateway = createAppGateway(pool, appFetch, secrets);
@@ -679,8 +711,9 @@ export function registerChat(
           const conversation = await ownedConversation(client, projectId, ownerId, conversationId);
           const rows = (
             await client.query(
-              `SELECT * FROM chat_messages WHERE conversation_id=$1 AND ($2::int IS NULL OR sequence<$2)
-                 AND ($3::int IS NULL OR sequence>$3) ORDER BY sequence ${forwards ? "ASC" : "DESC"} LIMIT $4`,
+              `SELECT m.*, ${appReadsColumn("m.iris_call_id")} FROM chat_messages m
+               WHERE m.conversation_id=$1 AND ($2::int IS NULL OR m.sequence<$2)
+                 AND ($3::int IS NULL OR m.sequence>$3) ORDER BY m.sequence ${forwards ? "ASC" : "DESC"} LIMIT $4`,
               [conversationId, before ?? null, above ?? null, PAGE],
             )
           ).rows;
@@ -775,13 +808,21 @@ export function registerChat(
             conversationId,
             String(message.id),
             secrets?.keyId,
+            Boolean(codeMode),
           ),
         };
       });
       const outcome =
         "outcome" in result.iris
           ? result.iris.outcome
-          : await runIris(pool, result.route as IrisRoute, result.iris.call, secrets, gateway);
+          : await runIris(
+              pool,
+              result.route as IrisRoute,
+              result.iris.call,
+              secrets,
+              gateway,
+              codeMode,
+            );
       // D32 long threads: after a fresh reply, and only where Iris is on, a summary of the older
       // turns when enough piled up. Before answering, so the account is free for the next message.
       let made: Row | undefined;

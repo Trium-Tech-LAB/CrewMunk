@@ -5,7 +5,8 @@ export const apps = {
   "apps.title": "Apps",
   "apps.lede":
     "Connect your team's tools to this project. Iris will read them for you; nothing is ever changed there without your OK.",
-  "apps.notYet": "Iris does not use them yet: that comes in the next version.",
+  "apps.irisReads":
+    "Iris reads them when your question needs it, and shows what it read under its reply.",
   "apps.loading": "Loading Apps…",
   "apps.refused": "You cannot see this project's Apps.",
   "apps.unavailable": "Apps cannot be shown right now. Try again in a moment.",

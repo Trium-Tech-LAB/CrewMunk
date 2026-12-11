@@ -1,8 +1,13 @@
-import type { ChatIrisMode } from "@crewmunk/contracts";
+import {
+  APP_OPERATIONS,
+  type ChatIrisMode,
+  PROJECT_APPS,
+  type ProjectApp,
+} from "@crewmunk/contracts";
 import { Info, Sparkles, TriangleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ChatTurnModel } from "./chat-view";
-import { getLocale, t } from "./i18n";
+import { type MessageKey, getLocale, t } from "./i18n";
 
 // M2 lot 2: Iris's side of the thread. Its turns take the chosen accent's soft tint (D32); the
 // mode says whether replies come from a real model; a refusal says why in words. L6 (D46): the
@@ -26,10 +31,60 @@ export function ChatTurn({ turn }: { turn: ChatTurnModel }) {
         })}
       </p>
       <p className="chat-turn-text">{turn.text}</p>
+      {iris && turn.reads?.length ? <IrisReads reads={turn.reads} /> : null}
       <time className="chat-turn-time" dateTime={turn.createdAt} aria-hidden="true">
         {clock(turn.createdAt)}
       </time>
     </article>
+  );
+}
+
+// P3 lot C: under a reply, which Apps Iris read for it, and each read on demand.
+const READ_OUTCOMES = [
+  "ok",
+  "not_found",
+  "app_refused",
+  "limit_reached",
+  "unreachable",
+  "unexpected",
+];
+const appOf = (operation: string) => operation.split(".")[0] ?? "";
+const appName = (app: string) =>
+  Object.hasOwn(PROJECT_APPS, app) ? PROJECT_APPS[app as ProjectApp].name : app;
+function IrisReads({ reads }: { reads: NonNullable<ChatTurnModel["reads"]> }) {
+  const read = reads.filter((one) => one.outcome === "ok");
+  const apps = [...new Set((read.length ? read : reads).map((one) => appOf(one.operation)))];
+  const names = apps.map(appName).join(t("chat.reads.and"));
+  const label = (operation: string) =>
+    t(
+      (Object.hasOwn(APP_OPERATIONS, operation)
+        ? `chat.reads.op.${operation}`
+        : "chat.reads.op.other") as MessageKey,
+    );
+  return (
+    <details className="chat-reads">
+      <summary>
+        {read.length
+          ? t("chat.reads.read", { apps: names })
+          : t("chat.reads.tried", { apps: names })}
+      </summary>
+      <ul>
+        {reads.map((one, index) => (
+          // The reads of one reply never change: their order is their key.
+          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed, ordered list
+          <li key={index}>
+            {t("chat.reads.line", {
+              what: label(one.operation),
+              outcome: t(
+                (READ_OUTCOMES.includes(one.outcome)
+                  ? `chat.reads.${one.outcome}`
+                  : "chat.reads.other") as MessageKey,
+              ),
+            })}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

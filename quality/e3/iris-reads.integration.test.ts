@@ -1,5 +1,7 @@
 // P3 lot B (ADR-017, D39): where the project connected an App, Iris may read it before answering,
-// through the App gateway's typed operations. The reply's one admitted call then holds two
+// through the App gateway's typed operations. P3 lot C: the offer is now one script, run in the
+// Code Mode sandbox, whose every read goes through the same gateway (IRIS-READ-07, -08); READ
+// lines stay understood as the direct path (IRIS-READ-02, -03, -05). The reply's one admitted call then holds two
 // requests: the first may ask for reads (READ lines), the gateway runs them as the person, and the
 // second answers with what was read, framed as data. Without an App, or when the caps leave room
 // for one request only, Iris answers as before, without the offer. The trusted host is a fake on a
@@ -350,8 +352,8 @@ it("IRIS-READ-02 Iris reads Linear through the gateway, then answers with what i
   });
   // The offer names only what the project can read: Linear, not GitHub.
   const offer = system(request(0));
-  expect(offer).toContain("linear.getIssue");
-  expect(offer).not.toContain("github.listIssues");
+  expect(offer).toContain("tools.linear_getIssue");
+  expect(offer).not.toContain("github_listIssues");
   expect(offer).not.toContain("You have no tools");
   expect(offer).toContain("Connected Apps: Linear");
   // The gateway called Linear's fixed address with the bare key, and refused the GitHub read.
@@ -428,4 +430,75 @@ it("IRIS-READ-06 a key the App refused is not offered: Iris answers without read
   } finally {
     await pool.query("UPDATE project_apps SET refused_at=NULL WHERE project_id=$1", [R]);
   }
+});
+
+const conversationOf = async (project: string) => {
+  const listed = await call(`${chat(project)}/conversations`);
+  return call(`${chat(project)}/conversations/${listed.body.defaultConversationId}`);
+};
+
+it("IRIS-READ-07 Iris reads Linear with a script in the sandbox; the Chat shows what it read", async () => {
+  script = [
+    '```js\nconst issue = await tools.linear_getIssue({ issue: "ENG-7" });\ntext("title: " + issue.data.title);\nreturn issue.data.state;\n```',
+    "ENG-7 est en cours.",
+  ];
+  const posted = await post(R, "Où en est ENG-7 ?");
+  expect(posted.status).toBe(201);
+  expect(posted.body.iris).toMatchObject({
+    status: "replied",
+    reply: {
+      text: "ENG-7 est en cours.",
+      reads: [{ operation: "linear.getIssue", outcome: "ok" }],
+    },
+  });
+  expect(seen).toHaveLength(2);
+  const offer = system(request(0));
+  expect(offer).toContain("tools.linear_getIssue({issue");
+  expect(offer).not.toContain("READ ");
+  const row = await callFor(posted.body.message.id);
+  expect(seen.map((s) => s.callId)).toEqual([row.id, row.id]);
+  expect(row).toMatchObject({ reserved_cents: 50, state: "settled", prompt_tokens: 200 });
+  // The script's one read went through the gateway, as the person, with the bare key.
+  expect(await appCalls(row.id)).toMatchObject([
+    { app: "linear", operation: "linear.getIssue", actor_id: ids.e.id, outcome: "ok" },
+  ]);
+  expect(appSeen).toHaveLength(1);
+  expect(appSeen[0]?.authorization).toBe(LINEAR_KEY);
+  // What the script produced comes back as data, never the key.
+  const produced = request(1).messages.at(-1)?.content ?? "";
+  expect(produced).toContain("title: Login fails");
+  expect(produced).toContain('Returned: "In Progress"');
+  expect(produced).toContain("Reads made: 1");
+  expect(framed(request(1))).toBe(true);
+  expect(JSON.stringify(seen)).not.toContain(LINEAR_KEY);
+  // The thread lists the reads under the reply, for its owner.
+  const thread = await conversationOf(R);
+  expect(thread.status).toBe(200);
+  expect(thread.body.messages.at(-1)).toMatchObject({
+    role: "iris",
+    text: "ENG-7 est en cours.",
+    reads: [{ operation: "linear.getIssue", outcome: "ok" }],
+  });
+  // The person's own message carries no reads.
+  expect(thread.body.messages.at(-2).reads).toBeUndefined();
+});
+
+it("IRIS-READ-08 a script reaches nothing the project did not connect: no call, the failure goes back as data", async () => {
+  script = [
+    '```js\nconst list = await tools.github_listIssues({ repository: "acme/web" });\nreturn list;\n```',
+    "Je ne peux pas lire GitHub ici.",
+  ];
+  const posted = await post(R, "Quels tickets GitHub ?");
+  expect(posted.status).toBe(201);
+  expect(posted.body.iris).toMatchObject({
+    status: "replied",
+    reply: { text: "Je ne peux pas lire GitHub ici." },
+  });
+  expect(posted.body.iris.reply.reads).toBeUndefined();
+  const row = await callFor(posted.body.message.id);
+  expect(await appCalls(row.id)).toEqual([]);
+  expect(appSeen).toEqual([]);
+  const produced = request(1).messages.at(-1)?.content ?? "";
+  expect(produced).toContain("The script failed (script)");
+  expect(produced).toContain("Reads made: 0");
 });
