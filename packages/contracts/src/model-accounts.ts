@@ -13,9 +13,9 @@ import { UserDtoSchema } from "./e1.js";
 
 // Named providers (D70 batches), each address read from the provider's own documentation: B1 on
 // 2026-12-10 (OpenAI format, models listed at `<address>/models`), B2 on 2026-12-11 (Anthropic and
-// Google Gemini, each with its own API: `api`). A named provider takes no address from the person:
-// the server uses this one, so a key typed for a provider only ever goes to that provider. Any
-// other server stays `openai_compatible`.
+// Google Gemini, each with its own API: `api`; Vercel AI Gateway, OpenAI format). A named provider
+// takes no address from the person: the server uses this one, so a key typed for a provider only
+// ever goes to that provider. Any other server stays `openai_compatible`.
 export type ModelProviderApi = "openai" | "anthropic" | "gemini";
 export const MODEL_PROVIDERS = {
   openai: { name: "OpenAI", baseUrl: "https://api.openai.com/v1" },
@@ -38,6 +38,7 @@ export const MODEL_PROVIDERS = {
   fireworks: { name: "Fireworks AI", baseUrl: "https://api.fireworks.ai/inference/v1" },
   cerebras: { name: "Cerebras", baseUrl: "https://api.cerebras.ai/v1" },
   moonshot: { name: "Moonshot AI (Kimi)", baseUrl: "https://api.moonshot.ai/v1" },
+  vercel: { name: "Vercel AI Gateway", baseUrl: "https://ai-gateway.vercel.sh/v1" },
 } as const;
 export type NamedModelProvider = keyof typeof MODEL_PROVIDERS;
 export const ModelProviderSchema = z.enum([
