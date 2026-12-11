@@ -232,6 +232,29 @@ export const settings = {
   "models.sentence":
     "Connect your organisation’s account at a model provider, so that the team can work with its models. Connecting costs nothing by itself.",
   "models.none": "No account is connected yet.",
+  // Settings › Models, "Iris answers with" (D70 lot 5).
+  "irisModel.title": "Iris answers with",
+  "irisModel.using": "In this project, Iris answers with {model}, through the “{account}” account.",
+  "irisModel.spent": "Spent so far on this account: {counted} of {cap}.",
+  "irisModel.simulated":
+    "In this project, Iris only gives practice answers for now: choose an account so she really answers.",
+  "irisModel.readOnly":
+    "Only the person who manages the organisation’s budget chooses this account.",
+  "irisModel.noneEligible":
+    "First connect an OpenAI, Anthropic, Google Gemini, Mistral AI or DeepSeek account above.",
+  "irisModel.field.account": "Account",
+  "irisModel.field.cap": "Most to spend on this account, in euros",
+  "irisModel.use": "Use this account",
+  "irisModel.change": "Save",
+  "irisModel.stop": "Stop",
+  "irisModel.money":
+    "A message costs a few cents at most. Iris stops by herself once the most to spend is reached.",
+  "irisModel.loading": "Reading Iris’s choice…",
+  "irisModel.saved": "Saved: Iris now answers through this account.",
+  "irisModel.stopped": "Stopped: Iris only gives practice answers again.",
+  "irisModel.invalidAmount": "Give an amount between 1 and 10,000 euros, for example 20.",
+  "irisModel.busy": "Work is running: try again in a moment.",
+  "irisModel.failed": "The choice could not be saved. Try again.",
   "models.money":
     "Every paid use still counts against the spending cap, and no paid work starts without it.",
   "models.readOnly":

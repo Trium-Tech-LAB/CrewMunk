@@ -241,6 +241,28 @@ export const settings = {
   "models.sentence":
     "Connectez le compte de votre organisation chez un fournisseur de modèles, pour que l’équipe puisse travailler avec ses modèles. Connecter un compte ne coûte rien en soi.",
   "models.none": "Aucun compte n’est encore connecté.",
+  // Settings › Models, "Iris répond avec" (D70 lot 5).
+  "irisModel.title": "Iris répond avec",
+  "irisModel.using": "Dans ce projet, Iris répond avec {model}, par le compte « {account} ».",
+  "irisModel.spent": "Dépensé jusqu’ici sur ce compte : {counted} sur {cap}.",
+  "irisModel.simulated":
+    "Dans ce projet, Iris ne donne encore que des réponses d’essai : choisissez un compte pour qu’elle réponde vraiment.",
+  "irisModel.readOnly": "Seule la personne qui gère le budget de l’organisation choisit ce compte.",
+  "irisModel.noneEligible":
+    "Connectez d’abord un compte OpenAI, Anthropic, Google Gemini, Mistral AI ou DeepSeek ci-dessus.",
+  "irisModel.field.account": "Compte",
+  "irisModel.field.cap": "Dépense maximale sur ce compte, en euros",
+  "irisModel.use": "Utiliser ce compte",
+  "irisModel.change": "Enregistrer",
+  "irisModel.stop": "Arrêter",
+  "irisModel.money":
+    "Un message coûte au plus quelques centimes. Iris s’arrête d’elle-même quand la dépense maximale est atteinte.",
+  "irisModel.loading": "Lecture du choix d’Iris…",
+  "irisModel.saved": "C’est enregistré : Iris répond maintenant avec ce compte.",
+  "irisModel.stopped": "C’est arrêté : Iris ne donne plus que des réponses d’essai.",
+  "irisModel.invalidAmount": "Indiquez un montant entre 1 et 10 000 euros, par exemple 20.",
+  "irisModel.busy": "Un travail est en cours : réessayez dans un instant.",
+  "irisModel.failed": "Le choix n’a pas pu être enregistré. Réessayez.",
   "models.money":
     "Chaque usage payant reste compté dans le plafond de dépense, et aucun travail payant ne démarre sans lui.",
   "models.readOnly":

@@ -14,6 +14,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { ApiError, requestJson, requestResponse } from "./api";
 import { t } from "./i18n";
+import { IrisModelSettings } from "./settings-iris-model";
 import type { SettingsPane } from "./settings-layer";
 
 // Settings › Models (D70 lot 2): the organisation's model provider accounts. One sentence on what
@@ -581,7 +582,18 @@ function ModelsSettings({
     void actions.read();
     return () => controller.abort();
   }, [projectId, onFailure]);
-  return on ? <ModelsView state={state} on={on} /> : null;
+  if (!on) return null;
+  // Iris's choice lists the accounts above: it is read again when they change.
+  const accounts =
+    state.load.state === "ready" ? state.load.data.accounts.map((a) => a.id).join() : "";
+  return (
+    <>
+      <ModelsView state={state} on={on} />
+      {state.load.state === "ready" && (
+        <IrisModelSettings projectId={projectId} accounts={accounts} onFailure={onFailure} />
+      )}
+    </>
+  );
 }
 
 /** The section for the Settings layer's project group. */
