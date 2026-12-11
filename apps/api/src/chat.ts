@@ -53,7 +53,7 @@ import {
   summaryOf,
   sweepLostCalls,
 } from "./chat-records.js";
-import { type IrisRoute, callAccount, irisRoute } from "./iris-account.js";
+import { type IrisRoute, callAccount, irisRoute, sameRoute } from "./iris-account.js";
 import {
   IRIS_CONTEXT_TURNS,
   IRIS_LEARN_EVERY,
@@ -728,13 +728,19 @@ export function registerChat(
       // turns when enough piled up. Before answering, so the account is free for the next message.
       let made: Row | undefined;
       if ("call" in result.iris) {
-        const enabled = result.route as IrisRoute;
         try {
-          const summary = await chat(request, projectId, async (client, ownerId, project) => {
+          const due = await chat(request, projectId, async (client, ownerId, project) => {
             await ownedConversation(client, projectId, ownerId, conversationId, true);
-            return admitSummary(client, enabled, project, conversationId);
+            // The route is read again: the manager may have stopped or changed the account, or
+            // deleted it, while the reply waited for its provider. A summary goes only through
+            // the account (or host) the reply used, and only while it is still the project's.
+            const now = await irisRoute(client, iris, projectId, secrets?.keyId);
+            if (!sameRoute(now, result.route as IrisRoute)) return null;
+            const summary = await admitSummary(client, now as IrisRoute, project, conversationId);
+            return summary && { summary, route: now as IrisRoute };
           });
-          if (summary) {
+          if (due) {
+            const { summary, route: enabled } = due;
             await runIris(pool, enabled, summary, secrets);
             // Its row, if its text could be stored: this request's own call in the owner's thread.
             made = (
@@ -754,11 +760,12 @@ export function registerChat(
       let release = () => {};
       if ("call" in result.iris && outcome.status === "replied" && learns(projectId) && !closing) {
         release = hold();
-        const enabled = result.route as IrisRoute;
         try {
           call = await chat(request, projectId, async (client, ownerId, project) => {
             await ownedConversation(client, projectId, ownerId, conversationId, true);
-            return admitMemory(client, enabled, project, ownerId, conversationId);
+            const now = await irisRoute(client, iris, projectId, secrets?.keyId);
+            if (!sameRoute(now, result.route as IrisRoute)) return null;
+            return admitMemory(client, now as IrisRoute, project, ownerId, conversationId);
           });
         } catch (error) {
           request.log.warn({ err: error }, "Iris learning skipped");
