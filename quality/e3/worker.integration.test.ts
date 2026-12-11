@@ -3603,7 +3603,7 @@ it("CLOCK-STEP-01 a database clock that steps back while the executor runs still
   expect(runId).toBe(run.id);
   const row = (
     await pool.query(
-      `SELECT state,local_stopped_at>=started_at AS ordered FROM workflow_runs WHERE id=$1`,
+      "SELECT state,local_stopped_at>=started_at AS ordered FROM workflow_runs WHERE id=$1",
       [run.id],
     )
   ).rows[0];
