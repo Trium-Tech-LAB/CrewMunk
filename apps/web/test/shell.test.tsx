@@ -58,8 +58,8 @@ test("the rail renders every area and the entries each capability set allows", (
     lang(locale);
     for (const capabilities of [reader, contributor, manager]) {
       const html = renderToStaticMarkup(navigation(capabilities, "usage"));
-      // D46 L8: Apps, Channels and Vault are not in the rail (their addresses still read).
-      for (const area of areas.filter((area) => !["apps", "channels", "vault"].includes(area))) {
+      // D46 L8: Channels and Vault are not in the rail (their addresses still read).
+      for (const area of areas.filter((area) => !["channels", "vault"].includes(area))) {
         expect(html).toContain(`href="?project=${id}&amp;area=${area}"`);
         expect(html).toContain(t(`nav.${area}`).replaceAll("&", "&amp;"));
       }

@@ -1953,8 +1953,9 @@ const controls = [
     id: "model-account-binding",
     guard: "A sealed provider key opens only on the row it was sealed for",
     file: "apps/api/dist/model-secrets.js",
-    find: "const aad = (b) => Buffer.from(JSON.stringify([",
-    replace: "const aad = (_b, b = {}) => Buffer.from(JSON.stringify([",
+    // The model key's binding, without the row it names: any row of any organisation opens it.
+    find: '"crewmunk/model-account-secret/v1",\n        b.accountId,\n        b.organizationId,\n        b.provider,\n        b.baseUrl,',
+    replace: '"crewmunk/model-account-secret/v1",',
     command: e3Api,
     env: {
       CREWMUNK_E3_API_CONFIGS: "model-accounts.vitest.config.ts",
@@ -4224,6 +4225,70 @@ const controls = [
     expect: /IRIS-ONLY-02/,
   },
   // ---- Iris-only launch (end) ----
+  // ---- P3 lot A, connected Apps (begin) ----
+  {
+    id: "app-connect-grant",
+    guard: "Only a person with Can manage sends a key to an App to connect it",
+    file: "apps/api/dist/workflow/project-apps.js",
+    find: 'const managerOnly = (r, projectId) => readTransaction(s, r, projectId, async (c, me) => {\n        await s.access.projectFor(c, me, projectId, "project.manage_access");',
+    replace:
+      "const managerOnly = (r, projectId) => readTransaction(s, r, projectId, async (c, me) => {\n        await s.access.projectFor(c, me, projectId);",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "project-apps.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "APPS-0[13]",
+    },
+    expect: /APPS-03 a member without Can manage/,
+  },
+  {
+    id: "app-check-before-keep",
+    guard: "A key is kept only once the App accepted it",
+    file: "apps/api/dist/workflow/project-apps.js",
+    find: 'if (check.result !== "ok" || !check.account)\n            return ProjectAppCheckResponseSchema.parse({ result: check.result, app: null });\n        const account = check.account;',
+    replace: 'const account = check.account ?? "?";',
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "project-apps.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "APPS-0[12]",
+    },
+    expect: /APPS-02 a key the App refuses/,
+  },
+  {
+    id: "app-hint",
+    guard: "An App key's hint reaches people with Can manage only",
+    file: "apps/api/dist/workflow/project-apps.js",
+    find: "hint: canEdit ? row.hint : null,",
+    replace: "hint: row.hint,",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "project-apps.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "APPS-01",
+    },
+    expect: /APPS-01 a manager connects GitHub/,
+  },
+  {
+    id: "app-key-binding",
+    guard: "A sealed App key opens only for the project and App it was sealed for",
+    file: "apps/api/dist/model-secrets.js",
+    find: '["crewmunk/project-app-key/v1", b.projectId, b.app]',
+    replace: '["crewmunk/project-app-key/v1", b.app]',
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "project-apps.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "APPS-0[1247]",
+    },
+    expect: /APPS-07 a key sealed under another host key, or moved to another project/,
+  },
+  {
+    id: "app-no-redirect",
+    guard: "An App's check never follows a redirect with its key",
+    file: "apps/api/src/workflow/project-apps.ts",
+    find: 'redirect: "manual",',
+    replace: "",
+    command: ["node_modules/.bin/vitest", "run", "--root", "apps/api", "test/project-apps.test.ts"],
+    expect: /APPS-U01 asks GitHub's fixed address who the key is/,
+  },
+  // ---- P3 lot A, connected Apps (end) ----
 ];
 
 // Before the build and the preflight: the schedule's self-check reads the controls from here.

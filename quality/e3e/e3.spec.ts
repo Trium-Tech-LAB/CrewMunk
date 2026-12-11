@@ -72,11 +72,11 @@ for (const viewport of [
     });
     const boardLink = entry("Travail");
     await expect(entry("Demandes")).toHaveAttribute("aria-current", "page");
-    // Work at the top, then Usage and Settings (D46 L8: Apps, Channels and Vault wait out of the
-    // rail, and the maps are tabs of Work).
-    for (const name of ["Chat", "Demandes", "Travail", /^Revue/, "Usage", "Paramètres"])
+    // Work at the top, then Apps, Usage and Settings (D46 L8: Channels and Vault wait out of the
+    // rail, and the maps are tabs of Work; P3 lot A brings Apps back).
+    for (const name of ["Chat", "Demandes", "Travail", /^Revue/, "Apps", "Usage", "Paramètres"])
       await expect(entry(name)).toBeVisible();
-    for (const name of ["Branches", "Architecture", /^Apps/, /^Canaux/, /^Coffre/])
+    for (const name of ["Branches", "Architecture", /^Canaux/, /^Coffre/])
       await expect(entry(name)).toHaveCount(0);
     await fitsViewport();
 
@@ -156,7 +156,7 @@ for (const viewport of [
         await page.keyboard.press("Tab");
       await expect(create).toBeFocused();
     }
-    for (const step of ["Usage", "Paramètres"]) {
+    for (const step of ["Apps", "Usage", "Paramètres"]) {
       await page.keyboard.press("Tab");
       await expect(entry(step)).toBeFocused();
     }

@@ -1,7 +1,9 @@
-// D38: during E9 no App path exists. This file proves the denial: the API serves no route that
-// could reach an outside tool or connector, such a URL answers like an unknown one, the effect
-// allow-list holds no outside kind, and the web client calls no such route. The disposition is
-// implementation/APPS_DISPOSITION_E9.md; a new path must be listed there with R05-R08 evidence.
+// The Apps boundary. D38 kept every App path out during E9 and this file proved the denial; P3
+// (ADR-017, D35, D39, M3) now admits the Apps one reviewed surface at a time. Every route, path,
+// table and host that names an App, connector, gateway, vault, Code Mode or MCP surface must be on
+// a list below that names its decision; anything else is still refused, and MCP stays refused in
+// every direction (D35). The disposition is implementation/APPS_DISPOSITION_E9.md (private
+// dossier) and implementation/APPS_GATEWAY_PLAN.md; each new surface comes with R05-R08 evidence.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +30,23 @@ const { stagingWorkflowPaths } = await import("../src/workflow/staging-storage.j
 const { deterministicExecutor } = await import("../src/workflow/worker.js");
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+// P3 lot A: a project's connected Apps (apps/api/src/workflow/project-apps.ts). The registered
+// routes, then every path literal that names them, in the API and in the web client.
+const ADMITTED_ROUTES: Record<string, string> = {
+  "/api/e3/projects/:projectId/apps": "P3 lot A, list the project's Apps",
+  "/api/e3/projects/:projectId/apps/:app": "P3 lot A, connect or remove an App",
+  "/api/e3/projects/:projectId/apps/:app/check": "P3 lot A, check an App's key",
+};
+const ADMITTED_PATHS: Record<string, string> = {
+  "/api/e3/projects/:projectId/apps": "P3 lot A, the routes' prefix (project-apps.ts)",
+};
+const ADMITTED_WEB_PATHS: Record<string, string> = {
+  "/api/e3/projects/${encodeURIComponent(projectId)}/apps":
+    "P3 lot A, the Apps area (project-apps.tsx)",
+};
+const ADMITTED_TABLES: Record<string, string> = {
+  project_apps: "P3 lot A, one connected App per project (migration 0076)",
+};
 // A name that points at an App, connector, gateway, secret store, Code Mode or MCP surface.
 const OUTSIDE_NAME =
   /^(apps?|connectors?|connections?|integrations?|gateways?|mcp|vault|secrets?|tokens?|credentials?|oauth|code-?mode|tools?|plugins?|skills?|catalogu?es?|channels?|schedules?|webhooks?|linear|extensions?)$/i;
@@ -138,9 +157,18 @@ describe("API route table", () => {
     expect(bare.urls).toEqual(expect.arrayContaining(["/healthz", "/readyz"]));
   });
 
-  it("registers no route named after an App, connector, gateway, vault, Code Mode or MCP", () => {
+  it("registers no route named after an App, connector, gateway, vault, Code Mode or MCP but the admitted ones", () => {
     for (const { urls } of [local, staged, bare])
-      expect(urls.filter((url) => outsideSegments(url).length)).toEqual([]);
+      expect(
+        urls.filter((url) => outsideSegments(url).length && !(url in ADMITTED_ROUTES)),
+      ).toEqual([]);
+    // The admitted routes are served where a project works (local and staged), not by a server
+    // with no workflow.
+    for (const { urls } of [local, staged])
+      expect(urls.filter((url) => url in ADMITTED_ROUTES).sort()).toEqual(
+        expect.arrayContaining(Object.keys(ADMITTED_ROUTES)),
+      );
+    expect(bare.urls.filter((url) => url in ADMITTED_ROUTES)).toEqual([]);
   });
 
   it("names no outside surface in any path literal of the API, worker, broker or package sources", () => {
@@ -153,7 +181,9 @@ describe("API route table", () => {
     expect(literals.filter(({ file }) => file.startsWith("apps/api/src/")).length).toBeGreaterThan(
       150,
     );
-    expect(literals.filter(({ path }) => outsideSegments(path).length)).toEqual([]);
+    expect(
+      literals.filter(({ path }) => outsideSegments(path).length && !(path in ADMITTED_PATHS)),
+    ).toEqual([]);
   });
 
   it("registers no route that a parameter or a wildcard would make answer any surface name", () => {
@@ -179,8 +209,7 @@ describe("API route table", () => {
     "/api/e1/apps",
     `/api/e1/projects/${project}/apps`,
     `/api/e1/projects/${project}/connectors`,
-    `/api/e3/projects/${project}/apps`,
-    `/api/e3/projects/${project}/apps/:appId`,
+    `/api/e3/projects/${project}/apps/:app/calls`,
     `/api/e3/projects/${project}/connectors`,
     `/api/e3/projects/${project}/gateway`,
     `/api/e3/projects/${project}/vault`,
@@ -265,7 +294,9 @@ describe("web client", () => {
     expect(literals.length).toBeGreaterThan(100);
     // The calls that build their address from the client's base path (`${base}/...`).
     expect(literals.filter(({ path }) => path.startsWith("${")).length).toBeGreaterThan(20);
-    expect(literals.filter(({ path }) => outsideSegments(path).length)).toEqual([]);
+    expect(
+      literals.filter(({ path }) => outsideSegments(path).length && !(path in ADMITTED_WEB_PATHS)),
+    ).toEqual([]);
   });
 });
 
@@ -301,6 +332,10 @@ const HOSTS: Record<string, string> = {
   "https://ai-gateway.vercel.sh": "model provider, D70 batch B2",
   "https://${name}.openai.azure.com":
     "model provider, D70 batch B3 (the organisation's Azure resource)",
+  // P3 lot A: a connected App's one fixed address, and the page where a person creates its key
+  // (contracts project-apps.ts). GitHub's are the forge path's hosts above.
+  "https://api.linear.app": "App Linear, P3 lot A (ADR-017, D39 item 5)",
+  "https://linear.app": "App Linear's key page, a link for the person, P3 lot A",
   // Settings › Models tells a person how an address starts; these texts name no host (D70).
   "https://": "hint text in Settings › Models, no host (D70, web i18n settings.ts)",
   "http://": "hint text in Settings › Models, no host (D70, web i18n settings.ts)",
@@ -330,7 +365,7 @@ describe("outside hosts", () => {
 });
 
 describe("persistence", () => {
-  it("creates no table named after an outside surface and no column for MCP, connectors or plugins", () => {
+  it("creates no table named after an outside surface but the admitted ones, and no column for MCP, connectors or plugins", () => {
     const tables: string[] = [];
     const columns: string[] = [];
     for (const { text } of migrations()) {
@@ -354,7 +389,8 @@ describe("persistence", () => {
     expect(tables.length).toBe(creates);
     expect(tables.length).toBeGreaterThan(70);
     expect(columns.length).toBeGreaterThan(600);
-    expect(tables.filter((name) => outsideName(name))).toEqual([]);
+    expect(tables.filter((name) => outsideName(name) && !(name in ADMITTED_TABLES))).toEqual([]);
+    expect(Object.keys(ADMITTED_TABLES).filter((name) => !tables.includes(name))).toEqual([]);
     expect(columns.filter((name) => outsideName(name, OUTSIDE_COLUMN))).toEqual([]);
   });
 });

@@ -80,6 +80,10 @@ export const ROUTE_CAPABILITIES: Record<string, readonly Pair[]> = {
   // D70 lot 5: the account Iris answers through in a project (iris-model.ts).
   [`PUT ${P}/iris-model`]: ["org.can_reconcile_budget"],
   [`DELETE ${P}/iris-model`]: ["org.can_reconcile_budget"],
+  // P3 lot A: a project's connected Apps, managed by people with Can manage (project-apps.ts).
+  [`PUT ${P}/apps/:app`]: ["project.manage_access"],
+  [`DELETE ${P}/apps/:app`]: ["project.manage_access"],
+  [`POST ${P}/apps/:app/check`]: ["project.manage_access"],
   [`PUT ${P}/roles/:userId/:role`]: ["project.manage_roles"],
   [`DELETE ${P}/roles/:userId/:role`]: ["project.manage_roles"],
   // Sharing and requests (submissions.ts).

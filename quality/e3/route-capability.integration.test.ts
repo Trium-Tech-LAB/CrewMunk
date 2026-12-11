@@ -578,6 +578,23 @@ const cases: Case[] = [
     send: (who) => call(who, "POST", `${e3()}/model-accounts/${randomUUID()}/check`, {}),
     admitted: 404,
   },
+  // P3 lot A: this app holds no host key, so an admitted connection stops before any App is called,
+  // and the other routes at an App the project never connected; nothing is written.
+  {
+    route: "PUT /api/e3/projects/:projectId/apps/:app",
+    send: (who) => call(who, "PUT", `${e3()}/apps/github`, { key: `github_pat_${"0".repeat(30)}` }),
+    admitted: 422,
+  },
+  {
+    route: "DELETE /api/e3/projects/:projectId/apps/:app",
+    send: (who) => call(who, "DELETE", `${e3()}/apps/linear`),
+    admitted: 404,
+  },
+  {
+    route: "POST /api/e3/projects/:projectId/apps/:app/check",
+    send: (who) => call(who, "POST", `${e3()}/apps/linear/check`, {}),
+    admitted: 404,
+  },
   // D70 lot 5: an unknown account stops an admitted choice; removing no choice changes nothing.
   {
     route: "PUT /api/e3/projects/:projectId/iris-model",

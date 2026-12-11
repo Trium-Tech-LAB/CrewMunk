@@ -3,13 +3,12 @@ import { IrisIcon } from "./iris-navigation";
 import "./coming-soon.css";
 
 const rules = {
-  apps: ["coming.apps.rule1"],
   channels: ["coming.channels.rule1", "coming.channels.rule2"],
   vault: ["coming.vault.rule1", "coming.vault.rule2"],
 } satisfies Record<string, MessageKey[]>;
 
 /**
- * Apps, Channels and Vault before they exist (DIRECTION section 10, D38): a title, one sentence, a
+ * Channels and Vault before they exist (DIRECTION section 10, D38): a title, one sentence, a
  * grey tag with the milestone and the rules that will hold. No fake content and nothing to press.
  */
 export function ComingSoon({ kind }: { kind: keyof typeof rules }) {

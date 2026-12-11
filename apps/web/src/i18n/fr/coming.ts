@@ -2,11 +2,6 @@ import type { Message } from "..";
 
 // Restyle lot 2b-2: les écrans Apps, Canaux et Coffre, pas encore construits (DIRECTION section 10).
 export const coming = {
-  "coming.apps.title": "Apps",
-  "coming.apps.lede": "Les Apps arrivent après le pilote E9 : cette partie est donc désactivée.",
-  "coming.apps.tag": "Bientôt · après le pilote E9",
-  "coming.apps.rule1":
-    "D’ici là, Iris travaille uniquement sur ce projet et sur GitHub ; rien ne sort vers des outils extérieurs.",
   "coming.channels.title": "Canaux",
   "coming.channels.lede": "Suivre votre projet depuis une application de messagerie.",
   "coming.channels.tag": "Bientôt · M3",

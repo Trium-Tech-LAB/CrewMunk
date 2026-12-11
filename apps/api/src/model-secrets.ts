@@ -16,9 +16,9 @@ import { readFileSync } from "node:fs";
  */
 export interface ModelSecrets {
   readonly keyId: string;
-  seal(secret: string, binding: ModelSecretBinding): string;
+  seal(secret: string, binding: SecretBinding): string;
   /** The secret, or undefined when the row was not written with this key or was altered. */
-  open(ciphertext: string, keyId: string, binding: ModelSecretBinding): string | undefined;
+  open(ciphertext: string, keyId: string, binding: SecretBinding): string | undefined;
 }
 export interface ModelSecretBinding {
   accountId: string;
@@ -26,21 +26,32 @@ export interface ModelSecretBinding {
   provider: string;
   baseUrl: string | null;
 }
+// P3 lot A: a project's App key (project-apps.ts), sealed with the same host key under its own
+// label, so a model key's ciphertext never opens as an App key, nor the reverse.
+export interface AppSecretBinding {
+  projectId: string;
+  app: string;
+}
+export type SecretBinding = ModelSecretBinding | AppSecretBinding;
 
 const VERSION = "v1";
 const KEY_FILE = /^[0-9a-f]{64}$/;
 const b64 = (bytes: Buffer) => bytes.toString("base64url");
 
 // JSON, so no field can run into the next one whatever it holds.
-const aad = (b: ModelSecretBinding) =>
+const aad = (b: SecretBinding) =>
   Buffer.from(
-    JSON.stringify([
-      "crewmunk/model-account-secret/v1",
-      b.accountId,
-      b.organizationId,
-      b.provider,
-      b.baseUrl,
-    ]),
+    JSON.stringify(
+      "app" in b
+        ? ["crewmunk/project-app-key/v1", b.projectId, b.app]
+        : [
+            "crewmunk/model-account-secret/v1",
+            b.accountId,
+            b.organizationId,
+            b.provider,
+            b.baseUrl,
+          ],
+    ),
   );
 
 export function modelSecrets(key: Buffer): ModelSecrets {
@@ -52,14 +63,14 @@ export function modelSecrets(key: Buffer): ModelSecrets {
     .slice(0, 16);
   return Object.freeze({
     keyId,
-    seal(secret: string, binding: ModelSecretBinding) {
+    seal(secret: string, binding: SecretBinding) {
       const iv = randomBytes(12);
       const cipher = createCipheriv("aes-256-gcm", key, iv);
       cipher.setAAD(aad(binding));
       const body = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
       return [VERSION, b64(iv), b64(cipher.getAuthTag()), b64(body)].join(".");
     },
-    open(ciphertext: string, rowKeyId: string, binding: ModelSecretBinding) {
+    open(ciphertext: string, rowKeyId: string, binding: SecretBinding) {
       if (rowKeyId !== keyId) return undefined;
       const [version, iv, tag, body, ...rest] = ciphertext.split(".");
       if (version !== VERSION || !iv || !tag || !body || rest.length) return undefined;

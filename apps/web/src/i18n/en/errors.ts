@@ -104,6 +104,10 @@ export const errors = {
     "Iris cannot be called right now: the shared budget or the model account does not admit one more call (EUR 0.25 per call). Nothing was asked.",
   "error.PR_MODEL_UNAVAILABLE.irisNoProposal":
     "Iris returned no proposal: no plan was saved. Try again later.",
+  "error.PROFILE_UNAVAILABLE.appKeysUnavailable":
+    "This server cannot keep an App key yet: the person who installs it must first give it its encryption key.",
+  "error.PROFILE_UNAVAILABLE.appKeyUnreadable":
+    "This server can no longer read the key saved for this App: connect it again.",
   "error.REVISION_CONFLICT.irisPlanExists":
     "Iris proposes a first plan only: this request already has one. Edit it yourself.",
   "error.PLAN_INVALID.irisProposalInvalid":

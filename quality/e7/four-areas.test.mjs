@@ -402,12 +402,14 @@ test("S6 · no temporary Project view: Requests, Review and Work each show their
   const rail = await nav
     .locator("a[id^='nav-']")
     .evaluateAll((links) => links.map((link) => link.id));
-  // D46 L8: Apps, Channels and Vault wait out of the rail, and the maps are tabs of Work.
+  // D46 L8: Channels and Vault wait out of the rail, and the maps are tabs of Work. P3 lot A:
+  // Apps is back, first of the lower group.
   const order = [
     "nav-chat",
     "nav-area-requests",
     "nav-area-work",
     "nav-area-review",
+    "nav-area-apps",
     "nav-area-usage",
     "nav-area-settings",
   ];
@@ -1146,6 +1148,9 @@ test("L5 · the tab order runs through the rail: refresh, the project, its areas
   await nav.locator("#nav-area-review").focus();
   await page.keyboard.press("Tab");
   await expect(nav.locator("#rail-create")).toBeFocused();
+  // P3 lot A: Apps opens the lower group.
+  await page.keyboard.press("Tab");
+  await expect(nav.locator("#nav-area-apps")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(nav.locator("#nav-area-usage")).toBeFocused();
 });
@@ -2217,13 +2222,14 @@ test("API-S5-1 · the Review entry counts what waits on the reader; Review lists
             requests: listed.requests.map((row) => ({ ...row, reviewQueue: "needs_you" })),
           };
         }, `GET ${e3}/requests`);
-        // Apps is a placeholder out of the rail (D46 L8): its address reads nothing (Usage would read
-        // `/usage`, which this fixture does not answer). An address change in the page, not a reload.
+        // Channels is a placeholder out of the rail (D46 L8): its address reads nothing (Usage and
+        // Apps would read `/usage` and `/apps`, which this fixture does not answer). An address
+        // change in the page, not a reload.
         await page.evaluate(() => {
           history.pushState(
             {},
             "",
-            `?project=${location.search.match(/project=([^&]+)/)[1]}&area=apps`,
+            `?project=${location.search.match(/project=([^&]+)/)[1]}&area=channels`,
           );
           dispatchEvent(new PopStateEvent("popstate"));
         });
@@ -2252,15 +2258,15 @@ test("API-S5-1 · the Review entry counts what waits on the reader; Review lists
   }
 });
 
-// D46 (L8): the rail is lighter. Apps, Channels and Vault wait out of it until they work, and the
-// two maps of Work are tabs at its top.
+// D46 (L8): the rail is lighter. Channels and Vault wait out of it until they work, and the two
+// maps of Work are tabs at its top. P3 lot A brings Apps back, first of the lower group.
 const railOf = (page) =>
   page.getByRole("navigation", { name: "Projets et navigation", exact: true });
 const tabsOf = (page) => page.getByRole("navigation", { name: "Vues du travail", exact: true });
 const tabLinks = (page) => tabsOf(page).getByRole("link");
 const mapTitle = (page, name) => page.getByRole("heading", { name, level: 1, exact: true });
 
-test("L8 · the rail has six entries, with no Apps, Channels, Vault, Architecture or Branches", async (context) => {
+test("L8 · the rail has seven entries, with no Channels, Vault, Architecture or Branches", async (context) => {
   const page = await open(context, web, { overrides: chatAnswers() });
   await onChat(page);
   await expect(railOf(page).locator("a[id^='nav-']")).toHaveText([
@@ -2268,13 +2274,14 @@ test("L8 · the rail has six entries, with no Apps, Channels, Vault, Architectur
     "Demandes",
     "Travail",
     /^Revue/,
+    "Apps",
     "Usage",
     "Paramètres",
   ]);
   await expect(railOf(page).getByText("Bientôt")).toHaveCount(0);
 });
 
-for (const kind of ["apps", "channels", "vault"])
+for (const kind of ["channels", "vault"])
   test(`L8 · the old address of ${kind} still reads, with no crash and no entry in the rail`, async (context) => {
     const page = await open(context, `${base}&area=${kind}`, { overrides: chatAnswers() });
     const errors = [];
@@ -2285,6 +2292,23 @@ for (const kind of ["apps", "channels", "vault"])
     await expect(page.getByText("Bientôt", { exact: false }).first()).toBeVisible();
     assert.deepEqual(errors, []);
   });
+
+// P3 lot A: the address of Apps opens its screen, current in the rail, read only for a member.
+test("L8 · the address of apps opens the Apps screen, current in the rail", async (context) => {
+  const page = await open(context, `${base}&area=apps`, {
+    overrides: {
+      ...chatAnswers(),
+      [`GET ${e3}/apps`]: { available: true, canEdit: false, apps: [] },
+    },
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await expect(page.locator("#apps-title")).toBeVisible();
+  await expect(railOf(page).locator("#nav-area-apps")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("GitHub (lecture seule)")).toBeVisible();
+  await expect(page.locator("#coming-title")).toHaveCount(0);
+  assert.deepEqual(errors, []);
+});
 
 test("L8 · team: Work opens on Tableau, Branches, Architecture tabs, with the right current one", async (context) => {
   const page = await open(context, areas.work);
