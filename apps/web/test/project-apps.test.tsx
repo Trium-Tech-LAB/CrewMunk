@@ -51,7 +51,7 @@ test("APPS-WEB-01 says what Apps are for and shows each App with a plain state",
   const markup = html(ready());
   const fr = text(markup);
   expect(fr).toContain(t("apps.lede"));
-  expect(fr).toContain(t("apps.notYet"));
+  expect(fr).toContain(t("apps.irisReads"));
   expect(fr).toContain("GitHub (lecture seule)");
   expect(fr).toContain("Connecté en tant que octocat");
   expect(fr).toContain("Clé se terminant par WXYZ");

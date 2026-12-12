@@ -47,6 +47,7 @@ const ADMITTED_WEB_PATHS: Record<string, string> = {
 const ADMITTED_TABLES: Record<string, string> = {
   project_apps: "P3 lot A, one connected App per project (migration 0076)",
   project_app_calls: "P3 lot B, the calls the App gateway admitted (migration 0077)",
+  project_app_writes: "P3 lot D, the App writes Iris proposed, one card each (migration 0078)",
 };
 // A name that points at an App, connector, gateway, secret store, Code Mode or MCP surface.
 const OUTSIDE_NAME =
@@ -396,17 +397,33 @@ describe("persistence", () => {
   });
 });
 
+// P3 lot C (ADR-017): the Code Mode sandbox is the one admitted package of its kind, pinned,
+// declared by the API alone, which runs it in a child process (codemode.ts). MCP stays refused.
+const ADMITTED_PACKAGES: Record<string, { version: string; why: string }> = {
+  "@earendil-works/pi-codemode": { version: "1.9.1", why: "ADR-017 Code Mode sandbox (lot C)" },
+  "quickjs-wasi": { version: "3.6.2", why: "the QuickJS engine pi-codemode runs scripts in" },
+};
 describe("dependencies", () => {
-  const forbidden = /modelcontextprotocol|(?:^|[/-])mcp(?:$|[/-])|code-?mode|quickjs/i;
-  it("lock no MCP or Code Mode package", () => {
-    const names = [...read("pnpm-lock.yaml").matchAll(/^ {2}'?(@?[a-z0-9._/-]+)@[^:\n]*:$/gim)].map(
-      (match) => match[1] ?? "",
-    );
+  const mcp = /modelcontextprotocol|(?:^|[/-])mcp(?:$|[/-])/i;
+  const codeMode = /code-?mode|quickjs/i;
+  it("lock no MCP package, and only the reviewed Code Mode packages at their pinned versions", () => {
+    const locked = [
+      ...read("pnpm-lock.yaml").matchAll(/^ {2}'?(@?[a-z0-9._/-]+)@([^:(\n']+)'?:$/gim),
+    ];
+    const names = locked.map((match) => match[1] ?? "");
     expect(names.length).toBeGreaterThan(200);
-    expect(names.filter((name) => forbidden.test(name))).toEqual([]);
+    expect(names.filter((name) => mcp.test(name))).toEqual([]);
+    const sandbox = locked
+      .filter((match) => codeMode.test(match[1] ?? ""))
+      .map((match) => `${match[1]}@${match[2]}`);
+    expect([...new Set(sandbox)].sort()).toEqual(
+      Object.entries(ADMITTED_PACKAGES)
+        .map(([name, { version }]) => `${name}@${version}`)
+        .sort(),
+    );
   });
 
-  it("declare no MCP or Code Mode package in any workspace manifest", () => {
+  it("declare no MCP package, and the Code Mode sandbox only in the API, pinned exactly", () => {
     const manifests = ["package.json"];
     for (const root of ["apps", "packages"])
       for (const entry of readdirSync(join(repo, root), { withFileTypes: true }))
@@ -418,9 +435,24 @@ describe("dependencies", () => {
         "devDependencies",
         "optionalDependencies",
         "peerDependencies",
-      ].flatMap((field) => Object.keys(json[field] ?? {}));
+      ].flatMap((field) =>
+        Object.entries(json[field] ?? {}).map(([name, version]) => ({
+          file,
+          field,
+          name,
+          version,
+        })),
+      );
     });
     expect(declared.length).toBeGreaterThan(20);
-    expect(declared.filter((name) => forbidden.test(name))).toEqual([]);
+    expect(declared.filter(({ name }) => mcp.test(name))).toEqual([]);
+    expect(declared.filter(({ name }) => codeMode.test(name))).toEqual([
+      {
+        file: "apps/api/package.json",
+        field: "dependencies",
+        name: "@earendil-works/pi-codemode",
+        version: "1.9.1",
+      },
+    ]);
   });
 });

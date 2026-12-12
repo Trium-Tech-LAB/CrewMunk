@@ -139,3 +139,141 @@ for (const locale of ["en", "fr"] as const) {
     expect(t("chat.irisFailed.unknown")).toMatch(/cap|plafond/i);
   });
 }
+
+// P3 lot C: under a reply, which Apps Iris read for it, each read on demand; nothing under the
+// person's turns or under a reply that read nothing.
+test("IRIS-WEB-READS-01 a reply lists what Iris read, in words, folded", () => {
+  lang("fr");
+  const read = turnFrom({
+    id: uuid(4),
+    conversationId: main.id,
+    sequence: 4,
+    role: "iris",
+    text: "ENG-7 est en cours.",
+    createdAt: stamp,
+    reads: [
+      { operation: "linear.getIssue", outcome: "ok" },
+      { operation: "github.getPullRequest", outcome: "not_found" },
+      { operation: "linear.someLaterRead", outcome: "a-later-outcome" },
+    ],
+  });
+  const html = renderToStaticMarkup(<ChatTurn turn={read} />);
+  expect(html).toContain('<details class="chat-reads">');
+  expect(html).toContain(t("chat.reads.read", { apps: "Linear" }));
+  expect(html).toContain(
+    t("chat.reads.line", { what: t("chat.reads.op.linear.getIssue"), outcome: t("chat.reads.ok") }),
+  );
+  expect(html).toContain(
+    t("chat.reads.line", {
+      what: t("chat.reads.op.github.getPullRequest"),
+      outcome: t("chat.reads.not_found"),
+    }),
+  );
+  // An operation or outcome a later release adds still reads as words.
+  expect(html).toContain(
+    t("chat.reads.line", { what: t("chat.reads.op.other"), outcome: t("chat.reads.other") }),
+  );
+  const tried = turnFrom({
+    id: uuid(5),
+    conversationId: main.id,
+    sequence: 5,
+    role: "iris",
+    text: "Je n'ai pas pu lire.",
+    createdAt: stamp,
+    reads: [
+      { operation: "github.listIssues", outcome: "unreachable" },
+      { operation: "linear.listTeams", outcome: "app_refused" },
+    ],
+  });
+  expect(renderToStaticMarkup(<ChatTurn turn={tried} />)).toContain(
+    t("chat.reads.tried", { apps: `GitHub${t("chat.reads.and")}Linear` }),
+  );
+  expect(renderToStaticMarkup(<ChatTurn turn={reply} />)).not.toContain("chat-reads");
+  expect(renderToStaticMarkup(<ChatTurn turn={{ ...mine, reads: read.reads }} />)).not.toContain(
+    "chat-reads",
+  );
+});
+
+// P3 lot D: a proposed write is a card with exactly what will be sent; nothing changes until the
+// person confirms; after an unclear outcome, Check reads it back first.
+test("IRIS-WEB-WRITE-01 a proposed write shows what it sends, and asks before changing anything", () => {
+  lang("fr");
+  const base = {
+    id: uuid(6),
+    conversationId: main.id,
+    sequence: 6,
+    role: "iris" as const,
+    text: "Je peux créer ce ticket.",
+    createdAt: stamp,
+  };
+  const write = {
+    id: uuid(7),
+    operation: "linear.createIssue",
+    input: { team: "ENG", title: "Login fails on Safari", description: "Steps: open, sign in." },
+    state: "proposed" as const,
+    createdAt: stamp,
+    expiresAt: stamp,
+  };
+  const decided: [string, boolean][] = [];
+  const proposed = renderToStaticMarkup(
+    <ChatTurn
+      turn={turnFrom({ ...base, write })}
+      onDecide={(id, confirm) => decided.push([id, confirm])}
+    />,
+  );
+  expect(proposed).toContain(t("chat.write.createIssue", { team: "ENG" }));
+  expect(proposed).toContain("Login fails on Safari");
+  expect(proposed).toContain("Steps: open, sign in.");
+  expect(proposed).toContain(t("chat.write.notYet"));
+  expect(proposed).toContain(t("chat.write.confirm"));
+  expect(proposed).toContain(t("chat.write.cancel"));
+  const done = renderToStaticMarkup(
+    <ChatTurn
+      turn={turnFrom({
+        ...base,
+        write: {
+          ...write,
+          state: "done",
+          result: { identifier: "ENG-42", url: "https://linear.app/acme/issue/ENG-42" },
+        },
+      })}
+    />,
+  );
+  expect(done).toContain('href="https://linear.app/acme/issue/ENG-42"');
+  expect(done).toContain("ENG-42");
+  expect(done).not.toContain(t("chat.write.confirm"));
+  const unknown = renderToStaticMarkup(
+    <ChatTurn turn={turnFrom({ ...base, write: { ...write, state: "unknown" } })} />,
+  );
+  expect(unknown).toContain(t("chat.write.unknown"));
+  expect(unknown).toContain(t("chat.write.check"));
+  const refused = renderToStaticMarkup(
+    <ChatTurn
+      turn={turnFrom({
+        ...base,
+        write: { ...write, state: "refused", reason: "not_connected" },
+      })}
+    />,
+  );
+  expect(refused).toContain(
+    t("chat.write.refused", { reason: t("chat.write.reason.not_connected") }),
+  );
+  const comment = renderToStaticMarkup(
+    <ChatTurn
+      turn={turnFrom({
+        ...base,
+        write: {
+          ...write,
+          operation: "linear.addComment",
+          input: { issue: "ENG-7", body: "Fixed in 2.3." },
+          state: "cancelled",
+        },
+      })}
+    />,
+  );
+  expect(comment).toContain(t("chat.write.addComment", { issue: "ENG-7" }));
+  expect(comment).toContain("Fixed in 2.3.");
+  expect(comment).toContain(t("chat.write.cancelled"));
+  // No card under the person's own turn.
+  expect(renderToStaticMarkup(<ChatTurn turn={{ ...mine, write }} />)).not.toContain("chat-write");
+});

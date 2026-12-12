@@ -7,7 +7,11 @@
 // and project, and given to their replies as data.
 import { randomUUID } from "node:crypto";
 import {
+  APP_OPERATIONS,
   AddChatMessageBodySchema,
+  type AppCallResult,
+  AppWriteParamsSchema,
+  AppWriteResponseSchema,
   ChatConversationParamsSchema,
   ChatConversationQuerySchema,
   ChatConversationResponseSchema,
@@ -38,6 +42,7 @@ import {
   type IrisCall,
   type LearningCall,
   type Row,
+  appReadsColumn,
   conversationDto,
   draftDto,
   ensureMain,
@@ -73,6 +78,7 @@ import {
   afterReads,
   callIris,
   irisAfterReadsBody,
+  irisAfterScriptBody,
   irisMemoryBody,
   irisPlanBody,
   irisRequestBody,
@@ -80,12 +86,22 @@ import {
   irisSummaryDue,
   learnedNotes,
   readRequests,
+  scriptName,
+  scriptRequest,
   sensitiveNote,
   storableNote,
   storableSummary,
 } from "./iris.js";
 import { type ModelSecrets, modelSecretsFromEnvironment } from "./model-secrets.js";
 import { type AppGateway, createAppGateway, readableApps } from "./workflow/app-gateway.js";
+import {
+  APP_WRITE_RIGHT,
+  appWriteColumn,
+  decideWrite,
+  proposeWrite,
+} from "./workflow/app-writes.js";
+import { type CodeMode, createCodeMode } from "./workflow/codemode.js";
+import { authority } from "./workflow/data.js";
 import { lockAttributedBudget } from "./workflow/plan-budget.js";
 import { hashText, storageText } from "./workshop/data.js";
 import { WorkshopError } from "./workshop/errors.js";
@@ -170,6 +186,8 @@ async function admitIris(
   conversationId: string,
   messageId: string,
   hostKeyId: string | undefined,
+  // P3 lot C: Iris reads by script where the Code Mode sandbox runs here.
+  script = false,
 ): Promise<{ outcome: ChatIrisOutcome } | { call: IrisCall }> {
   await sweepLostCalls(client);
   // P3 lot B: where the project connected an App, the reply may read it first: its hold covers
@@ -183,7 +201,12 @@ async function admitIris(
     decision = await irisDecision(client, route, project, true, steps);
   }
   if ("refusal" in decision) return { outcome: { status: "refused", reason: decision.refusal } };
-  const reads = steps === 2 && apps ? apps : undefined;
+  // P3 lot D: by script only, to Linear, for a person who may submit work in the project.
+  const writes =
+    script &&
+    Boolean(apps?.apps.includes("linear")) &&
+    (await authority(client, project.id, ownerId, APP_WRITE_RIGHT));
+  const reads = steps === 2 && apps ? { ...apps, script, writes } : undefined;
   // Only this person's own thread: no other member's message or draft is ever read here. The
   // latest summary stands in for the turns it covers. D32 personal memory: the person's own notes
   // in this project, never another's and never another project's.
@@ -222,7 +245,7 @@ async function admitIris(
       messageId,
       bindingId: decision.bindingId,
       body,
-      ...(reads && { reads: { actorId: ownerId } }),
+      ...(reads && { reads: { actorId: ownerId, apps: reads.apps, writes: reads.writes } }),
     },
   };
 }
@@ -513,6 +536,7 @@ async function runIris(
   call: IrisCall,
   secrets: ModelSecrets | undefined,
   gateway?: AppGateway,
+  codeMode?: CodeMode,
 ) {
   const send = (body: unknown) =>
     route.via === "account"
@@ -521,30 +545,71 @@ async function runIris(
   let result = await send(call.body);
   // P3 lot B: a reply admitted to read may first ask for reads. The gateway runs each one as the
   // person, checking their rights, the connection and its bounds again; one more request then
-  // answers with what was read, under the same call row and hold.
-  const asked = call.purpose === "reply" && call.reads && result.sent && readRequests(result.reply);
-  if (asked && result.sent && call.purpose === "reply" && call.reads && gateway) {
+  // answers with what was read, under the same call row and hold. P3 lot C: or it asks to run
+  // one script, in the sandbox, whose every read goes through the same gateway.
+  if (result.sent && call.purpose === "reply" && call.reads && gateway) {
     const context = {
       projectId: call.projectId,
       actorId: call.reads.actorId,
       executionId: call.id,
     };
-    const read = [];
-    for (const { operation, input } of asked)
-      read.push({
-        operation,
-        result: await gateway
-          .call(context, operation, input)
-          .catch(() => ({ ok: false as const, reason: "unexpected" as const })),
-      });
-    const second = await send(
-      irisAfterReadsBody(
-        call.body as Parameters<typeof irisAfterReadsBody>[0],
-        result.reply ?? "",
-        read,
-      ),
-    );
-    result = afterReads(result, second);
+    const read = (operation: string, input: unknown) =>
+      gateway
+        .call(context, operation, input)
+        .catch((): AppCallResult => ({ ok: false, reason: "unexpected" }));
+    const first = call.body as Parameters<typeof irisAfterReadsBody>[0];
+    const asked = readRequests(result.reply);
+    const script = !asked && codeMode ? scriptRequest(result.reply) : null;
+    let second: Parameters<typeof send>[0] | undefined;
+    if (asked) {
+      const done = [];
+      for (const { operation, input } of asked)
+        done.push({ operation, result: await read(operation, input) });
+      second = irisAfterReadsBody(first, result.reply ?? "", done);
+    } else if (script && codeMode) {
+      // The script calls an operation by its script name; only the offered ones exist: the
+      // connected Apps' reads, and their writes where the person may write (P3 lot D).
+      const offered = new Map(
+        Object.entries(APP_OPERATIONS)
+          .filter(
+            ([, operation]) =>
+              call.reads?.apps.includes(operation.app) &&
+              ((operation.effect as string) === "read" || call.reads.writes),
+          )
+          .map(([name, operation]) => [scriptName(name), { name, operation }]),
+      );
+      // The first write proposed ends the script: it waits for the person's card.
+      const stop = new AbortController();
+      let proposed: { operation: string; input: unknown } | undefined;
+      const run = await codeMode.run(
+        script,
+        [...offered].map(([tool, { operation }]) => ({
+          name: tool,
+          description: operation.description,
+        })),
+        async (tool, input): Promise<AppCallResult> => {
+          const found = offered.get(tool);
+          if (!found) return { ok: false, reason: "unknown_operation" };
+          if ((found.operation.effect as string) === "read") return read(found.name, input);
+          if (proposed) return { ok: false, reason: "limit_reached" };
+          const made = await proposeWrite(pool, secrets, context, found.name, input).catch(
+            (): AppCallResult => ({ ok: false, reason: "unexpected" }),
+          );
+          if (made.ok) {
+            // What the card shows: the input as its schema read it.
+            proposed = {
+              operation: found.name,
+              input: found.operation.input.safeParse(input).data,
+            };
+            stop.abort();
+          }
+          return made;
+        },
+        stop.signal,
+      );
+      second = irisAfterScriptBody(first, result.reply ?? "", run, proposed);
+    }
+    if (second) result = afterReads(result, await send(second));
   }
   return settleIris(pool, call, result);
 }
@@ -566,6 +631,8 @@ export function registerChat(
   secrets: ModelSecrets | undefined = modelSecretsFromEnvironment(process.env),
   // P3 lot B: where the App gateway sends; tests give a stand-in (E3Options.appFetch).
   appFetch: typeof fetch = fetch,
+  // P3 lot C: the Code Mode sandbox, where its package is installed; tests may leave it out.
+  codeMode: CodeMode | undefined = createCodeMode(),
 ) {
   const prefix = "/api/chat/projects/:projectId";
   const gateway = createAppGateway(pool, appFetch, secrets);
@@ -679,8 +746,10 @@ export function registerChat(
           const conversation = await ownedConversation(client, projectId, ownerId, conversationId);
           const rows = (
             await client.query(
-              `SELECT * FROM chat_messages WHERE conversation_id=$1 AND ($2::int IS NULL OR sequence<$2)
-                 AND ($3::int IS NULL OR sequence>$3) ORDER BY sequence ${forwards ? "ASC" : "DESC"} LIMIT $4`,
+              `SELECT m.*, ${appReadsColumn("m.iris_call_id")}, ${appWriteColumn("m.iris_call_id")}
+               FROM chat_messages m
+               WHERE m.conversation_id=$1 AND ($2::int IS NULL OR m.sequence<$2)
+                 AND ($3::int IS NULL OR m.sequence>$3) ORDER BY m.sequence ${forwards ? "ASC" : "DESC"} LIMIT $4`,
               [conversationId, before ?? null, above ?? null, PAGE],
             )
           ).rows;
@@ -775,13 +844,21 @@ export function registerChat(
             conversationId,
             String(message.id),
             secrets?.keyId,
+            Boolean(codeMode),
           ),
         };
       });
       const outcome =
         "outcome" in result.iris
           ? result.iris.outcome
-          : await runIris(pool, result.route as IrisRoute, result.iris.call, secrets, gateway);
+          : await runIris(
+              pool,
+              result.route as IrisRoute,
+              result.iris.call,
+              secrets,
+              gateway,
+              codeMode,
+            );
       // D32 long threads: after a fresh reply, and only where Iris is on, a summary of the older
       // turns when enough piled up. Before answering, so the account is free for the next message.
       let made: Row | undefined;
@@ -1049,6 +1126,30 @@ export function registerChat(
   // shortcut: a substring scan over the owner's rows, no text index; add one when threads grow.
   // casefold under the builtin pg_unicode_fast collation folds Unicode case whatever the database
   // locale (a solo cluster may be C, where lower() folds ASCII only).
+  // P3 lot D: the person who asked answers the card of a write Iris proposed. Confirming sends it
+  // once (after their rights and the connection are checked again); cancelling drops it.
+  for (const [path, confirm] of [
+    ["confirm", true],
+    ["cancel", false],
+  ] as const)
+    app.post(
+      `${prefix}/writes/:writeId/${path}`,
+      { onRequest: access.gate(true) },
+      async (request) => {
+        const { projectId, writeId } = AppWriteParamsSchema.parse(request.params);
+        // Only a member who can read the project reaches its writes.
+        const actorId = await chat(request, projectId, async (_client, ownerId) => ownerId, true);
+        const decided = await decideWrite(pool, appFetch, secrets, {
+          projectId,
+          writeId,
+          actorId,
+          confirm,
+        });
+        if (decided === null) throw new E1Error("NOT_FOUND");
+        return AppWriteResponseSchema.parse(decided);
+      },
+    );
+
   app.get(`${prefix}/search`, { onRequest: access.gate() }, async (request) => {
     const { projectId } = ProjectIdParamsSchema.parse(request.params);
     const { q, conversationId, before } = ChatSearchQuerySchema.parse(request.query);
