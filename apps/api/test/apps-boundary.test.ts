@@ -47,6 +47,7 @@ const ADMITTED_WEB_PATHS: Record<string, string> = {
 const ADMITTED_TABLES: Record<string, string> = {
   project_apps: "P3 lot A, one connected App per project (migration 0076)",
   project_app_calls: "P3 lot B, the calls the App gateway admitted (migration 0077)",
+  project_app_writes: "P3 lot D, the App writes Iris proposed, one card each (migration 0078)",
 };
 // A name that points at an App, connector, gateway, secret store, Code Mode or MCP surface.
 const OUTSIDE_NAME =

@@ -1,5 +1,6 @@
 import {
   type AddMessageBody,
+  AppWriteResponseSchema,
   ChatConversationDtoSchema,
   ChatConversationResponseSchema,
   ChatConversationsResponseSchema,
@@ -82,6 +83,14 @@ export function createChatClient(projectId: string, signal: AbortSignal) {
       if (scope.before) query.set("before", scope.before);
       return json(`${base}/search?${query}`, ChatSearchResponseSchema);
     },
+    // P3 lot D: confirm or cancel the write Iris proposed on a card.
+    decideWrite: (id: string, confirm: boolean) =>
+      json(
+        `${base}/writes/${encodeURIComponent(id)}/${confirm ? "confirm" : "cancel"}`,
+        AppWriteResponseSchema,
+        "POST",
+        {},
+      ),
     // D32 personal memory, for Settings › Memory: the person's own notes and switch, here only.
     memory: () => json(`${base}/memory`, ChatMemoryResponseSchema),
     setLearning: (enabled: boolean) =>

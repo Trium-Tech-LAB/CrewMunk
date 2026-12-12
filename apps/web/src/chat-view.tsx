@@ -23,6 +23,8 @@ export type ChatTurnModel = {
   createdAt: string;
   // P3 lot C: what an Iris reply read in the project's Apps first.
   reads?: ChatMessageDto["reads"];
+  // P3 lot D: the write it proposed, as a card.
+  write?: ChatMessageDto["write"];
 };
 export type ChatSearchState = {
   open: boolean;
@@ -65,6 +67,8 @@ export type ChatViewHandlers = {
   askDelete: (kind: ChatDelete["kind"], id: string) => void;
   cancelDelete: () => void;
   confirmDelete: () => void;
+  /** P3 lot D: the answer on a write's card. */
+  decideWrite: (writeId: string, confirm: boolean) => void;
 };
 /** The delete waiting for its confirmation. */
 export type ChatDelete = { kind: "draft" | "conversation"; id: string };
@@ -110,6 +114,7 @@ export const turnFrom = (message: ChatMessageDto): ChatTurnModel => ({
   text: message.text,
   createdAt: message.createdAt,
   ...(message.reads && { reads: message.reads }),
+  ...(message.write && { write: message.write }),
 });
 
 const day = (iso: string) => fmt.date(new Date(iso));
@@ -528,7 +533,7 @@ export function ChatView(props: ChatViewProps) {
   const items = [
     ...props.turns.map((turn) => ({
       at: turn.createdAt,
-      node: <ChatTurn key={turn.id} turn={turn} />,
+      node: <ChatTurn key={turn.id} turn={turn} onDecide={on.decideWrite} />,
     })),
     ...here.flatMap((draft) =>
       draft.state === "shared"

@@ -420,6 +420,60 @@ export const projectAppCalls = pgTable(
   ],
 );
 
+// P3 lot D (ADR-017, D39): one row per write Iris proposed in a reply, shown as a card to the
+// person who asked. Its id is the id the App's object gets, so a write is sent at most once and an
+// unclear outcome is settled by reading that id back. It holds the exact input the card shows
+// (never the key or the App's answer beyond the identifier and link it made).
+export const projectAppWrites = pgTable(
+  "project_app_writes",
+  {
+    id: uuid("id").primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    app: text("app").notNull(),
+    operation: text("operation").notNull(),
+    input: jsonb("input").notNull(),
+    proposedBy: text("proposed_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    // The Iris call (the reply's execution) that proposed it: one write per reply.
+    irisCallId: uuid("iris_call_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    state: text("state").notNull().default("proposed"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    reason: text("reason"),
+    result: jsonb("result"),
+  },
+  (table) => [
+    unique("project_app_writes_iris_call").on(table.irisCallId),
+    index("project_app_writes_project_idx").on(table.projectId, table.createdAt),
+    check("project_app_writes_app", sql`${table.app} ~ '^[a-z][a-z0-9_]{1,39}$'`),
+    check(
+      "project_app_writes_operation",
+      sql`${table.operation} ~ '^[a-z][a-z0-9_]{1,39}\\.[A-Za-z][A-Za-z0-9]{1,59}$' AND split_part(${table.operation}, '.', 1) = ${table.app}`,
+    ),
+    check(
+      "project_app_writes_input",
+      sql`jsonb_typeof(${table.input}) = 'object' AND octet_length(${table.input}::text) <= 32768`,
+    ),
+    check(
+      "project_app_writes_state",
+      sql`${table.state} IN ('proposed','sending','done','unknown','cancelled','refused','expired')`,
+    ),
+    check(
+      "project_app_writes_decided",
+      sql`(${table.decidedAt} IS NULL) = (${table.state} IN ('proposed','expired')) AND (${table.decidedAt} IS NULL OR ${table.decidedAt} >= ${table.createdAt})`,
+    ),
+    check(
+      "project_app_writes_outcome",
+      sql`(${table.state} = 'done') = (${table.result} IS NOT NULL) AND (${table.state} = 'refused') = (${table.reason} IS NOT NULL)`,
+    ),
+  ],
+);
+
 // D70 lot 5: the connected account and model Iris answers with in one project, chosen by the
 // organisation's budget manager. The price is fixed when the choice is made, in EUR micros per
 // million tokens, so every call of the choice is priced alike. Removing the account removes the

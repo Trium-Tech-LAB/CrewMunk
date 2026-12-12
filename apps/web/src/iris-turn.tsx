@@ -17,7 +17,13 @@ const clock = (iso: string) =>
   new Date(iso).toLocaleTimeString(getLocale(), { hour: "numeric", minute: "2-digit" });
 
 /** One turn of the thread: who and when for screen readers, the time on hover and thread focus. */
-export function ChatTurn({ turn }: { turn: ChatTurnModel }) {
+export function ChatTurn({
+  turn,
+  onDecide,
+}: {
+  turn: ChatTurnModel;
+  onDecide?: (writeId: string, confirm: boolean) => void;
+}) {
   const iris = turn.role === "iris";
   return (
     <article
@@ -32,10 +38,93 @@ export function ChatTurn({ turn }: { turn: ChatTurnModel }) {
       </p>
       <p className="chat-turn-text">{turn.text}</p>
       {iris && turn.reads?.length ? <IrisReads reads={turn.reads} /> : null}
+      {iris && turn.write ? <IrisWrite write={turn.write} onDecide={onDecide} /> : null}
       <time className="chat-turn-time" dateTime={turn.createdAt} aria-hidden="true">
         {clock(turn.createdAt)}
       </time>
     </article>
+  );
+}
+
+// P3 lot D: the write a reply proposed, as a card: exactly what will be sent, and nothing is
+// changed until the person confirms. Confirming again after an unclear outcome checks it first.
+type Write = NonNullable<ChatTurnModel["write"]>;
+const WRITE_REASONS = [
+  "not_allowed",
+  "not_connected",
+  "not_found",
+  "app_refused",
+  "limit_reached",
+  "unexpected",
+];
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+function IrisWrite({
+  write,
+  onDecide,
+}: {
+  write: Write;
+  onDecide: ((writeId: string, confirm: boolean) => void) | undefined;
+}) {
+  const issue = write.operation === "linear.createIssue";
+  const known = issue || write.operation === "linear.addComment";
+  const title = issue
+    ? t("chat.write.createIssue", { team: text(write.input.team) })
+    : known
+      ? t("chat.write.addComment", { issue: text(write.input.issue) })
+      : t("chat.write.other");
+  const body = issue ? text(write.input.description) : text(write.input.body);
+  const result = write.result;
+  return (
+    <section className="chat-card chat-write" aria-label={title}>
+      <p className="chat-write-title">{title}</p>
+      {issue ? <p className="chat-write-name">{text(write.input.title)}</p> : null}
+      {body ? <p className="chat-write-body">{body}</p> : null}
+      {write.state === "proposed" ? (
+        <>
+          <p className="hint">{t("chat.write.notYet")}</p>
+          <div className="chat-write-actions">
+            <button type="button" className="primary" onClick={() => onDecide?.(write.id, true)}>
+              {t("chat.write.confirm")}
+            </button>
+            <button type="button" onClick={() => onDecide?.(write.id, false)}>
+              {t("chat.write.cancel")}
+            </button>
+          </div>
+        </>
+      ) : write.state === "unknown" ? (
+        <>
+          <p className="hint">{t("chat.write.unknown")}</p>
+          <div className="chat-write-actions">
+            <button type="button" onClick={() => onDecide?.(write.id, true)}>
+              {t("chat.write.check")}
+            </button>
+          </div>
+        </>
+      ) : write.state === "done" ? (
+        <p className="chat-write-state">
+          {t("chat.write.done")}{" "}
+          {result?.url ? (
+            <a href={result.url} target="_blank" rel="noopener noreferrer">
+              {result.identifier ?? t("chat.write.open")}
+            </a>
+          ) : (
+            result?.identifier
+          )}
+        </p>
+      ) : (
+        <p className="chat-write-state">
+          {write.state === "refused"
+            ? t("chat.write.refused", {
+                reason: t(
+                  (write.reason && WRITE_REASONS.includes(write.reason)
+                    ? `chat.write.reason.${write.reason}`
+                    : "chat.write.refusedOther") as MessageKey,
+                ),
+              })
+            : t(`chat.write.${write.state}` as MessageKey)}
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -84,6 +84,21 @@ const appFetch = (async (url: string | URL, init: RequestInit = {}) => {
     authorization: new Headers(init.headers).get("authorization"),
     body: String(init.body ?? ""),
   });
+  // P3 lot D: Linear's answers to a confirmed write (IRIS-WRITE-01).
+  const sentBody = String(init.body ?? "");
+  if (sentBody.includes("teams("))
+    return Response.json({
+      data: { teams: { nodes: [{ id: "7d1c0b9e-1f1a-4c3e-8a77-2b0c5d9e4f11" }] } },
+    });
+  if (sentBody.includes("issueCreate"))
+    return Response.json({
+      data: {
+        issueCreate: {
+          success: true,
+          issue: { identifier: "ENG-8", url: "https://linear.app/acme/issue/ENG-8" },
+        },
+      },
+    });
   return Response.json({
     data: {
       issue: {
@@ -283,6 +298,7 @@ afterAll(async () => {
     await run(
       [
         ["DELETE FROM project_app_calls WHERE project_id=ANY($1::uuid[])", [projects]],
+        ["DELETE FROM project_app_writes WHERE project_id=ANY($1::uuid[])", [projects]],
         ["DELETE FROM project_apps WHERE project_id=ANY($1::uuid[])", [projects]],
         [
           `DELETE FROM chat_messages WHERE role='iris' AND conversation_id IN (${conversations})`,
@@ -455,6 +471,8 @@ it("IRIS-READ-07 Iris reads Linear with a script in the sandbox; the Chat shows 
   const offer = system(request(0));
   expect(offer).toContain("tools.linear_getIssue({issue");
   expect(offer).not.toContain("READ ");
+  // e may not submit work in R: no write is offered.
+  expect(offer).not.toContain("linear_createIssue");
   const row = await callFor(posted.body.message.id);
   expect(seen.map((s) => s.callId)).toEqual([row.id, row.id]);
   expect(row).toMatchObject({ reserved_cents: 50, state: "settled", prompt_tokens: 200 });
@@ -501,4 +519,74 @@ it("IRIS-READ-08 a script reaches nothing the project did not connect: no call, 
   const produced = request(1).messages.at(-1)?.content ?? "";
   expect(produced).toContain("The script failed (script)");
   expect(produced).toContain("Reads made: 0");
+});
+
+it("IRIS-WRITE-01 a script proposes a Linear issue: the reply carries its card, only the asker's confirmation sends it", async () => {
+  const right = [R, ids.e.id];
+  await pool.query(
+    "INSERT INTO project_capabilities(project_id,user_id,capability) VALUES($1,$2,'project.submit_requests')",
+    right,
+  );
+  try {
+    script = [
+      '```js\nconst made = await tools.linear_createIssue({ team: "ENG", title: "Export Safari" });\nawait tools.linear_addComment({ issue: "ENG-7", body: "second" });\nreturn made;\n```',
+      "Je vous propose de créer ce ticket : confirmez sur la carte.",
+    ];
+    const posted = await post(R, "Crée un ticket pour l'export Safari.");
+    expect(posted.status).toBe(201);
+    const offer = system(request(0));
+    expect(offer).toContain("tools.linear_createIssue({team");
+    expect(offer).toContain("tools.linear_addComment({issue");
+    expect(posted.body.iris).toMatchObject({
+      status: "replied",
+      reply: {
+        text: "Je vous propose de créer ce ticket : confirmez sur la carte.",
+        write: {
+          operation: "linear.createIssue",
+          input: { team: "ENG", title: "Export Safari" },
+          state: "proposed",
+        },
+      },
+    });
+    const write = posted.body.iris.reply.write;
+    // Proposing sent nothing to Linear; the script stopped at the proposal, so the second write
+    // was never proposed; Iris was told the card waits for the person.
+    expect(appSeen).toEqual([]);
+    const row = await callFor(posted.body.message.id);
+    expect(
+      (
+        await pool.query(
+          "SELECT count(*)::int AS n FROM project_app_writes WHERE iris_call_id=$1",
+          [row.id],
+        )
+      ).rows[0]?.n,
+    ).toBe(1);
+    const produced = request(1).messages.at(-1)?.content ?? "";
+    expect(produced).toContain("linear.createIssue");
+    expect(framed(request(1))).toBe(true);
+    // The thread shows the card on the reply.
+    const thread = await conversationOf(R);
+    expect(thread.body.messages.at(-1).write).toMatchObject({ id: write.id, state: "proposed" });
+    // Confirming sends it once, with the card's id, and the card shows what it made.
+    const confirmed = await call(`${chat(R)}/writes/${write.id}/confirm`, "POST", {});
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.write).toMatchObject({
+      state: "done",
+      result: { identifier: "ENG-8", url: "https://linear.app/acme/issue/ENG-8" },
+    });
+    expect(appSeen.map((s) => s.authorization)).toEqual([LINEAR_KEY, LINEAR_KEY]);
+    expect(JSON.parse(appSeen[1]?.body ?? "{}").variables.input.id).toBe(write.id);
+    expect((await call(`${chat(R)}/writes/${write.id}/confirm`, "POST", {})).body.write.state).toBe(
+      "done",
+    );
+    expect(appSeen).toHaveLength(2);
+    // Another project's path, or an unknown write, finds nothing.
+    expect((await call(`${chat(Z)}/writes/${write.id}/cancel`, "POST", {})).status).toBe(404);
+    expect((await call(`${chat(R)}/writes/${randomUUID()}/cancel`, "POST", {})).status).toBe(404);
+  } finally {
+    await pool.query(
+      "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability='project.submit_requests'",
+      right,
+    );
+  }
 });

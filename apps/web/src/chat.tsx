@@ -419,6 +419,22 @@ export function ChatScreen({
       );
     },
     pickConversation: (id) => void showThread(id),
+    decideWrite: (writeId, confirm) =>
+      void run(
+        () => scope.client.decideWrite(writeId, confirm),
+        ({ write }) =>
+          setThread((current) =>
+            current
+              ? {
+                  ...current,
+                  messages: current.messages.map((message) =>
+                    message.write?.id === write.id ? { ...message, write } : message,
+                  ),
+                }
+              : current,
+          ),
+        true,
+      ),
     askDelete: (kind, id) => {
       setNotice("");
       setConfirm((open) => (open?.id === id ? null : { kind, id }));

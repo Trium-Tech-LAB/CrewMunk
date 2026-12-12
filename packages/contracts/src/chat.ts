@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AppWriteDtoSchema } from "./app-operations.js";
 import {
   AddMessageBodySchema,
   ConversationDtoSchema,
@@ -34,6 +35,8 @@ export const ChatMessageDtoSchema = z.strictObject({
     .array(z.strictObject({ operation: z.string().max(80), outcome: z.string().max(40) }))
     .max(100)
     .optional(),
+  // P3 lot D: the write this Iris reply proposed, as a card for its owner to confirm or cancel.
+  write: AppWriteDtoSchema.optional(),
 });
 export const ChatDraftDtoSchema = z.strictObject({
   id: IdSchema,
