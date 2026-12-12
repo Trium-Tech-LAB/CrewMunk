@@ -194,7 +194,9 @@ const made = (identifier: unknown, url: unknown): Sent => {
   };
 };
 
-// Reads the write back by its id: done, absent, or unknown when Linear did not answer.
+// Reads the write back by its id: done, absent, or unknown. Only a list Linear answered, empty,
+// proves the write absent (and lets it be sent again): an error, a refusal or an answer of
+// another shape settles nothing. Archived objects count as found.
 async function readBack(
   fetchImpl: typeof fetch,
   key: string,
@@ -206,13 +208,15 @@ async function readBack(
     fetchImpl,
     key,
     issue
-      ? "query ($id: String!) { issue(id: $id) { identifier url } }"
-      : "query ($id: String!) { comment(id: $id) { url issue { identifier } } }",
+      ? "query ($id: ID!) { issues(first: 1, includeArchived: true, filter: { id: { eq: $id } }) { nodes { identifier url } } }"
+      : "query ($id: ID!) { comments(first: 1, includeArchived: true, filter: { id: { eq: $id } }) { nodes { url issue { identifier } } } }",
     { id },
   );
-  if (!("data" in answer)) return answer;
-  const found = at(answer.data, issue ? "issue" : "comment");
-  if (found === null || found === undefined) return { outcome: "absent" };
+  if (!("data" in answer)) return answer.outcome === "absent" ? { outcome: "unknown" } : answer;
+  const nodes = at(answer.data, issue ? "issues" : "comments", "nodes");
+  if (!Array.isArray(nodes)) return { outcome: "unknown" };
+  const found = nodes[0];
+  if (found === undefined) return { outcome: "absent" };
   return issue
     ? made(at(found, "identifier"), at(found, "url"))
     : made(at(found, "issue", "identifier"), at(found, "url"));

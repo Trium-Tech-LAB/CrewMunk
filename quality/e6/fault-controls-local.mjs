@@ -4694,6 +4694,19 @@ const controls = [
     expect: /APP-WRITE-10 a refused read back keeps the write unknown/,
   },
   {
+    id: "app-write-positive-absence",
+    guard: "Only an empty answer from Linear lets an unclear write be sent again",
+    file: "apps/api/dist/workflow/app-writes.js",
+    find: 'return answer.outcome === "absent" ? { outcome: "unknown" } : answer;',
+    replace: "return answer;",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "app-writes.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "APP-WRITE-06",
+    },
+    expect: /APP-WRITE-06 an unclear outcome is read back/,
+  },
+  {
     id: "iris-write-offered",
     guard: "Writes are offered only to a person who may submit work",
     file: "apps/api/dist/chat.js",

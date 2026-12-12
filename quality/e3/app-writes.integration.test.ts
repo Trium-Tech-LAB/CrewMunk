@@ -126,6 +126,9 @@ const linear = (body: Sent["body"]) => {
         },
       },
     });
+  // A read back finds nothing.
+  if (body.query.includes("issues(")) return Response.json({ data: { issues: { nodes: [] } } });
+  if (body.query.includes("comments(")) return Response.json({ data: { comments: { nodes: [] } } });
   return Response.json({ errors: [{ message: "Entity not found" }] });
 };
 
@@ -331,9 +334,13 @@ it("APP-WRITE-06 an unclear outcome is read back by its id before anything is se
   // Confirming again reads the issue back: it exists, so nothing is created twice.
   sent = [];
   answer = (body) =>
-    body.query.includes("issue(id")
+    body.query.includes("issues(")
       ? Response.json({
-          data: { issue: { identifier: "ENG-43", url: "https://linear.app/acme/issue/ENG-43" } },
+          data: {
+            issues: {
+              nodes: [{ identifier: "ENG-43", url: "https://linear.app/acme/issue/ENG-43" }],
+            },
+          },
         })
       : linear(body);
   const checked = await decide(writeId);
@@ -341,6 +348,23 @@ it("APP-WRITE-06 an unclear outcome is read back by its id before anything is se
   expect(sent).toHaveLength(1);
   expect(sent[0]?.body.variables).toEqual({ id: writeId });
   expect(mutations()).toEqual([]);
+  // A read back Linear answers with an error, or with another shape, proves nothing: the write
+  // stays unknown and nothing is sent.
+  const unclear = await proposed();
+  answer = (body) =>
+    body.query.includes("issueCreate") ? new Response("", { status: 502 }) : linear(body);
+  expect((await decide(unclear))?.write.state).toBe("unknown");
+  for (const reply of [
+    { errors: [{ message: "Internal error", extensions: { code: "INTERNAL_SERVER_ERROR" } }] },
+    {},
+    { data: { issues: null } },
+  ]) {
+    sent = [];
+    answer = () => Response.json(reply);
+    expect((await decide(unclear))?.write.state).toBe("unknown");
+    expect(sent).toHaveLength(1);
+    expect(mutations()).toEqual([]);
+  }
   // Where the read back finds nothing, the write is sent, with the same id.
   const lost = await proposed();
   answer = () => new Response("", { status: 503 });
@@ -464,8 +488,8 @@ it("APP-WRITE-10 a refused read back keeps the write unknown; after its last sen
   await connect();
   sent = [];
   answer = (body) =>
-    body.query.includes("issue(id")
-      ? Response.json({ data: { issue: { identifier: "ENG-50", url: null } } })
+    body.query.includes("issues(")
+      ? Response.json({ data: { issues: { nodes: [{ identifier: "ENG-50", url: null }] } } })
       : linear(body);
   expect((await decide(writeId))?.write).toMatchObject({
     state: "done",
@@ -485,8 +509,8 @@ it("APP-WRITE-10 a refused read back keeps the write unknown; after its last sen
   const found = await lostFive();
   sent = [];
   answer = (body) =>
-    body.query.includes("issue(id")
-      ? Response.json({ data: { issue: { identifier: "ENG-51", url: null } } })
+    body.query.includes("issues(")
+      ? Response.json({ data: { issues: { nodes: [{ identifier: "ENG-51", url: null }] } } })
       : linear(body);
   expect((await decide(found))?.write.state).toBe("done");
   expect(mutations()).toEqual([]);
