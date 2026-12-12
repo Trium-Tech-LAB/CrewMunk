@@ -446,9 +446,12 @@ export const projectAppWrites = pgTable(
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     reason: text("reason"),
     result: jsonb("result"),
+    // The times it was sent to the App; reading an unclear write back is not a send.
+    sends: integer("sends").notNull().default(0),
   },
   (table) => [
     unique("project_app_writes_iris_call").on(table.irisCallId),
+    check("project_app_writes_sends", sql`${table.sends} between 0 and 5`),
     index("project_app_writes_project_idx").on(table.projectId, table.createdAt),
     check("project_app_writes_app", sql`${table.app} ~ '^[a-z][a-z0-9_]{1,39}$'`),
     check(

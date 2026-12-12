@@ -1,5 +1,5 @@
 {
-  "id": "b688010f-53e6-461f-9a8c-578e59877c81",
+  "id": "be311129-4576-4e37-acc2-8719ec55544a",
   "prevId": "00fe4268-85ce-4d74-a9bb-29b210d67122",
   "version": "7",
   "dialect": "postgresql",
@@ -1472,6 +1472,13 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "sends": {
+          "name": "sends",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {
@@ -1537,6 +1544,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "project_app_writes_sends": {
+          "name": "project_app_writes_sends",
+          "value": "\"project_app_writes\".\"sends\" between 0 and 5"
+        },
         "project_app_writes_app": {
           "name": "project_app_writes_app",
           "value": "\"project_app_writes\".\"app\" ~ '^[a-z][a-z0-9_]{1,39}$'"

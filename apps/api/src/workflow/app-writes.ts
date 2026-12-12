@@ -32,8 +32,12 @@ import { authority } from "./data.js";
 export const APP_WRITE_RIGHT = "project.submit_requests";
 // A send left `sending` this long (a crash, a lost connection) counts as unknown.
 const SENDING_STALE_MS = 3 * APP_CALL_TIMEOUT_MS + 60_000;
-// The sends of one write, retries after an unknown outcome included.
+// The times one write is sent to the App, retries after an unknown outcome included. Reading an
+// unclear write back is no send: it stays possible after the last send, so a write Linear took is
+// still settled once Linear answers again.
 const SENDS_PER_WRITE = 5;
+// Every request for one write, read backs included, is an App call row (`call_index` 0 to 99).
+const CALLS_PER_WRITE = 100;
 const IDENTIFIER_MAX = 40;
 const URL_MAX = 300;
 
@@ -49,6 +53,7 @@ type WriteRow = {
   decided_at: Date | string | null;
   reason: string | null;
   result: { identifier: string | null; url: string | null } | null;
+  sends: number;
 };
 
 const time = (value: Date | string) => new Date(value);
@@ -350,24 +355,21 @@ export async function decideWrite(
       [writeId],
     );
     const index = count?.n ?? 0;
-    if (index >= SENDS_PER_WRITE)
+    if (index >= CALLS_PER_WRITE)
       return shown.state === "unknown" ? { done: shown } : refuse("limit_reached");
+    const check = shown.state === "unknown";
     const callId = randomUUID();
     await c.query(
       `INSERT INTO project_app_calls(id,project_id,app,operation,actor_id,execution_id,call_index)
        VALUES($1,$2,$3,$4,$5,$6,$7)`,
       [callId, projectId, app, row.operation, actorId, writeId, index],
     );
+    // A first send is counted now; a send after a read back is counted when the read back
+    // finds nothing.
     const sending = await update(
-      `state='sending',decided_at=greatest(clock_timestamp(), created_at)`,
+      `state='sending',decided_at=greatest(clock_timestamp(), created_at)${check ? "" : ",sends=sends+1"}`,
     );
-    return {
-      send: sending,
-      key,
-      ciphertext: connection.secret_ciphertext,
-      check: shown.state === "unknown",
-      callId,
-    };
+    return { send: sending, key, ciphertext: connection.secret_ciphertext, check, callId };
   });
   if (step === null) return null;
   if ("done" in step) return { write: step.done };
@@ -377,7 +379,25 @@ export async function decideWrite(
   let sent: Sent = check
     ? await readBack(fetchImpl, key, operation, row.id)
     : { outcome: "absent" };
-  if (sent.outcome === "absent") sent = await send(fetchImpl, key, row);
+  // A read back Linear refused (a revoked key, a rate limit) settles nothing: the write may have
+  // happened, so it stays unknown; the refusal is still recorded and a refused key marked.
+  const settled = !(check && sent.outcome === "refused");
+  if (sent.outcome === "absent") {
+    const counted =
+      !check ||
+      Boolean(
+        (
+          await pool.query(
+            "UPDATE project_app_writes SET sends=sends+1 WHERE id=$1 AND state='sending' AND sends<$2",
+            [row.id, SENDS_PER_WRITE],
+          )
+        ).rowCount,
+      );
+    // Known absent after its last send: refused, nothing more is sent.
+    sent = counted
+      ? await send(fetchImpl, key, row)
+      : { outcome: "refused", reason: "limit_reached" };
+  }
   const final: Exclude<Sent, { outcome: "absent" }> =
     sent.outcome === "absent" ? { outcome: "refused", reason: "unexpected" } : sent;
   const write = await inTransaction(pool, async (c) => {
@@ -391,8 +411,9 @@ export async function decideWrite(
          WHERE project_id=$1 AND app=$2 AND secret_ciphertext=$3`,
         [projectId, row.app, ciphertext],
       );
-    const [sql, values]: [string, unknown[]] =
-      final.outcome === "done"
+    const [sql, values]: [string, unknown[]] = !settled
+      ? ["state='unknown'", []]
+      : final.outcome === "done"
         ? ["state='done',result=$2", [JSON.stringify(final.result)]]
         : final.outcome === "refused"
           ? ["state='refused',reason=$2", [final.reason]]

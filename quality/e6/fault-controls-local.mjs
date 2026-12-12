@@ -4632,8 +4632,8 @@ const controls = [
     id: "app-write-read-back",
     guard: "An unclear write is read back before it is sent again",
     file: "apps/api/dist/workflow/app-writes.js",
-    find: 'check: shown.state === "unknown",',
-    replace: "check: false,",
+    find: 'const check = shown.state === "unknown";',
+    replace: "const check = false;",
     command: e3Api,
     env: {
       CREWMUNK_E3_API_CONFIGS: "app-writes.vitest.config.ts",
@@ -4679,6 +4679,19 @@ const controls = [
       CREWMUNK_E3_API_FILTER: "APP-WRITE-03",
     },
     expect: /APP-WRITE-03 a comment goes to the issue named/,
+  },
+  {
+    id: "app-write-unknown-kept",
+    guard: "A refused read back leaves an unclear write unknown",
+    file: "apps/api/dist/workflow/app-writes.js",
+    find: 'const settled = !(check && sent.outcome === "refused");',
+    replace: "const settled = true;",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "app-writes.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "APP-WRITE-10",
+    },
+    expect: /APP-WRITE-10 a refused read back keeps the write unknown/,
   },
   {
     id: "iris-write-offered",

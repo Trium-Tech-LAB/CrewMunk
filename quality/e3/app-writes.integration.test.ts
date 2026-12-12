@@ -443,3 +443,60 @@ it("APP-WRITE-09 a proposal not decided within a day expires and sends nothing",
   expect((await decide(writeId, false))?.write.state).toBe("expired");
   expect(sent).toEqual([]);
 });
+
+it("APP-WRITE-10 a refused read back keeps the write unknown; after its last send it can still be read back", async () => {
+  // Linear took the issue, the answer was lost, then the key is refused on the read back.
+  const writeId = await proposed();
+  answer = (body) =>
+    body.query.includes("issueCreate") ? new Response("", { status: 502 }) : linear(body);
+  expect((await decide(writeId))?.write.state).toBe("unknown");
+  answer = () => new Response("", { status: 401 });
+  expect((await decide(writeId))?.write.state).toBe("unknown");
+  expect((await calls(writeId)).map((call) => call.outcome)).toEqual([
+    "unreachable",
+    "app_refused",
+  ]);
+  expect(
+    (await pool.query("SELECT refused_at FROM project_apps WHERE project_id=$1", [P.a])).rows[0]
+      ?.refused_at,
+  ).not.toBeNull();
+  // Once connected again, the read back settles it, with nothing sent twice.
+  await connect();
+  sent = [];
+  answer = (body) =>
+    body.query.includes("issue(id")
+      ? Response.json({ data: { issue: { identifier: "ENG-50", url: null } } })
+      : linear(body);
+  expect((await decide(writeId))?.write).toMatchObject({
+    state: "done",
+    result: { identifier: "ENG-50" },
+  });
+  expect(mutations()).toEqual([]);
+
+  // Five sends, each lost, then a read back that finds it: done. One that finds nothing: refused.
+  const lostFive = async () => {
+    const id = await proposed();
+    answer = (body) =>
+      body.query.includes("issueCreate") ? new Response("", { status: 502 }) : linear(body);
+    for (let i = 0; i < 5; i++) expect((await decide(id))?.write.state).toBe("unknown");
+    expect((await byId(id)).sends).toBe(5);
+    return id;
+  };
+  const found = await lostFive();
+  sent = [];
+  answer = (body) =>
+    body.query.includes("issue(id")
+      ? Response.json({ data: { issue: { identifier: "ENG-51", url: null } } })
+      : linear(body);
+  expect((await decide(found))?.write.state).toBe("done");
+  expect(mutations()).toEqual([]);
+  const absent = await lostFive();
+  sent = [];
+  answer = linear;
+  expect((await decide(absent))?.write).toMatchObject({
+    state: "refused",
+    reason: "limit_reached",
+  });
+  expect(mutations()).toEqual([]);
+  expect((await byId(absent)).sends).toBe(5);
+});
