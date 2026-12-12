@@ -4707,6 +4707,19 @@ const controls = [
     expect: /APP-WRITE-06 an unclear outcome is read back/,
   },
   {
+    id: "app-write-error-read-back",
+    guard: "A write Linear answers with errors is read back before it is refused",
+    file: "apps/api/dist/workflow/app-writes.js",
+    find: '? { outcome: "failed", reason: "unexpected" }',
+    replace: '? { outcome: "refused", reason: "unexpected" }',
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "app-writes.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "APP-WRITE-11",
+    },
+    expect: /APP-WRITE-11 a write Linear answers with errors/,
+  },
+  {
     id: "iris-write-offered",
     guard: "Writes are offered only to a person who may submit work",
     file: "apps/api/dist/chat.js",

@@ -137,10 +137,13 @@ type Sent =
   | { outcome: "done"; result: { identifier: string | null; url: string | null } }
   | { outcome: "absent" }
   | { outcome: "refused"; reason: AppCallRefusal; keyRefused?: true }
-  | { outcome: "unknown" };
+  | { outcome: "unknown" }
+  // Linear answered a write with errors: most likely not made, settled by reading it back.
+  | { outcome: "failed"; reason: AppCallRefusal };
 
-// One Linear request. A mutation Linear answers with errors did not happen (it applies whole or
-// not at all); no answer, a server error or an unreadable one leaves the outcome unknown.
+// One Linear request. An answer with errors comes back as `absent` for the caller to settle: a
+// lookup found nothing, a read back stays unknown, a write is read back before it is refused. No
+// answer, a server error or an unreadable one leaves the outcome unknown.
 async function linear(
   fetchImpl: typeof fetch,
   key: string,
@@ -257,7 +260,7 @@ async function send(fetchImpl: typeof fetch, key: string, row: WriteRow): Promis
       },
     );
     if (!("data" in created))
-      return created.outcome === "absent" ? { outcome: "refused", reason: "unexpected" } : created;
+      return created.outcome === "absent" ? { outcome: "failed", reason: "unexpected" } : created;
     const issue = at(created.data, "issueCreate", "issue");
     return at(created.data, "issueCreate", "success") === true && issue
       ? made(at(issue, "identifier"), at(issue, "url"))
@@ -270,16 +273,17 @@ async function send(fetchImpl: typeof fetch, key: string, row: WriteRow): Promis
     { input: { id: row.id, issueId: input.issue, body: input.body } },
   );
   if (!("data" in posted))
-    return posted.outcome === "absent" ? { outcome: "refused", reason: "not_found" } : posted;
+    return posted.outcome === "absent" ? { outcome: "failed", reason: "not_found" } : posted;
   const comment = at(posted.data, "commentCreate", "comment");
   return at(posted.data, "commentCreate", "success") === true && comment
     ? made(at(comment, "issue", "identifier"), at(comment, "url"))
     : { outcome: "unknown" };
 }
 
+type Settled = Exclude<Sent, { outcome: "absent" | "failed" }>;
 const decided = "decided_at=coalesce(decided_at, greatest(clock_timestamp(), created_at))";
 // The App call row's outcome for a send, in the words project_app_calls keeps.
-const callOutcome = (sent: Exclude<Sent, { outcome: "absent" }>) =>
+const callOutcome = (sent: Settled) =>
   sent.outcome === "done"
     ? "ok"
     : sent.outcome === "unknown"
@@ -402,14 +406,29 @@ export async function decideWrite(
       ? await send(fetchImpl, key, row)
       : { outcome: "refused", reason: "limit_reached" };
   }
-  const final: Exclude<Sent, { outcome: "absent" }> =
-    sent.outcome === "absent" ? { outcome: "refused", reason: "unexpected" } : sent;
+  // A write Linear answered with errors (even beside partial data) is refused only once a read
+  // back proves it absent; otherwise it stays unknown, to be checked again.
+  let keyRefused = sent.outcome === "refused" && sent.keyRefused === true;
+  if (sent.outcome === "failed") {
+    const back = await readBack(fetchImpl, key, operation, row.id);
+    keyRefused = back.outcome === "refused" && back.keyRefused === true;
+    sent =
+      back.outcome === "absent"
+        ? { outcome: "refused", reason: sent.reason }
+        : back.outcome === "refused"
+          ? { outcome: "unknown" }
+          : back;
+  }
+  const final: Settled =
+    sent.outcome === "absent" || sent.outcome === "failed"
+      ? { outcome: "refused", reason: "unexpected" }
+      : sent;
   const write = await inTransaction(pool, async (c) => {
     await c.query(
       "UPDATE project_app_calls SET outcome=$2, ended_at=greatest(clock_timestamp(), started_at) WHERE id=$1",
       [callId, callOutcome(final)],
     );
-    if (final.outcome === "refused" && final.keyRefused)
+    if (keyRefused)
       await c.query(
         `UPDATE project_apps SET refused_at=coalesce(refused_at, clock_timestamp())
          WHERE project_id=$1 AND app=$2 AND secret_ciphertext=$3`,

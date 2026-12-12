@@ -524,3 +524,45 @@ it("APP-WRITE-10 a refused read back keeps the write unknown; after its last sen
   expect(mutations()).toEqual([]);
   expect((await byId(absent)).sends).toBe(5);
 });
+
+it("APP-WRITE-11 a write Linear answers with errors is refused only once a read back proves it absent", async () => {
+  // Errors beside partial data that says it was made: the read back finds it.
+  const partial = await proposed();
+  answer = (body) =>
+    body.query.includes("issueCreate")
+      ? Response.json({
+          data: { issueCreate: { success: true, issue: null } },
+          errors: [{ message: "Internal error", extensions: { code: "INTERNAL_SERVER_ERROR" } }],
+        })
+      : body.query.includes("issues(")
+        ? Response.json({ data: { issues: { nodes: [{ identifier: "ENG-60", url: null }] } } })
+        : linear(body);
+  expect((await decide(partial))?.write).toMatchObject({
+    state: "done",
+    result: { identifier: "ENG-60" },
+  });
+  expect(mutations()).toHaveLength(1);
+  // A comment on an issue Linear does not know: absent once read back, so refused as not found.
+  const comment = await proposed("linear.addComment", { issue: "ENG-404", body: "Bonjour" });
+  sent = [];
+  answer = (body) =>
+    body.query.includes("commentCreate")
+      ? Response.json({ errors: [{ message: "Entity not found: Issue" }] })
+      : linear(body);
+  expect((await decide(comment))?.write).toMatchObject({ state: "refused", reason: "not_found" });
+  expect(sent.map(({ body }) => body.query.split(" ")[0])).toEqual(["mutation", "query"]);
+  // Errors, then a read back that is refused: it stays unknown, and the key is marked.
+  const refusedBack = await proposed();
+  answer = (body) =>
+    body.query.includes("issueCreate")
+      ? Response.json({ errors: [{ message: "Internal error" }] })
+      : body.query.includes("issues(")
+        ? new Response("", { status: 401 })
+        : linear(body);
+  expect((await decide(refusedBack))?.write.state).toBe("unknown");
+  expect(
+    (await pool.query("SELECT refused_at FROM project_apps WHERE project_id=$1", [P.a])).rows[0]
+      ?.refused_at,
+  ).not.toBeNull();
+  await connect();
+});
