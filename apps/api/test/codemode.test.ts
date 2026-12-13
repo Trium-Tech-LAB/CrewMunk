@@ -3,7 +3,7 @@
 // read a secret, write, connect or start a process; time, memory, calls and output are bounded;
 // a stop ends it at once. No database, App or model: `call` is a stand-in.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AppCallResult } from "@crewmunk/contracts";
@@ -60,7 +60,9 @@ describe("Code Mode sandbox (P3 lot C)", () => {
   });
 
   it("CODEMODE-03 the child holds no credential and cannot read a secret, write, connect or spawn", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "codemode-probe-"));
+    // The real path: under macOS the temporary folder sits behind a link (/var -> /private/var),
+    // which Node's permission model refuses to follow when it resolves the probe.
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "codemode-probe-")));
     const secretFile = path.join(dir, "model-secrets.key");
     writeFileSync(secretFile, SECRET, { mode: 0o600 });
     const probe = path.join(dir, "probe.mjs");
@@ -115,6 +117,10 @@ describe("Code Mode sandbox (P3 lot C)", () => {
     // Before Node 25 the permission model left the network open: no sandbox there.
     expect(codeModeCommand("24.22.1")).toBeUndefined();
     expect(codeModeCommand("26.14.0")).toEqual(command);
+    // The child starts from real paths only, so a link in the install path is never resolved
+    // under the permission model.
+    expect(command.file).toBe(realpathSync(command.file));
+    expect(new URL(command.entry).pathname).toBe(realpathSync(new URL(command.entry)));
   });
 
   it("CODEMODE-04 a script that never ends stops at its time, one that grows stops at its memory", async () => {
