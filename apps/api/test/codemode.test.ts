@@ -95,6 +95,10 @@ describe("Code Mode sandbox (P3 lot C)", () => {
         encoding: "utf8",
       });
       const out = JSON.parse(result.stdout);
+      // On macOS, Node's own start (CoreFoundation) sets __CF_USER_TEXT_ENCODING, a text-encoding
+      // code and uid, even under an empty environment; it is the only name tolerated, there only.
+      if (process.platform === "darwin")
+        out.env = out.env.filter((name: string) => name !== "__CF_USER_TEXT_ENCODING");
       expect(out).toEqual({
         read: "ERR_ACCESS_DENIED",
         write: "ERR_ACCESS_DENIED",
