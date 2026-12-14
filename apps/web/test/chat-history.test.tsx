@@ -1,7 +1,12 @@
 // M2 lot 3, red first (D32 long threads): Chat searches the full history on the server, scoped to
 // this conversation or all of them, past the first 50 results; a result older than the loaded
 // page opens in a window around it; Iris's summary of older turns shows as its own marked record.
-import type { ChatConversationDto, ChatMessageDto, ChatSearchResponse } from "@crewmunk/contracts";
+import {
+  type ChatConversationDto,
+  ChatConversationQuerySchema,
+  type ChatMessageDto,
+  type ChatSearchResponse,
+} from "@crewmunk/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import {
@@ -319,9 +324,8 @@ test("IRIS-WEB-SCHED-02 a send that lands after an unseen scheduled message does
     iris: { mode: "model" as const, model: "deepseek-v4.1-flash", refusal: null },
     summary: null,
   };
-  expect(readOnFrom(shown.messages)).toBe(47);
-  expect(readOnFrom([message(46), message(47)])).toBe(47);
-  expect(readOnFrom([])).toBe(0);
+  expect(readOnFrom(shown.messages)).toEqual({ after: 47 });
+  expect(readOnFrom([message(46), message(47)])).toEqual({ after: 47 });
   const read = [
     message(48, { role: "schedule", text: "Arroser les plantes.", dueAt: stamp }),
     message(49),
@@ -329,5 +333,13 @@ test("IRIS-WEB-SCHED-02 a send that lands after an unseen scheduled message does
   ];
   const next = withNewMessages(shown, { messages: read, hasLater: false });
   expect(next.messages.map((m) => m.sequence)).toEqual([46, 47, 48, 49, 50]);
-  expect(readOnFrom(next.messages)).toBe(50);
+  expect(readOnFrom(next.messages)).toEqual({ after: 50 });
+});
+
+test("IRIS-WEB-SCHED-03 an empty main thread reads its newest page, a query the API takes", () => {
+  // No `after=0`: the API refuses it, and the first scheduled message would never show.
+  expect(readOnFrom([])).toEqual({});
+  for (const page of [readOnFrom([]), readOnFrom([message(1)])])
+    expect(ChatConversationQuerySchema.safeParse(page).success, JSON.stringify(page)).toBe(true);
+  expect(ChatConversationQuerySchema.safeParse({ after: 0 }).success).toBe(false);
 });

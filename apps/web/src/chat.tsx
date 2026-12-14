@@ -105,15 +105,17 @@ export function withSettledWrites(old: Thread, read: ChatMessageDto[]) {
 // person's main thread while it may be open: its end is read again now and then.
 export const SCHEDULED_RECHECK_MS = 30_000;
 /**
- * Where to read on from: the last message of the loaded run with no gap. A send adds its own
- * message and reply at once, so a message posted just before them is not loaded yet; reading on
- * from the gap's start fetches it.
+ * The page to read on with: after the last message of the loaded run with no gap. A send adds its
+ * own message and reply at once, so a message posted just before them is not loaded yet; reading
+ * on from the gap's start fetches it. An empty thread reads its newest page (no cursor: the API
+ * takes no `after=0`).
  */
-export function readOnFrom(messages: { sequence: number }[]) {
+export function readOnFrom(messages: { sequence: number }[]): { after?: number } {
   for (let i = 0; i + 1 < messages.length; i++)
     if ((messages[i + 1]?.sequence ?? 0) !== (messages[i]?.sequence ?? 0) + 1)
-      return messages[i]?.sequence ?? 0;
-  return messages.at(-1)?.sequence ?? 0;
+      return { after: messages[i]?.sequence ?? 0 };
+  const last = messages.at(-1);
+  return last ? { after: last.sequence } : {};
 }
 /** The thread with the messages read after that point, known ids kept once, in order. */
 export function withNewMessages(
@@ -286,12 +288,12 @@ export function ChatScreen({
   // The main thread, open at its end, picks up what a schedule posted: quietly, a failed read
   // waits for the next one.
   const atEnd = thread !== null && !thread.hasLater && threadId === mainId;
-  const last = thread ? readOnFrom(thread.messages) : 0;
+  const last = thread ? readOnFrom(thread.messages).after : undefined;
   useEffect(() => {
     if (!threadId || !atEnd) return;
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      scope.client.conversation(threadId, { after: last }).then(
+      scope.client.conversation(threadId, last === undefined ? {} : { after: last }).then(
         (next) => {
           if (scope.controller.signal.aborted) return;
           setThread((old) =>
