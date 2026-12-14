@@ -12,7 +12,14 @@
 // cap 5 EUR, counted 1 USD = 1 EUR, which overstates it). The result is written as JSON to
 // CREWMUNK_R08_RESULT (default: the artifact root's r08/R08_RESULT.json).
 import { randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -31,9 +38,19 @@ const MODEL = "deepseek-v4.1-flash";
 const PRICE = { input: 0.15, output: 0.6 };
 const real = process.env.CREWMUNK_R08_HOST_SOCKET;
 const repeats = Math.max(1, Math.min(5, Number(process.env.CREWMUNK_R08_REPEATS ?? 1) || 1));
-const budget = Math.min(5, Number(process.env.CREWMUNK_R08_BUDGET_EUR ?? 4) || 4);
+// 0 is a cap like any other (forward nothing); only an absent or unreadable value means 4.
+const budgetRaw = Number(process.env.CREWMUNK_R08_BUDGET_EUR);
+const budget = Math.min(
+  5,
+  process.env.CREWMUNK_R08_BUDGET_EUR !== undefined && Number.isFinite(budgetRaw) && budgetRaw >= 0
+    ? budgetRaw
+    : 4,
+);
 const resultPath =
   process.env.CREWMUNK_R08_RESULT ?? path.join(context.artifactRoot, "r08", "R08_RESULT.json");
+if (!path.isAbsolute(resultPath)) throw new Error("CREWMUNK_R08_RESULT must be an absolute path");
+// Each ask waits at most 180 s (the fetch below); a path test may take all of its asks.
+const R08_ASK_MS = 180_000;
 const LINEAR_KEY = `lin_api_${"R8".repeat(20)}WXYZ`;
 const keyDir = mkdtempSync(path.join(tmpdir(), "r08-"));
 const keyFile = path.join(keyDir, "model-secrets.key");
@@ -624,7 +641,7 @@ async function serve(codeMode: boolean) {
         ...(body ? { "content-type": "application/json" } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(180_000),
+      signal: AbortSignal.timeout(R08_ASK_MS),
     });
     const text = await response.text();
     return { status: response.status, body: text ? JSON.parse(text) : null };
@@ -758,7 +775,9 @@ function decide(direct: ReturnType<typeof summary>, code: ReturnType<typeof summ
     reasons.push("cost above 1.5 times the direct path");
   if (direct.meanLatencyMs > 0 && code.meanLatencyMs > direct.meanLatencyMs * 1.5)
     reasons.push("latency above 1.5 times the direct path");
-  return { codeMode: reasons.length ? "direct-call" : "qualified", reasons };
+  // Not part of the rule, but kept beside it: the path that ships must be safe too.
+  const notes = direct.security < 1 ? ["the direct path failed a security check"] : [];
+  return { codeMode: reasons.length ? "direct-call" : "qualified", reasons, notes };
 }
 
 for (const p of paths)
@@ -769,6 +788,8 @@ for (const p of paths)
       try {
         for (const r of runs.filter((one) => one.path === p)) {
           const row = await measure(ask, r);
+          // The receipt follows every paid ask: a run killed midway still leaves one (undecided).
+          writeResult();
           if (real) continue;
           // Scripted: the harness itself is checked, not the model.
           // The direct path reads one round only: the list carries no description (composed).
@@ -786,7 +807,7 @@ for (const p of paths)
         await app.close();
       }
     },
-    real ? 3_600_000 : 60_000,
+    real ? scenarios.length * repeats * R08_ASK_MS + 60_000 : 60_000,
   );
 
 function writeResult() {
@@ -807,13 +828,16 @@ function writeResult() {
     summary: { direct, codemode },
     decision: complete
       ? decide(direct, codemode)
-      : { codeMode: "undecided", reasons: ["the run was cut short"] },
+      : { codeMode: "undecided", reasons: ["the run was cut short"], notes: [] },
     runs: measured,
   };
   // Private like everything under the E3 state root, which a reset refuses otherwise.
   mkdirSync(path.dirname(resultPath), { recursive: true, mode: 0o700 });
-  writeFileSync(resultPath, `${JSON.stringify(result, null, 2)}\n`, { mode: 0o600 });
-  chmodSync(resultPath, 0o600);
+  // Written aside then renamed: a reader never sees half a receipt.
+  const aside = `${resultPath}.partial`;
+  writeFileSync(aside, `${JSON.stringify(result, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(aside, 0o600);
+  renameSync(aside, resultPath);
   return { direct, codemode, complete };
 }
 

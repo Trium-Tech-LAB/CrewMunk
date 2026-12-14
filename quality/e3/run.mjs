@@ -76,6 +76,10 @@ export function browserChildReceipts(stateRoot) {
       return { ...value, gone };
     });
 }
+// Same reading as quality/e3/r08.integration.test.ts: 1 to 5, default 1.
+const r08Repeats = () =>
+  Math.max(1, Math.min(5, Number(process.env.CREWMUNK_R08_REPEATS ?? 1) || 1));
+
 function assertBrowserChildrenStopped(children) {
   if (children.some((child) => !child.gone))
     throw new Error("Un processus API QA possédé reste actif.");
@@ -506,11 +510,12 @@ export async function runRecipe(
               ...(filter ? ["-t", filter] : []),
             ],
             e3Environment("tests", context, contextPath),
-            // The measured R08 run waits on a real model: up to an hour, under its own spend cap.
+            // The measured R08 run waits on a real model, under its own spend cap: above the sum
+            // of its path tests (2 paths x 6 scenarios x repeats x 180 s per ask) plus 10 min.
             {
               timeoutMs:
                 config === "r08.vitest.config.ts" && process.env.CREWMUNK_R08_HOST_SOCKET
-                  ? 3_900_000
+                  ? 2 * 6 * r08Repeats() * 180_000 + 600_000
                   : 300000,
             },
           );
