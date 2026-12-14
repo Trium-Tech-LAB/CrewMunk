@@ -278,9 +278,12 @@ async function admitSummary(
   const decision = await irisDecision(client, route, project, true);
   if ("refusal" in decision) return null;
   const turns = await client.query(
-    "SELECT sequence,role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND sequence<=$3 AND role<>'schedule' ORDER BY sequence DESC LIMIT $4",
+    // P3 lot F: reminders come too, as places in the range; irisSummaryBody leaves out their words.
+    "SELECT sequence,role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND sequence<=$3 ORDER BY sequence DESC LIMIT $4",
     [conversationId, coveredTo, cut, IRIS_SUMMARY_TURNS],
   );
+  // Only reminders since the last summary: nothing for Iris to summarize, so no call.
+  if (!turns.rows.some((row) => row.role !== "schedule")) return null;
   const { body, ...range } = irisSummaryBody(
     await projectFacts(client, project),
     summaryOf(previous),

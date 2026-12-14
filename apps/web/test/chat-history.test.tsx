@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   SCHEDULED_RECHECK_MS,
   WRITE_RECHECK_MS,
+  readOnFrom,
   searchConversation,
   sendingAround,
   threadAfterSend,
@@ -301,4 +302,32 @@ test("IRIS-WEB-SCHED-01 an open main thread takes in what a schedule posted afte
   expect(withNewMessages(shown, { messages: [], hasLater: false })).toBe(shown);
   const window = { ...shown, hasLater: true };
   expect(withNewMessages(window, { messages: posted, hasLater: false })).toBe(window);
+});
+
+test("IRIS-WEB-SCHED-02 a send that lands after an unseen scheduled message does not skip it", () => {
+  // 48 was posted by a schedule; the person's send added 49 and 50 before the next read.
+  const shown = {
+    conversation: main,
+    messages: [
+      message(46),
+      message(47, { role: "iris" }),
+      message(49),
+      message(50, { role: "iris" }),
+    ],
+    hasEarlier: false,
+    hasLater: false,
+    iris: { mode: "model" as const, model: "deepseek-v4.1-flash", refusal: null },
+    summary: null,
+  };
+  expect(readOnFrom(shown.messages)).toBe(47);
+  expect(readOnFrom([message(46), message(47)])).toBe(47);
+  expect(readOnFrom([])).toBe(0);
+  const read = [
+    message(48, { role: "schedule", text: "Arroser les plantes.", dueAt: stamp }),
+    message(49),
+    message(50, { role: "iris" }),
+  ];
+  const next = withNewMessages(shown, { messages: read, hasLater: false });
+  expect(next.messages.map((m) => m.sequence)).toEqual([46, 47, 48, 49, 50]);
+  expect(readOnFrom(next.messages)).toBe(50);
 });
