@@ -4,7 +4,7 @@ import {
   VaultResponseSchema,
   tolerant,
 } from "@crewmunk/contracts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, requestJson } from "./api";
 import { t } from "./i18n";
 import type { SettingsPane } from "./settings-layer";
@@ -96,6 +96,30 @@ export function VaultReport({ data }: { data: VaultResponse }) {
   );
 }
 
+/**
+ * Calls `shown` each time the element comes into view. Every Settings section stays mounted, so
+ * the Vault reads again when it is shown after a change in Models or Iris (or by someone else);
+ * where nothing can tell (no IntersectionObserver), it reads once.
+ */
+export function onEachShowing(
+  element: Element,
+  shown: () => void,
+  Observer: typeof IntersectionObserver | undefined = globalThis.IntersectionObserver,
+) {
+  if (!Observer) {
+    shown();
+    return () => {};
+  }
+  let visible = false;
+  const observer = new Observer((entries) => {
+    const now = entries.at(-1)?.isIntersecting ?? visible;
+    if (now && !visible) shown();
+    visible = now;
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
 export function VaultSettings({
   projectId,
   onFailure,
@@ -105,7 +129,14 @@ export function VaultSettings({
 }) {
   const [data, setData] = useState<VaultResponse>();
   const [problem, setProblem] = useState("");
+  const [showings, setShowings] = useState(0);
+  const here = useRef<HTMLDivElement>(null);
+  useEffect(
+    () => (here.current ? onEachShowing(here.current, () => setShowings((n) => n + 1)) : undefined),
+    [],
+  );
   useEffect(() => {
+    if (!showings) return;
     const reading = new AbortController();
     requestJson(
       `/api/e3/projects/${encodeURIComponent(projectId)}/vault`,
@@ -114,21 +145,33 @@ export function VaultSettings({
       "GET",
       undefined,
       E3ErrorResponseSchema,
-    ).then(setData, (cause) => {
-      if (reading.signal.aborted) return;
-      // A lost session leaves, as every Settings section does; an older server has no Vault.
-      if (cause instanceof ApiError && cause.status === 401) onFailure(cause);
-      else setProblem(cause instanceof ApiError ? cause.message : t("error.UNAVAILABLE"));
-    });
+    ).then(
+      (answer) => {
+        setData(answer);
+        setProblem("");
+      },
+      (cause) => {
+        if (reading.signal.aborted) return;
+        // A lost session leaves, as every Settings section does; an older server has no Vault.
+        if (cause instanceof ApiError && cause.status === 401) onFailure(cause);
+        else setProblem(cause instanceof ApiError ? cause.message : t("error.UNAVAILABLE"));
+      },
+    );
     return () => reading.abort();
-  }, [projectId, onFailure]);
-  if (data) return <VaultReport data={data} />;
-  return problem ? (
-    <p role="alert" className="error">
-      {problem}
-    </p>
-  ) : (
-    <output className="hint">{t("vault.loading")}</output>
+  }, [projectId, onFailure, showings]);
+  return (
+    <div ref={here}>
+      {problem && (
+        <p role="alert" className="error">
+          {problem}
+        </p>
+      )}
+      {data ? (
+        <VaultReport data={data} />
+      ) : (
+        !problem && <output className="hint">{t("vault.loading")}</output>
+      )}
+    </div>
   );
 }
 

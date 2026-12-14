@@ -5,7 +5,7 @@ import { VaultResponseSchema } from "@crewmunk/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Locale, t } from "../src/i18n";
-import { VaultReport, vaultPane } from "../src/settings-vault";
+import { VaultReport, onEachShowing, vaultPane } from "../src/settings-vault";
 
 const lang = (value: Locale) => vi.stubGlobal("document", { documentElement: { lang: value } });
 afterEach(() => vi.unstubAllGlobals());
@@ -86,4 +86,38 @@ test("VAULT-WEB-03 the contract refuses a key, a hint or a key id in the answer"
   lang("fr");
   const pane = vaultPane("p1", () => {});
   expect([pane.id, pane.icon, pane.label]).toEqual(["vault", "lock", "Coffre"]);
+});
+
+test("VAULT-WEB-04 the Vault reads again each time it comes into view, once where nothing tells", () => {
+  // Every Settings section stays mounted: a change in Models or Iris shows when the Vault is next seen.
+  let report: (entries: { isIntersecting: boolean }[]) => void = () => {};
+  let disconnected = false;
+  class Observer {
+    constructor(callback: typeof report) {
+      report = callback;
+    }
+    observe() {}
+    disconnect() {
+      disconnected = true;
+    }
+  }
+  const shown = vi.fn();
+  const stop = onEachShowing(
+    {} as Element,
+    shown,
+    Observer as unknown as typeof IntersectionObserver,
+  );
+  report([{ isIntersecting: false }]);
+  expect(shown).toHaveBeenCalledTimes(0);
+  report([{ isIntersecting: true }]);
+  report([{ isIntersecting: true }]);
+  expect(shown).toHaveBeenCalledTimes(1);
+  report([{ isIntersecting: false }]);
+  report([{ isIntersecting: true }]);
+  expect(shown).toHaveBeenCalledTimes(2);
+  stop();
+  expect(disconnected).toBe(true);
+  const once = vi.fn();
+  onEachShowing({} as Element, once, undefined);
+  expect(once).toHaveBeenCalledTimes(1);
 });
