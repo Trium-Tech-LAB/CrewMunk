@@ -433,6 +433,31 @@ it("SCHED-12 changing only a reminder's words keeps the occurrence already due",
   expect((await stored(made.id)).next_run_at.getTime()).toBeGreaterThan(Date.now());
 });
 
+it("SCHED-13 on a restored copy, a reminder whose owner awaits reconfirmation stays due", async () => {
+  const made = await create("a", P.a, { text: "Appeler le notaire." });
+  await due(made.id, 10_000);
+  const pending = (await stored(made.id)).next_run_at.getTime();
+  await pool.query(
+    "INSERT INTO restore_reauthorizations(user_id,quarantine_backup_id) VALUES($1,gen_random_uuid())",
+    [ids.a.id],
+  );
+  try {
+    await runDueSchedules(pool);
+    const row = await stored(made.id);
+    expect(row).toMatchObject({ state: "active", last_run_at: null });
+    expect(row.next_run_at.getTime()).toBe(pending);
+    expect(await runs(made.id)).toEqual([]);
+  } finally {
+    await pool.query("DELETE FROM restore_reauthorizations WHERE user_id=$1", [ids.a.id]);
+  }
+  // Once reconfirmed, the occurrence it kept is posted.
+  await runDueSchedules(pool);
+  expect((await runs(made.id)).map((r) => r.outcome)).toEqual(["posted"]);
+  expect((await reminders("a", P.a)).filter((m) => m.text === "Appeler le notaire.")).toHaveLength(
+    1,
+  );
+});
+
 it("SCHED-11 a schedule whose run fails holds back none of those due after it", async () => {
   const broken = await create("e", P.a, { text: "Rappel abîmé." });
   const healthy = await create("e", P.a, { text: "Rappel sain." });

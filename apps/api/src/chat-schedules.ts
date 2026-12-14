@@ -22,6 +22,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { type AccessControl, E1Error } from "./access.js";
 import { type Row, ensureMain } from "./chat-records.js";
 import { MAX_MESSAGES, type ScheduledTurn, type ScheduledTurns } from "./chat.js";
+import { restoreClearanceColumns } from "./restore-continuity.js";
 import { inTransaction } from "./workflow/app-gateway.js";
 import { authority } from "./workflow/data.js";
 import { hashText, storageText } from "./workshop/data.js";
@@ -289,7 +290,7 @@ export async function runDueSchedules(
 ) {
   let ran = 0;
   // A schedule whose run fails is rolled back alone and left for the next look, so it never
-  // holds back the others due after it.
+  // holds back the others due after it; so is one whose owner is not cleared yet.
   const failed: string[] = [];
   while (ran < limit) {
     let turn: ScheduledTurn | undefined;
@@ -305,6 +306,15 @@ export async function runDueSchedules(
       ).rows[0] as Row | undefined;
       if (!due) return false;
       current = due.id as string;
+      // COLLAB19: on a restored copy, nothing runs on rights the operator has not reconfirmed
+      // (the session gate's check). The occurrence stays due, untouched, until they are.
+      const clearance = (
+        await client.query(`SELECT ${restoreClearanceColumns("$1")}`, [due.owner_id])
+      ).rows[0];
+      if (clearance.restore_quarantined || clearance.restore_pending) {
+        failed.push(current);
+        return "held";
+      }
       ({ turn } = await runOccurrence(
         client,
         due,
@@ -320,6 +330,7 @@ export async function runDueSchedules(
       return true;
     });
     if (!found) break;
+    if (found === "held") continue;
     // A call that fails is settled by Chat's own rules (a reserved one becomes unknown later);
     // the other schedules still run.
     if (turn && turns) await turns.run(turn).catch(onError);
