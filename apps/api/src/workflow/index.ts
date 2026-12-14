@@ -58,6 +58,9 @@ export interface E3Options {
   // P3: how the API reaches the outside Apps' fixed addresses; tests pass a fake that answers for
   // them. Unset in every server: the real `fetch`.
   appFetch?: typeof fetch;
+  // P3 lot E (R08): false turns Code Mode off, so Iris reads by direct typed calls only. Unset in
+  // every server.
+  codeMode?: false;
 }
 const roleLabels = {
   product: "Pilotage produit",

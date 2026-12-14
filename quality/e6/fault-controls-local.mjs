@@ -5066,6 +5066,20 @@ const controls = [
     expect: /USAGE-G-01 Usage counts each App's reads/,
   },
   // ---- P3 lot G, Vault and Usage (end) ----
+  // ---- P3 lot E, R08 comparison ----
+  {
+    id: "r08-direct-path",
+    guard: "The R08 direct server offers READ lines, never a script",
+    file: "apps/api/dist/app.js",
+    find: "e3?.codeMode === false ? null : undefined",
+    replace: "undefined",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "r08.vitest.config.ts",
+    },
+    expect: /R08-direct asks every scenario/,
+  },
+  // ---- P3 lot E, R08 comparison (end) ----
 ];
 
 // Before the build and the preflight: the schedule's self-check reads the controls from here.

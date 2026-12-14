@@ -653,8 +653,10 @@ export function registerChat(
   // P3 lot B: where the App gateway sends; tests give a stand-in (E3Options.appFetch).
   appFetch: typeof fetch = fetch,
   // P3 lot C: the Code Mode sandbox, where its package is installed; tests may leave it out.
-  codeMode: CodeMode | undefined = createCodeMode(),
+  // P3 lot E: null turns it off, so R08 can compare direct typed calls with Code Mode.
+  sandbox: CodeMode | null | undefined = createCodeMode(),
 ): ScheduledTurns {
+  const codeMode = sandbox ?? undefined;
   const prefix = "/api/chat/projects/:projectId";
   const gateway = createAppGateway(pool, appFetch, secrets);
   // D32 personal memory learns only where the server turns it on, in a project Iris answers in.

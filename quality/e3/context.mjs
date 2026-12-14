@@ -159,6 +159,17 @@ export function e3Environment(role, context, contextPath, inherited = process.en
       CREWMUNK_WEB_ORIGIN: context.webOrigin,
       PLAYWRIGHT_BROWSERS_PATH: path.join(ROOT, ".cache/ms-playwright"),
       PLAYWRIGHT_NO_COPY_PROMPT: "1",
+      // P3 lot E: the measured R08 run (r08.integration.test.ts); unset, it runs scripted.
+      ...Object.fromEntries(
+        [
+          "CREWMUNK_R08_HOST_SOCKET",
+          "CREWMUNK_R08_REPEATS",
+          "CREWMUNK_R08_BUDGET_EUR",
+          "CREWMUNK_R08_RESULT",
+        ]
+          .filter((name) => inherited[name] !== undefined)
+          .map((name) => [name, inherited[name]]),
+      ),
     };
   throw new Error("Rôle E3 invalide.");
 }

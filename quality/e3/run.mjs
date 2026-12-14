@@ -466,6 +466,9 @@ export async function runRecipe(
           "schedules.vitest.config.ts",
           // P3 lot B: Iris reads a connected App; its own organisation, Go account and fake host.
           "iris-reads.vitest.config.ts",
+          // P3 lot E (R08): direct calls and Code Mode on the same questions; its own
+          // organisation, a stand-in Linear and a scripted relay (no model, no spend).
+          "r08.vitest.config.ts",
           // D70 lot 5: Iris through a connected account; it provisions under the drain too.
           "iris-account.vitest.config.ts",
           "fixture.vitest.config.ts",
@@ -503,7 +506,13 @@ export async function runRecipe(
               ...(filter ? ["-t", filter] : []),
             ],
             e3Environment("tests", context, contextPath),
-            { timeoutMs: 300000 },
+            // The measured R08 run waits on a real model: up to an hour, under its own spend cap.
+            {
+              timeoutMs:
+                config === "r08.vitest.config.ts" && process.env.CREWMUNK_R08_HOST_SOCKET
+                  ? 3_900_000
+                  : 300000,
+            },
           );
           code = result.code;
           if (code !== 0) break;
