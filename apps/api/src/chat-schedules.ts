@@ -449,11 +449,22 @@ export function registerSchedules(
     return own(request, projectId, async (client, ownerId) => {
       const row = await owned(client, projectId, ownerId, scheduleId);
       if (row.state === "ended") throw new WorkshopError("CONFLICT");
-      const cadence = body.cadence ?? ScheduleCadenceSchema.parse(row.cadence);
+      const stored = ScheduleCadenceSchema.parse(row.cadence);
+      const cadence = body.cadence ?? stored;
       const zone = body.timeZone ?? (row.time_zone as string);
       const state = body.state ?? (row.state as "active" | "paused");
-      // Resuming, or changing the time of an active reminder, starts again from now.
-      const next = state === "active" ? firstRun(cadence, zone, await dbNow(client)) : null;
+      // Resuming, or changing the time of an active reminder, starts again from now. Changing only
+      // its words keeps the occurrence already due, which the runner may not have reached yet.
+      const sameTime =
+        row.state === "active" &&
+        zone === row.time_zone &&
+        JSON.stringify(cadence) === JSON.stringify(stored);
+      const next =
+        state !== "active"
+          ? null
+          : sameTime
+            ? (row.next_run_at as Date)
+            : firstRun(cadence, zone, await dbNow(client));
       // A reminder paused for lost access says so until its owner resumes or pauses it.
       const reason = state === "paused" && body.state === undefined ? row.paused_reason : null;
       const updated = (

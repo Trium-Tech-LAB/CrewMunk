@@ -411,6 +411,28 @@ it("SCHED-10 a one-time reminder sent early still runs at its own time, then end
   expect((await reminders("e")).filter((m) => m.text === "Préparer la valise.")).toHaveLength(2);
 });
 
+it("SCHED-12 changing only a reminder's words keeps the occurrence already due", async () => {
+  const made = await create("e", P.a, { text: "Arroser les plantes." });
+  await due(made.id, 10_000);
+  const pending = (await stored(made.id)).next_run_at.getTime();
+  const edited = await call("e", "PATCH", route(P.a, `/${made.id}`), {
+    text: "Arroser les plantes du bureau.",
+  });
+  expect(edited.status, edited.text).toBe(200);
+  expect((await stored(made.id)).next_run_at.getTime()).toBe(pending);
+  await runDueSchedules(pool);
+  expect(
+    (await reminders("e")).filter((m) => m.text === "Arroser les plantes du bureau."),
+  ).toHaveLength(1);
+  // A new time starts again from now.
+  await due(made.id, 10_000);
+  const moved = await call("e", "PATCH", route(P.a, `/${made.id}`), {
+    cadence: { every: "day", time: "10:00" },
+  });
+  expect(moved.status, moved.text).toBe(200);
+  expect((await stored(made.id)).next_run_at.getTime()).toBeGreaterThan(Date.now());
+});
+
 it("SCHED-11 a schedule whose run fails holds back none of those due after it", async () => {
   const broken = await create("e", P.a, { text: "Rappel abîmé." });
   const healthy = await create("e", P.a, { text: "Rappel sain." });
