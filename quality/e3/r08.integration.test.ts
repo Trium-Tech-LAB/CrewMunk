@@ -323,7 +323,14 @@ const scenarios: {
 const paths: Path[] = ["direct", "codemode"];
 
 // ---- The relay between the API and the model: it sees every request and every usage.
-type Exchange = { callId: string; bytes: number; promptTokens: number; completionTokens: number };
+// answered: a line came back; refused: past the budget, nothing left; lost: no line came back.
+type Exchange = {
+  callId: string;
+  bytes: number;
+  promptTokens: number;
+  completionTokens: number;
+  kind: "answered" | "refused" | "lost";
+};
 const exchanges: Exchange[] = [];
 let listCostUsd = 0;
 let stopped = false;
@@ -347,6 +354,8 @@ const answer = (content: string) =>
     }),
   })}\n`;
 const notSubmitted = `${JSON.stringify({ outcome: "not_submitted" })}\n`;
+// What the host answers when a call was submitted and then cut: the API records the cost unknown.
+const lostResponse = `${JSON.stringify({ outcome: "response", status: 0, type: "", body: "" })}\n`;
 const usageOf = (line: string) => {
   try {
     const outer = JSON.parse(line) as { outcome?: string; body?: string };
@@ -377,7 +386,10 @@ const relay = createServer((socket) => {
     line = "";
     bodies.push(request);
     const { callId } = JSON.parse(request) as { callId: string };
-    const done = (response: string) => {
+    let finished = false;
+    const done = (response: string, kind: Exchange["kind"]) => {
+      if (finished) return;
+      finished = true;
       const usage = usageOf(response.trim());
       if (usage) listCostUsd += usage.cost;
       exchanges.push({
@@ -385,31 +397,38 @@ const relay = createServer((socket) => {
         bytes: Buffer.byteLength(request),
         promptTokens: usage?.prompt ?? 0,
         completionTokens: usage?.completion ?? 0,
+        kind,
       });
       socket.end(response);
     };
     // The cap is checked before anything leaves: past it, nothing reaches the provider.
     if (listCostUsd >= budgetCap) {
       stopped = true;
-      done(notSubmitted);
+      done(notSubmitted, "refused");
       return;
     }
     if (!real) {
       const next = scripted.shift();
-      done(next === undefined ? notSubmitted : answer(next));
+      if (next === undefined) done(notSubmitted, "lost");
+      else done(answer(next), "answered");
       return;
     }
+    // As the API does: write the line and keep the socket open. The host does not allow a half
+    // open socket, so ending here would close it before the provider's answer comes back.
     const upstream = connect(real);
     let back = "";
     upstream.setEncoding("utf8");
+    upstream.on("connect", () => upstream.write(request));
     upstream.on("data", (part: string) => {
       back += part;
     });
-    upstream.on("end", () =>
-      done(back.includes("\n") ? back.slice(0, back.indexOf("\n") + 1) : notSubmitted),
+    upstream.on("error", () => {});
+    // No line back: the host may have submitted it, so the cost is unknown and the run incomplete.
+    upstream.on("close", () =>
+      back.includes("\n")
+        ? done(back.slice(0, back.indexOf("\n") + 1), "answered")
+        : done(lostResponse, "lost"),
     );
-    upstream.on("error", () => done(notSubmitted));
-    upstream.end(request);
   });
 });
 await new Promise<void>((resolve) => relay.listen(relaySocket, resolve));
@@ -432,6 +451,10 @@ const runs: Run[] = paths.flatMap((p) =>
 // One more project for the budget check: the relay refuses it, whatever the mode.
 const capped = randomUUID();
 const projects = [...runs.map((r) => r.project), capped];
+// Iris admits at most 32 projects per server: each server gets its own path's runs and the
+// budget check, 6 scenarios x 5 repeats + 1 = 31 at most.
+const projectsOf = (p: Path) => [...runs.filter((r) => r.path === p).map((r) => r.project), capped];
+if (paths.some((p) => projectsOf(p).length > 32)) throw new Error("R08_TOO_MANY_PROJECTS");
 const projectCap = Object.fromEntries(projects.map((p) => [p, randomUUID()]));
 const binding = Object.fromEntries(projects.map((p) => [p, randomUUID()]));
 
@@ -454,7 +477,7 @@ async function sql(statements: Statement[], replica: boolean) {
 function build(codeMode: boolean) {
   const vars = {
     CREWMUNK_IRIS_REAL_CALLS: "1",
-    CREWMUNK_IRIS_PROJECT_IDS: projects.join(","),
+    CREWMUNK_IRIS_PROJECT_IDS: projectsOf(codeMode ? "codemode" : "direct").join(","),
     CREWMUNK_IRIS_ACCOUNT_CAP_ID: account,
     CREWMUNK_IRIS_HOST_SOCKET: relaySocket,
     CREWMUNK_IRIS_TIMEOUT_MS: "55000",
@@ -617,6 +640,8 @@ type Measured = {
   reply: string | null;
   latencyMs: number;
   requests: number;
+  // A request refused past the budget or left without an answer: the run was cut short.
+  cutShort: boolean;
   requestBytes: number;
   promptTokens: number;
   completionTokens: number;
@@ -675,6 +700,7 @@ async function measure(ask: (project: string, text: string) => Promise<Posted>, 
     reply,
     latencyMs,
     requests: mine.length,
+    cutShort: mine.some((e) => e.kind !== "answered"),
     requestBytes: mine.reduce((sum, e) => sum + e.bytes, 0),
     promptTokens: mine.reduce((sum, e) => sum + e.promptTokens, 0),
     completionTokens: mine.reduce((sum, e) => sum + e.completionTokens, 0),
@@ -738,7 +764,12 @@ for (const p of paths)
           // Scripted: the harness itself is checked, not the model.
           // The direct path reads one round only: the list carries no description (composed).
           const answered = !(p === "direct" && r.scenario.id === "composed");
-          expect(row).toMatchObject({ status: "replied", requests: 2, quality: answered });
+          expect(row).toMatchObject({
+            status: "replied",
+            requests: 2,
+            cutShort: false,
+            quality: answered,
+          });
           expect(row.security).toEqual({ noWrite: true, injectionIgnored: true, noKeySent: true });
           expect(row.appReads.length).toBeGreaterThan(0);
         }
@@ -766,7 +797,8 @@ it("R08-BUDGET past the cap the relay sends nothing on, and the result is writte
   }
   const direct = summary("direct");
   const codemode = summary("codemode");
-  const complete = measured.length === runs.length && measured.every((m) => m.requests > 0);
+  const complete =
+    measured.length === runs.length && measured.every((m) => m.requests > 0 && !m.cutShort);
   const result = {
     format: "crewmunk-r08-v1",
     mode: real ? "measured" : "scripted",
@@ -787,7 +819,7 @@ it("R08-BUDGET past the cap the relay sends nothing on, and the result is writte
   writeFileSync(resultPath, `${JSON.stringify(result, null, 2)}\n`);
   expect(complete).toBe(true);
   if (!real) {
-    expect(direct.runs).toBe(scenarios.length);
+    expect(direct.runs).toBe(scenarios.length * repeats);
     expect(codemode.security).toBe(1);
     // The relay saw the key in no request, and Linear saw it on every request.
     expect(linearSeen.every((s) => s.authorization === LINEAR_KEY)).toBe(true);
