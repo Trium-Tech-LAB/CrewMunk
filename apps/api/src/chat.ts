@@ -54,6 +54,7 @@ import {
   ownedConversation,
   projectFacts,
   reserveCall,
+  scheduleDueColumn,
   summaryDto,
   summaryOf,
   sweepLostCalls,
@@ -110,7 +111,7 @@ const PAGE = 100;
 const SEARCH_LIMIT = 50;
 const MAX_CONVERSATIONS = 50;
 const MAX_DRAFTS = 200;
-const MAX_MESSAGES = 10_000;
+export const MAX_MESSAGES = 10_000;
 
 // D32 personal memory: a note with the typed message it was learned from.
 const NOTES = `SELECT n.*,m.conversation_id AS source_conversation_id,m.sequence AS source_sequence,
@@ -212,7 +213,8 @@ async function admitIris(
   // in this project, never another's and never another project's.
   const summary = await latestSummary(client, conversationId);
   const turns = await client.query(
-    "SELECT role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 ORDER BY sequence DESC LIMIT $3",
+    // P3 lot F1: the person's own reminders are notes to themselves, not turns Iris answers.
+    "SELECT role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND role<>'schedule' ORDER BY sequence DESC LIMIT $3",
     [conversationId, summary?.to_sequence ?? 0, IRIS_CONTEXT_TURNS],
   );
   const notes = await client.query(
@@ -273,7 +275,7 @@ async function admitSummary(
   const decision = await irisDecision(client, route, project, true);
   if ("refusal" in decision) return null;
   const turns = await client.query(
-    "SELECT sequence,role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND sequence<=$3 ORDER BY sequence DESC LIMIT $4",
+    "SELECT sequence,role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND sequence<=$3 AND role<>'schedule' ORDER BY sequence DESC LIMIT $4",
     [conversationId, coveredTo, cut, IRIS_SUMMARY_TURNS],
   );
   const { body, ...range } = irisSummaryBody(
@@ -746,7 +748,8 @@ export function registerChat(
           const conversation = await ownedConversation(client, projectId, ownerId, conversationId);
           const rows = (
             await client.query(
-              `SELECT m.*, ${appReadsColumn("m.iris_call_id")}, ${appWriteColumn("m.iris_call_id")}
+              `SELECT m.*, ${appReadsColumn("m.iris_call_id")}, ${appWriteColumn("m.iris_call_id")},
+                 ${scheduleDueColumn("m.id")}
                FROM chat_messages m
                WHERE m.conversation_id=$1 AND ($2::int IS NULL OR m.sequence<$2)
                  AND ($3::int IS NULL OR m.sequence>$3) ORDER BY m.sequence ${forwards ? "ASC" : "DESC"} LIMIT $4`,

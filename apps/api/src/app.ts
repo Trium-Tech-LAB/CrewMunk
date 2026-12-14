@@ -4,6 +4,7 @@ import { assertDatabaseMigrationsCurrent } from "@crewmunk/db";
 import Fastify, { type FastifyInstance } from "fastify";
 import { E1Error } from "./access.js";
 import { type E1RuntimeConfig, clientIp } from "./auth.js";
+import { registerSchedules } from "./chat-schedules.js";
 import { registerChat } from "./chat.js";
 import { registerE1 } from "./e1.js";
 import { registerE6Stream } from "./e6-stream.js";
@@ -166,6 +167,8 @@ export function buildApp(
     registerProjectTestSettings(app, services.access);
     // D32: every mode (team, solo, staging) has the private Chat threads.
     registerChat(app, services.access, services.pool, iris, undefined, e3?.appFetch);
+    // P3 lot F1: the person's own reminders, run by this server while it runs.
+    registerSchedules(app, services.access, services.pool);
     if (!staging) {
       // Commit remote dispatch intents independently while the request transaction holds its authority locks.
       const publicationJournal = workflow && createRuntimeDatabase(options).pool;

@@ -18,9 +18,11 @@ import "./chat.css";
 /** One turn of the thread: the person's, or Iris's reply where a real model is on (M2 lot 2). */
 export type ChatTurnModel = {
   id: string;
-  role: "user" | "iris";
+  role: "user" | "iris" | "schedule";
   text: string;
   createdAt: string;
+  // P3 lot F1: when a reminder was due.
+  dueAt?: string;
   // P3 lot C: what an Iris reply read in the project's Apps first.
   reads?: ChatMessageDto["reads"];
   // P3 lot D: the write it proposed, as a card.
@@ -115,9 +117,12 @@ export const turnFrom = (message: ChatMessageDto): ChatTurnModel => ({
   createdAt: message.createdAt,
   ...(message.reads && { reads: message.reads }),
   ...(message.write && { write: message.write }),
+  ...(message.dueAt && { dueAt: message.dueAt }),
 });
 
 const day = (iso: string) => fmt.date(new Date(iso));
+const whoOf = (role: ChatMessageDto["role"]) =>
+  role === "iris" ? t("chat.iris") : role === "schedule" ? t("chat.reminder") : t("chat.you");
 const nameOf = (conversation: ChatConversationDto) =>
   conversation.isDefault ? t("chat.mainName") : conversation.title;
 
@@ -414,7 +419,7 @@ function SearchPopover({
                 >
                   <span className="label">
                     {t("chat.turnLabel", {
-                      who: message.role === "iris" ? t("chat.iris") : t("chat.you"),
+                      who: whoOf(message.role),
                       time: day(message.createdAt),
                     })}
                   </span>

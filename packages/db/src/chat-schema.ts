@@ -8,6 +8,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -83,7 +84,7 @@ export const chatMessages = pgTable(
       foreignColumns: [chatIrisCalls.id, chatIrisCalls.conversationId],
     }).onDelete("restrict"),
     check("chat_messages_sequence", sql`${t.sequence} >= 1`),
-    check("chat_messages_role", sql`${t.role} in ('user','iris')`),
+    check("chat_messages_role", sql`${t.role} in ('user','iris','schedule')`),
     check("chat_messages_iris_call", sql`(${t.role} = 'iris') = (${t.irisCallId} IS NOT NULL)`),
     check("chat_messages_text", sql`octet_length(${t.text}) between 1 and 32768`),
     check("chat_messages_hash", sql`${t.requestPayloadHash} ~ '^[0-9a-f]{64}$'`),
@@ -261,5 +262,69 @@ export const chatMemoryNotes = pgTable(
       foreignColumns: [chatMemoryState.projectId, chatMemoryState.ownerId],
     }).onDelete("restrict"),
     check("chat_memory_notes_text", sql`octet_length(${t.text}) between 1 and 280`),
+  ],
+);
+
+// P3 lot F1: a person's own reminders in a project, posted into their main thread at the chosen
+// time. The cadence is local to the person's zone; `next_run_at` is its next occurrence in UTC.
+export const chatSchedules = pgTable(
+  "chat_schedules",
+  {
+    id: uuid("id").primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    kind: text("kind").notNull(),
+    text: text("text").notNull(),
+    cadence: jsonb("cadence").notNull(),
+    timeZone: text("time_zone").notNull(),
+    state: text("state").notNull(),
+    pausedReason: text("paused_reason"),
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    createRequestKey: uuid("create_request_key").notNull(),
+    createPayloadHash: text("create_payload_hash").notNull(),
+    createdAt: time("created_at"),
+    updatedAt: time("updated_at"),
+  },
+  (t) => [
+    index("chat_schedules_owner_idx").on(t.projectId, t.ownerId, t.createdAt, t.id),
+    index("chat_schedules_due_idx").on(t.nextRunAt).where(sql`${t.state} = 'active'`),
+    uniqueIndex("chat_schedules_request_unique").on(t.projectId, t.ownerId, t.createRequestKey),
+    check("chat_schedules_kind", sql`${t.kind} = 'reminder'`),
+    check("chat_schedules_text", sql`octet_length(${t.text}) between 1 and 2000`),
+    check("chat_schedules_zone", sql`char_length(${t.timeZone}) between 1 and 64`),
+    check(
+      "chat_schedules_state",
+      sql`(${t.state} = 'active' AND ${t.nextRunAt} IS NOT NULL AND ${t.pausedReason} IS NULL) OR (${t.state} = 'paused' AND ${t.nextRunAt} IS NULL AND (${t.pausedReason} IS NULL OR ${t.pausedReason} = 'access_lost')) OR (${t.state} = 'ended' AND ${t.nextRunAt} IS NULL AND ${t.pausedReason} IS NULL)`,
+    ),
+    check("chat_schedules_hash", sql`${t.createPayloadHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+// One row per occurrence of a schedule: a due time is run at most once, whatever the restarts.
+export const chatScheduleRuns = pgTable(
+  "chat_schedule_runs",
+  {
+    id: uuid("id").primaryKey(),
+    scheduleId: uuid("schedule_id")
+      .notNull()
+      .references(() => chatSchedules.id, { onDelete: "restrict" }),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    outcome: text("outcome").notNull(),
+    reason: text("reason"),
+    messageId: uuid("message_id").references(() => chatMessages.id, { onDelete: "restrict" }),
+    createdAt: time("created_at"),
+  },
+  (t) => [
+    uniqueIndex("chat_schedule_runs_due_unique").on(t.scheduleId, t.dueAt),
+    uniqueIndex("chat_schedule_runs_message_unique").on(t.messageId),
+    check(
+      "chat_schedule_runs_outcome",
+      sql`(${t.outcome} = 'posted' AND ${t.messageId} IS NOT NULL AND ${t.reason} IS NULL) OR (${t.outcome} = 'skipped' AND ${t.messageId} IS NULL AND ${t.reason} in ('access_lost','thread_full'))`,
+    ),
   ],
 );

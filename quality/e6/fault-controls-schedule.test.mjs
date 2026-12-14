@@ -117,7 +117,8 @@ test("SCHED-06 a control that detects a hang is serial whatever its command", ()
 test("SCHED-07 exactly the controls read and confirmed to hang opt in to detectsHang", () => {
   assert.deepEqual(
     controls.filter((c) => c.detectsHang).map((c) => c.id),
-    ["go-pilot-driver-busy", "r1-brief-executor"],
+    // P3 lot C: a Code Mode script past its time limit hangs until the test's own timeout.
+    ["go-pilot-driver-busy", "r1-brief-executor", "codemode-time"],
   );
   assert.ok(controls.filter((c) => c.detectsHang).every((c) => !isConcurrent(c)));
 });

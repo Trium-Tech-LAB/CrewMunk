@@ -77,19 +77,20 @@ const placeholders = ["channels", "vault"] as const;
 
 test("the rail keeps work at the top and Settings at the foot, in the order of the mock", () => {
   // D46 L8: Architecture and Branches are tabs of Work, and Channels and Vault are hidden until
-  // they work (their addresses stay readable). Apps is back since P3 lot A, above Usage: seven
-  // entries, the same in solo.
-  const seven = [
+  // they work (their addresses stay readable). Apps is back since P3 lot A, above Usage, and
+  // Scheduled (P3 lot F1) closes the top group: eight entries, the same in solo.
+  const eight = [
     "nav-chat",
     "nav-area-requests",
     "nav-area-work",
     "nav-area-review",
+    "nav-area-scheduled",
     "nav-area-apps",
     "nav-area-usage",
     "nav-area-settings",
   ];
-  expect(ids(rail())).toEqual(seven);
-  expect(ids(rail({ solo: true }))).toEqual(seven);
+  expect(ids(rail())).toEqual(eight);
+  expect(ids(rail({ solo: true }))).toEqual(eight);
 });
 
 const three = [manager, other(1, "Site vitrine"), other(2, "Application mobile")];
@@ -193,6 +194,7 @@ test("each entry carries its icon and name in English and French", () => {
     ["nav-area-requests", "nav.requests"],
     ["nav-area-work", "nav.work"],
     ["nav-area-review", "nav.review"],
+    ["nav-area-scheduled", "nav.scheduled"],
     ["nav-area-apps", "nav.apps"],
     ["nav-area-usage", "nav.usage"],
     ["nav-area-settings", "nav.settings"],
@@ -208,7 +210,7 @@ test("each entry carries its icon and name in English and French", () => {
   lang("en");
   const html = rail();
   // One Lucide icon per entry and one for the open project, hidden from assistive technology (§8).
-  expect(html.match(/class="lucide [^"]*iris-icon"/g)).toHaveLength(8);
+  expect(html.match(/class="lucide [^"]*iris-icon"/g)).toHaveLength(9);
   expect(t("nav.settings")).toBe("Settings");
   expect(t("nav.work")).toBe("Work");
 });

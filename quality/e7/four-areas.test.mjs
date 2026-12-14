@@ -403,12 +403,13 @@ test("S6 · no temporary Project view: Requests, Review and Work each show their
     .locator("a[id^='nav-']")
     .evaluateAll((links) => links.map((link) => link.id));
   // D46 L8: Channels and Vault wait out of the rail, and the maps are tabs of Work. P3 lot A:
-  // Apps is back, first of the lower group.
+  // Apps is back, first of the lower group. P3 lot F: Scheduled closes the project's areas.
   const order = [
     "nav-chat",
     "nav-area-requests",
     "nav-area-work",
     "nav-area-review",
+    "nav-area-scheduled",
     "nav-area-apps",
     "nav-area-usage",
     "nav-area-settings",
@@ -1146,6 +1147,9 @@ test("L5 · the tab order runs through the rail: refresh, the project, its areas
     await expect(nav.locator(selector)).toBeFocused();
   }
   await nav.locator("#nav-area-review").focus();
+  // P3 lot F: Scheduled closes the project's areas.
+  await page.keyboard.press("Tab");
+  await expect(nav.locator("#nav-area-scheduled")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(nav.locator("#rail-create")).toBeFocused();
   // P3 lot A: Apps opens the lower group.
@@ -2266,7 +2270,7 @@ const tabsOf = (page) => page.getByRole("navigation", { name: "Vues du travail",
 const tabLinks = (page) => tabsOf(page).getByRole("link");
 const mapTitle = (page, name) => page.getByRole("heading", { name, level: 1, exact: true });
 
-test("L8 · the rail has seven entries, with no Channels, Vault, Architecture or Branches", async (context) => {
+test("L8 · the rail has eight entries, with no Channels, Vault, Architecture or Branches", async (context) => {
   const page = await open(context, web, { overrides: chatAnswers() });
   await onChat(page);
   await expect(railOf(page).locator("a[id^='nav-']")).toHaveText([
@@ -2274,6 +2278,7 @@ test("L8 · the rail has seven entries, with no Channels, Vault, Architecture or
     "Demandes",
     "Travail",
     /^Revue/,
+    "Planifié",
     "Apps",
     "Usage",
     "Paramètres",

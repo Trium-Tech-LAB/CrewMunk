@@ -1,5 +1,6 @@
 import type { ProjectDto } from "@crewmunk/contracts";
 import {
+  AlarmClock,
   ArrowLeft,
   Blocks,
   Brain,
@@ -51,6 +52,7 @@ const icons = {
   settings: SlidersHorizontal,
   usage: ChartColumn,
   apps: Blocks,
+  scheduled: AlarmClock,
   appearance: Palette,
   expert: FlaskConical,
   memory: Brain,
@@ -388,6 +390,15 @@ export function ProjectNavigation({
       current: inArea("review"),
       go: () => onArea("review"),
       count: needsYou,
+    },
+    // P3 lot F1: the person's own reminders (project-schedules.tsx).
+    {
+      id: "nav-area-scheduled",
+      label: t("nav.scheduled"),
+      icon: "scheduled",
+      locator: { area: "scheduled" },
+      current: area === "scheduled",
+      go: () => onArea("scheduled"),
     },
   ];
   // D46 L8: Channels and Vault ("Coming") are out of the rail until they work; they come back

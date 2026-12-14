@@ -211,6 +211,24 @@
   max-width: 92%;
   background: var(--accent-soft);
 }
+/* P3 lot F1: one of the person's own reminders, centred and outlined: neither theirs nor Iris's. */
+.chat-schedule {
+  justify-self: center;
+  max-width: 92%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.chat-schedule-label {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.chat-schedule .chat-turn-time {
+  inset-inline-start: .5rem;
+}
 .chat-turn-text {
   white-space: pre-wrap;
 }

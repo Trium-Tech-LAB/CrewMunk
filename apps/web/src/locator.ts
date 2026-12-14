@@ -7,6 +7,7 @@ export const areas = [
   "requests",
   "work",
   "review",
+  "scheduled",
   "usage",
   "apps",
   "channels",
@@ -19,6 +20,8 @@ const views = {
   requests: ["workshop", "chat"],
   work: ["branches", "architecture"],
   review: [],
+  // P3 lot F1: the person's own reminders in this project.
+  scheduled: [],
   // Usage is the read-only ledger; Apps lists the connected Apps (P3); Channels and Vault are
   // placeholders (D38). None has a view.
   usage: [],
@@ -29,7 +32,14 @@ const views = {
   settings: ["tests", "access"],
 } satisfies Record<Area, string[]>;
 // Areas that show no part of the open request.
-const withoutRequest: readonly Area[] = ["usage", "apps", "channels", "vault", "settings"];
+const withoutRequest: readonly Area[] = [
+  "scheduled",
+  "usage",
+  "apps",
+  "channels",
+  "vault",
+  "settings",
+];
 const details = ["marketing", "front", "back"];
 const keys = ["project", "area", "view", "request", "detail"] as const;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;

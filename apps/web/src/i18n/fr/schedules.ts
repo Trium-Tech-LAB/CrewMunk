@@ -1,0 +1,48 @@
+import type { Message } from "..";
+
+// P3 lot F1 : l'espace Planifié, où chacun garde ses propres rappels dans un projet.
+export const schedules = {
+  "schedules.title": "Planifié",
+  "schedules.lede":
+    "Vos rappels dans ce projet. À l’heure choisie, ils arrivent dans votre fil Chat. Vous seul les voyez.",
+  "schedules.loading": "Chargement de vos rappels…",
+  "schedules.unavailable":
+    "Vos rappels ne peuvent pas être affichés pour l’instant. Réessayez dans un moment.",
+  "schedules.empty": "Aucun rappel pour l’instant.",
+  "schedules.new": "Nouveau rappel",
+  "schedules.field.text": "Me rappeler de",
+  "schedules.field.every": "Quand",
+  "schedules.every.once": "Une fois",
+  "schedules.every.day": "Chaque jour",
+  "schedules.every.week": "Chaque semaine",
+  "schedules.every.month": "Chaque mois",
+  "schedules.field.date": "Date",
+  "schedules.field.time": "Heure",
+  "schedules.field.weekday": "Jour",
+  "schedules.field.day": "Jour du mois",
+  "schedules.create": "Créer le rappel",
+  "schedules.created": "Rappel créé. Prochain envoi : {when}.",
+  "schedules.missingText": "Écrivez de quoi vous rappeler.",
+  "schedules.missingDate": "Choisissez une date et une heure.",
+  "schedules.past": "Cette heure est passée. Choisissez-en une plus tard.",
+  "schedules.cadence.once": "Une fois, {when}",
+  "schedules.cadence.day": "Chaque jour à {time}",
+  "schedules.cadence.week": "Chaque {weekday} à {time}",
+  "schedules.cadence.month": "Le {day} de chaque mois à {time}",
+  "schedules.zone": "(heure de {zone})",
+  "schedules.next": "Prochain envoi : {when}",
+  "schedules.last": "Dernier envoi : {when}",
+  "schedules.paused": "En pause",
+  "schedules.pausedAccess":
+    "En pause : vous n’aviez plus accès à ce projet. Reprenez-le quand vous l’avez de nouveau.",
+  "schedules.pause": "Mettre en pause",
+  "schedules.resume": "Reprendre",
+  "schedules.runNow": "Envoyer maintenant",
+  "schedules.sent": "Envoyé dans votre fil Chat.",
+  "schedules.remove": "Supprimer",
+  "schedules.removeConfirm": "Supprimer ce rappel ? Ce qu’il a déjà envoyé reste dans votre fil.",
+  "schedules.removeYes": "Oui, supprimer",
+  "schedules.cancel": "Annuler",
+  "schedules.removed": "Rappel supprimé.",
+  "schedules.limit": "Vous avez déjà 50 rappels dans ce projet. Supprimez-en un d’abord.",
+} satisfies Record<string, Message>;

@@ -554,6 +554,13 @@
       "when": 1797102808330,
       "tag": "0078_app_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797228653155,
+      "tag": "0079_chat_schedules",
+      "breakpoints": true
     }
   ]
 }

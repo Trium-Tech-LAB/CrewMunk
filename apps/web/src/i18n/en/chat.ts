@@ -14,6 +14,8 @@ export const chat = {
   "chat.modeModel": "Real model: {model}",
   "chat.modeModelNotice":
     "Iris replies with a real model. Each reply is held against the project’s spending cap, then counted in your Usage. Only you see this thread.",
+  "chat.reminder": "Reminder",
+  "chat.reminderLate": "Due {when}, sent later.",
   "chat.iris": "Iris",
   "chat.irisRefused.NO_CAP":
     "Iris cannot reply: no spending cap is set for this project. Someone who manages the project must set one first.",

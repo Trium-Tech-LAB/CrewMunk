@@ -93,6 +93,7 @@ export const shell = {
   "nav.needsYou": "Needs you: {count}",
   "nav.reviewNeedsYou": "Review, Needs you: {count}",
   "nav.settings": "Settings",
+  "nav.scheduled": "Scheduled",
   "nav.usage": "Usage",
   "nav.apps": "Apps",
   "nav.channels": "Channels",

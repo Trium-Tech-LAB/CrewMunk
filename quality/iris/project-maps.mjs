@@ -376,7 +376,8 @@ const receipt = await runForgeLab("iris-project-maps", async (config, pool, clea
     await architecture(page, data, size);
     // D46 L5: after Review come the projects listed below the open one (if any) and the last line of
     // the list, then Usage and Settings.
-    await tabFrom(page, "Travail", ["Revue"]);
+    // P3 lot F: Scheduled closes the project's areas.
+    await tabFrom(page, "Travail", ["Revue", "Planifié"]);
     // D46 L9: under 760 px the other projects and the last line wait in the sheet behind the project
     // button, so the row of tabs goes from Review straight to Apps (P3 lot A), then Usage.
     if (!mobile) {

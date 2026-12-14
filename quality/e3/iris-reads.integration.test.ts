@@ -301,6 +301,11 @@ afterAll(async () => {
         ["DELETE FROM project_app_writes WHERE project_id=ANY($1::uuid[])", [projects]],
         ["DELETE FROM project_apps WHERE project_id=ANY($1::uuid[])", [projects]],
         [
+          "DELETE FROM chat_schedule_runs WHERE schedule_id IN (SELECT id FROM chat_schedules WHERE project_id=ANY($1::uuid[]))",
+          [projects],
+        ],
+        ["DELETE FROM chat_schedules WHERE project_id=ANY($1::uuid[])", [projects]],
+        [
           `DELETE FROM chat_messages WHERE role='iris' AND conversation_id IN (${conversations})`,
           [projects],
         ],
@@ -589,4 +594,37 @@ it("IRIS-WRITE-01 a script proposes a Linear issue: the reply carries its card, 
       right,
     );
   }
+});
+
+it("IRIS-SCHED-01 the person's own reminders stay in the thread but out of what Iris is sent", async () => {
+  // P3 lot F1: a reminder is a note to oneself, not a turn Iris answers or repeats. It sits between
+  // two exchanges, so only the filter keeps it out of the turns sent.
+  script = ["D'accord."];
+  expect((await post(Z, "Bonjour Iris, on prépare le devis.")).status).toBe(201);
+  const made = await call(`${chat(Z)}/schedules`, "POST", {
+    requestKey: randomUUID(),
+    text: "Rappel : relire le devis.",
+    cadence: { every: "day", time: "09:00" },
+    timeZone: "UTC",
+  });
+  expect(made.status).toBe(201);
+  const sent = await call(`${chat(Z)}/schedules/${made.body.schedule.id}/run`, "POST", {});
+  expect(sent.status).toBe(200);
+  script = ["Bonjour."];
+  const posted = await post(Z, "Que reste-t-il à faire ?");
+  expect(posted.status).toBe(201);
+  expect(posted.body.iris).toMatchObject({ status: "replied" });
+  const body = request(1);
+  const contents = body.messages.map(({ content }) => content).join("\n");
+  expect(contents).toContain("Bonjour Iris, on prépare le devis.");
+  expect(contents).toContain("D'accord.");
+  expect(contents).toContain("Que reste-t-il à faire ?");
+  expect(contents).not.toContain("relire le devis");
+  const thread = await conversationOf(Z);
+  expect(
+    thread.body.messages.some(
+      (m: { role: string; text: string }) =>
+        m.role === "schedule" && m.text === "Rappel : relire le devis.",
+    ),
+  ).toBe(true);
 });

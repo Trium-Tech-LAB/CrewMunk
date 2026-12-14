@@ -152,9 +152,9 @@ async function asSuperuser<T>(
 const posix = process.platform !== "win32";
 // Undoes the newest migration so that the next start has one to apply. It must be the newest:
 // Drizzle applies only migrations after the last one recorded, and the history must stay a prefix
-// of the code's. Every new migration therefore needs its revert written here. 0078 is reverted
-// exactly: it drops the App writes table, nothing else.
-const NEWEST_MIGRATION = "0078_app_writes";
+// of the code's. Every new migration therefore needs its revert written here. 0079 is reverted
+// exactly: it drops the two reminder tables and gives Chat messages back their two roles.
+const NEWEST_MIGRATION = "0079_chat_schedules";
 const migrations = new URL("../../../packages/db/migrations/", import.meta.url);
 const statements = async (name: string) =>
   (await readFile(new URL(`${name}.sql`, migrations), "utf8")).split("--> statement-breakpoint");
@@ -175,12 +175,26 @@ const undoLastMigration = (data: string) =>
         .join(" "),
     );
     expect(changed).toEqual([
-      "CREATE TABLE project_app_writes",
-      "ADD CONSTRAINT project_app_writes_project_id_projects_id_fk",
-      "ADD CONSTRAINT project_app_writes_proposed_by_user_id_fk",
-      "INDEX project_app_writes_project_idx",
+      "CREATE TABLE chat_schedule_runs",
+      "CREATE TABLE chat_schedules",
+      "DROP CONSTRAINT chat_messages_role",
+      "ADD CONSTRAINT chat_schedule_runs_schedule_id_chat_schedules_id_fk",
+      "ADD CONSTRAINT chat_schedule_runs_message_id_chat_messages_id_fk",
+      "ADD CONSTRAINT chat_schedules_project_id_projects_id_fk",
+      "ADD CONSTRAINT chat_schedules_owner_id_user_id_fk",
+      "INDEX chat_schedule_runs_due_unique",
+      "INDEX chat_schedule_runs_message_unique",
+      "INDEX chat_schedules_owner_idx",
+      "INDEX chat_schedules_due_idx",
+      "INDEX chat_schedules_request_unique",
+      "ADD CONSTRAINT chat_messages_role",
     ]);
-    await pool.query("DROP TABLE project_app_writes");
+    await pool.query("DROP TABLE chat_schedule_runs");
+    await pool.query("DROP TABLE chat_schedules");
+    await pool.query("ALTER TABLE chat_messages DROP CONSTRAINT chat_messages_role");
+    await pool.query(
+      "ALTER TABLE chat_messages ADD CONSTRAINT chat_messages_role CHECK (role in ('user','iris'))",
+    );
     await pool.query(
       "DELETE FROM drizzle.__drizzle_migrations WHERE id=(SELECT max(id) FROM drizzle.__drizzle_migrations)",
     );
@@ -189,7 +203,7 @@ const newestApplied = (data: string) =>
   asSuperuser(
     data,
     async (pool) =>
-      (await pool.query("SELECT to_regclass('project_app_writes') IS NOT NULL AS applied")).rows[0]
+      (await pool.query("SELECT to_regclass('chat_schedules') IS NOT NULL AS applied")).rows[0]
         ?.applied,
   );
 const ownerCreatedAt = (data: string) =>

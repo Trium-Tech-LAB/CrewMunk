@@ -58,6 +58,7 @@ import { ProjectBranchMap } from "./project-branch-map";
 import { ProjectGitBuilds } from "./project-git-builds";
 import { IdeaBriefPanel, ProjectCreationForm } from "./project-idea";
 import { InvitationForm, type NewProjectChoice, NewProjectPage } from "./project-new";
+import { SchedulesView } from "./project-schedules";
 import { SecondFactorChallenge, SecondFactorEnrolment, SecondFactorReset } from "./second-factor";
 import { InviteSection, settingsGroups } from "./settings-groups";
 import { languageName } from "./settings-language";
@@ -1365,6 +1366,12 @@ function App() {
                 ) : area === "apps" ? (
                   <AppsView
                     key={`apps:${session.user.id}:${project.id}`}
+                    project={project}
+                    onFailure={failure}
+                  />
+                ) : area === "scheduled" ? (
+                  <SchedulesView
+                    key={`scheduled:${session.user.id}:${project.id}`}
                     project={project}
                     onFailure={failure}
                   />
