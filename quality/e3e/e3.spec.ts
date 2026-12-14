@@ -74,7 +74,17 @@ for (const viewport of [
     await expect(entry("Demandes")).toHaveAttribute("aria-current", "page");
     // Work at the top, then Apps, Usage and Settings (D46 L8: Channels and Vault wait out of the
     // rail, and the maps are tabs of Work; P3 lot A brings Apps back).
-    for (const name of ["Chat", "Demandes", "Travail", /^Revue/, "Apps", "Usage", "Paramètres"])
+    // P3 lot F: Scheduled closes the project's areas.
+    for (const name of [
+      "Chat",
+      "Demandes",
+      "Travail",
+      /^Revue/,
+      "Planifié",
+      "Apps",
+      "Usage",
+      "Paramètres",
+    ])
       await expect(entry(name)).toBeVisible();
     for (const name of ["Branches", "Architecture", /^Canaux/, /^Coffre/])
       await expect(entry(name)).toHaveCount(0);
@@ -145,6 +155,9 @@ for (const viewport of [
     const settingsToggle = page.getByRole("button", { name: "Paramètres du projet", exact: true });
     const create = nav.getByRole("button", { name: /^(?:Nouveau projet|Rejoindre un projet)$/ });
     await entry(/^Revue/).focus();
+    // P3 lot F: Scheduled closes the project's areas, before the other projects.
+    await page.keyboard.press("Tab");
+    await expect(entry("Planifié")).toBeFocused();
     // D46 L9: under 760 px the other projects and the last line wait in the sheet behind the project
     // button, so the row of tabs goes from Review straight to Usage.
     if (viewport.width > 760) {

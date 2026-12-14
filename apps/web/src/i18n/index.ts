@@ -9,6 +9,7 @@ import { maps as enMaps } from "./en/maps";
 import { people as enPeople } from "./en/people";
 import { requests as enRequests } from "./en/requests";
 import { review as enReview } from "./en/review";
+import { schedules as enSchedules } from "./en/schedules";
 import { settings as enSettings } from "./en/settings";
 import { shell as enShell } from "./en/shell";
 import { solo as enSolo } from "./en/solo";
@@ -25,6 +26,7 @@ import { maps as frMaps } from "./fr/maps";
 import { people as frPeople } from "./fr/people";
 import { requests as frRequests } from "./fr/requests";
 import { review as frReview } from "./fr/review";
+import { schedules as frSchedules } from "./fr/schedules";
 import { settings as frSettings } from "./fr/settings";
 import { shell as frShell } from "./fr/shell";
 import { solo as frSolo } from "./fr/solo";
@@ -53,6 +55,7 @@ const en = {
   ...enComing,
   ...enPeople,
   ...enApps,
+  ...enSchedules,
 };
 export type MessageKey = keyof typeof en;
 type Catalogue = Record<MessageKey, Message>;
@@ -73,6 +76,7 @@ const fr: Catalogue = {
   ...frComing,
   ...frPeople,
   ...frApps,
+  ...frSchedules,
 };
 
 const accents = Object.fromEntries(
@@ -148,6 +152,19 @@ function build(locale: Locale) {
       minimumFractionDigits: 2,
     }).format,
     month: new Intl.DateTimeFormat(tag, { year: "numeric", month: "long", timeZone: "UTC" }).format,
+    // P3 lot F1: a reminder's time, "Friday 19 December, 09:00", in the reader's zone.
+    when: new Intl.DateTimeFormat(tag, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format,
+    // An ISO weekday's name (1 Monday … 7 Sunday): 5 January 2026 was a Monday.
+    weekday: (iso: number) =>
+      new Intl.DateTimeFormat(tag, { weekday: "long", timeZone: "UTC" }).format(
+        Date.UTC(2026, 0, 4 + iso),
+      ),
     list: (values: string[], type: Intl.ListFormatType = "conjunction") =>
       new Intl.ListFormat(tag, { type }).format(values),
     compare: new Intl.Collator(tag).compare,
@@ -171,6 +188,8 @@ export const fmt = {
   eurCents: (cents: number) => formatters().eurCents(cents / 100),
   /** A calendar month and year in UTC, as the server reads months ("November 2026"). */
   month: (value: Date | number) => formatters().month(value),
+  when: (value: Date | number) => formatters().when(value),
+  weekday: (iso: number) => formatters().weekday(iso),
   list: (values: string[], type?: Intl.ListFormatType) => formatters().list(values, type),
 };
 export const compare = (left: string, right: string) => formatters().compare(left, right);

@@ -4,15 +4,19 @@ import {
   PROJECT_APPS,
   type ProjectApp,
 } from "@crewmunk/contracts";
-import { Info, Sparkles, TriangleAlert } from "lucide-react";
+import { AlarmClock, Info, Sparkles, TriangleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ChatTurnModel } from "./chat-view";
-import { type MessageKey, getLocale, t } from "./i18n";
+import { type MessageKey, fmt, getLocale, t } from "./i18n";
 
 // M2 lot 2: Iris's side of the thread. Its turns take the chosen accent's soft tint (D32); the
 // mode says whether replies come from a real model; a refusal says why in words. L6 (D46): the
 // names and times are for screen readers, the time shows on hover and when the thread has the
 // focus, and the mode is one quiet line in the composer.
+// P3 lot F1: a reminder posted this long after its time says when it was due.
+const LATE_MS = 5 * 60_000;
+const lateBy = (turn: ChatTurnModel) =>
+  turn.dueAt ? new Date(turn.createdAt).getTime() - new Date(turn.dueAt).getTime() : 0;
 const clock = (iso: string) =>
   new Date(iso).toLocaleTimeString(getLocale(), { hour: "numeric", minute: "2-digit" });
 
@@ -25,18 +29,39 @@ export function ChatTurn({
   onDecide?: (writeId: string, confirm: boolean) => void;
 }) {
   const iris = turn.role === "iris";
+  const reminder = turn.role === "schedule";
   return (
     <article
-      className={`chat-turn ${iris ? "chat-iris" : "chat-user"}`}
+      className={`chat-turn ${iris ? "chat-iris" : reminder ? "chat-schedule" : "chat-user"}`}
       id={`chat-turn-${turn.id}`}
     >
       <p className="sr-only">
         {t("chat.turnLabel", {
-          who: iris ? t("chat.iris") : t("chat.you"),
+          who: iris ? t("chat.iris") : reminder ? t("chat.reminder") : t("chat.you"),
           time: clock(turn.createdAt),
         })}
       </p>
+      {reminder && (
+        <p className="chat-schedule-label" aria-hidden="true">
+          <AlarmClock className="iris-icon" />
+          {t("chat.reminder")}
+        </p>
+      )}
       <p className="chat-turn-text">{turn.text}</p>
+      {reminder && lateBy(turn) > LATE_MS && turn.dueAt ? (
+        <p className="hint">{t("chat.reminderLate", { when: fmt.when(new Date(turn.dueAt)) })}</p>
+      ) : null}
+      {/* P3 lot F2: a question the person scheduled, posted at its time as their own words. */}
+      {turn.role === "user" && turn.dueAt ? (
+        <p className="hint">
+          <AlarmClock className="iris-icon" aria-hidden="true" /> {t("chat.scheduledQuestion")}
+        </p>
+      ) : null}
+      {turn.role === "user" && turn.scheduleRefusal ? (
+        <p className="hint" role="note">
+          {t(`chat.irisRefused.${turn.scheduleRefusal}`)}
+        </p>
+      ) : null}
       {iris && turn.reads?.length ? <IrisReads reads={turn.reads} /> : null}
       {iris && turn.write ? <IrisWrite write={turn.write} onDecide={onDecide} /> : null}
       <time className="chat-turn-time" dateTime={turn.createdAt} aria-hidden="true">

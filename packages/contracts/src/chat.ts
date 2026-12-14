@@ -26,7 +26,8 @@ export const ChatMessageDtoSchema = z.strictObject({
   conversationId: IdSchema,
   sequence: z.number().int().positive(),
   // "iris": the reply of one metered call (M2 lot 2), stored in the owner's thread only.
-  role: z.enum(["user", "iris"]),
+  // "schedule": one of the owner's own reminders, posted at its time (P3 lot F1).
+  role: z.enum(["user", "iris", "schedule"]),
   text: z.string(),
   createdAt: TimestampSchema,
   // P3 lot C: what an Iris reply read in the project's Apps first, in call order, as the person
@@ -37,6 +38,11 @@ export const ChatMessageDtoSchema = z.strictObject({
     .optional(),
   // P3 lot D: the write this Iris reply proposed, as a card for its owner to confirm or cancel.
   write: AppWriteDtoSchema.optional(),
+  // P3 lot F1: when a reminder was due; it is posted later when the server was not running then.
+  // P3 lot F2: also on a scheduled read, the person's own words posted at their time.
+  dueAt: TimestampSchema.optional(),
+  // P3 lot F2: why Iris did not answer a scheduled read (nobody was there to see the refusal).
+  scheduleRefusal: z.lazy(() => ChatIrisRefusalSchema).optional(),
 });
 export const ChatDraftDtoSchema = z.strictObject({
   id: IdSchema,
@@ -94,6 +100,9 @@ export const ChatIrisRefusalSchema = z.enum([
   "ACCOUNT_BUSY",
   // A Chat reply or pilot call on that account has an unknown cost: every later call waits.
   "UNKNOWN_COST",
+  // P3 lot F2: Iris is not on in this project, so a scheduled question stays unanswered (a typed
+  // message gets the simulated reply instead).
+  "IRIS_OFF",
 ]);
 export const ChatIrisModeSchema = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("simulated") }),

@@ -36,18 +36,26 @@ const ADMITTED_ROUTES: Record<string, string> = {
   "/api/e3/projects/:projectId/apps": "P3 lot A, list the project's Apps",
   "/api/e3/projects/:projectId/apps/:app": "P3 lot A, connect or remove an App",
   "/api/e3/projects/:projectId/apps/:app/check": "P3 lot A, check an App's key",
+  "/api/chat/projects/:projectId/schedules": "P3 lot F1, the person's own reminders",
+  "/api/chat/projects/:projectId/schedules/:scheduleId": "P3 lot F1, pause, change or end one",
+  "/api/chat/projects/:projectId/schedules/:scheduleId/run": "P3 lot F1, send one now",
 };
 const ADMITTED_PATHS: Record<string, string> = {
   "/api/e3/projects/:projectId/apps": "P3 lot A, the routes' prefix (project-apps.ts)",
+  "/api/chat/projects/:projectId/schedules": "P3 lot F1, the routes' prefix (chat-schedules.ts)",
 };
 const ADMITTED_WEB_PATHS: Record<string, string> = {
   "/api/e3/projects/${encodeURIComponent(projectId)}/apps":
     "P3 lot A, the Apps area (project-apps.tsx)",
+  "/api/chat/projects/${encodeURIComponent(projectId)}/schedules":
+    "P3 lot F1, the Scheduled area (project-schedules.tsx)",
 };
 const ADMITTED_TABLES: Record<string, string> = {
   project_apps: "P3 lot A, one connected App per project (migration 0076)",
   project_app_calls: "P3 lot B, the calls the App gateway admitted (migration 0077)",
   project_app_writes: "P3 lot D, the App writes Iris proposed, one card each (migration 0078)",
+  chat_schedules: "P3 lot F1, a person's own reminders (migration 0079)",
+  chat_schedule_runs: "P3 lot F1, one row per reminder occurrence (migration 0079)",
 };
 // A name that points at an App, connector, gateway, secret store, Code Mode or MCP surface.
 const OUTSIDE_NAME =

@@ -60,6 +60,12 @@ export const ROUTE_CAPABILITIES: Record<string, readonly Pair[]> = {
   // again inside, and a lost right is shown on the card as a refusal (app-writes.ts).
   [`POST ${CHAT}/writes/:writeId/confirm`]: ["project.read"],
   [`POST ${CHAT}/writes/:writeId/cancel`]: ["project.read"],
+  // P3 lot F1: a person's own reminders, 404 for anyone else (chat-schedules.ts); a reminder's run
+  // reads the owner's access again.
+  [`POST ${CHAT}/schedules`]: ["project.read"],
+  [`PATCH ${CHAT}/schedules/:scheduleId`]: ["project.read"],
+  [`DELETE ${CHAT}/schedules/:scheduleId`]: ["project.read"],
+  [`POST ${CHAT}/schedules/:scheduleId/run`]: ["project.read"],
   // E2 workshop: workshopTransaction checks project.use_workshop before and after each action.
   [`POST ${E2}`]: ["project.use_workshop"],
   [`POST ${E2}/:conversationId/messages`]: ["project.use_workshop"],

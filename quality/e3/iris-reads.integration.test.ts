@@ -301,9 +301,15 @@ afterAll(async () => {
         ["DELETE FROM project_app_writes WHERE project_id=ANY($1::uuid[])", [projects]],
         ["DELETE FROM project_apps WHERE project_id=ANY($1::uuid[])", [projects]],
         [
+          "DELETE FROM chat_schedule_runs WHERE schedule_id IN (SELECT id FROM chat_schedules WHERE project_id=ANY($1::uuid[]))",
+          [projects],
+        ],
+        ["DELETE FROM chat_schedules WHERE project_id=ANY($1::uuid[])", [projects]],
+        [
           `DELETE FROM chat_messages WHERE role='iris' AND conversation_id IN (${conversations})`,
           [projects],
         ],
+        [`DELETE FROM chat_summaries WHERE conversation_id IN (${conversations})`, [projects]],
         [`DELETE FROM chat_iris_calls WHERE conversation_id IN (${conversations})`, [projects]],
         [`DELETE FROM chat_messages WHERE conversation_id IN (${conversations})`, [projects]],
         ["DELETE FROM chat_memory_state WHERE project_id=ANY($1::uuid[])", [projects]],
@@ -589,4 +595,180 @@ it("IRIS-WRITE-01 a script proposes a Linear issue: the reply carries its card, 
       right,
     );
   }
+});
+
+it("IRIS-SCHED-01 the person's own reminders stay in the thread but out of what Iris is sent", async () => {
+  // P3 lot F1: a reminder is a note to oneself, not a turn Iris answers or repeats. It sits between
+  // two exchanges, so only the filter keeps it out of the turns sent.
+  script = ["D'accord."];
+  expect((await post(Z, "Bonjour Iris, on prépare le devis.")).status).toBe(201);
+  const made = await call(`${chat(Z)}/schedules`, "POST", {
+    requestKey: randomUUID(),
+    text: "Rappel : relire le devis.",
+    cadence: { every: "day", time: "09:00" },
+    timeZone: "UTC",
+  });
+  expect(made.status).toBe(201);
+  const sent = await call(`${chat(Z)}/schedules/${made.body.schedule.id}/run`, "POST", {});
+  expect(sent.status).toBe(200);
+  script = ["Bonjour."];
+  const posted = await post(Z, "Que reste-t-il à faire ?");
+  expect(posted.status).toBe(201);
+  expect(posted.body.iris).toMatchObject({ status: "replied" });
+  const body = request(1);
+  const contents = body.messages.map(({ content }) => content).join("\n");
+  expect(contents).toContain("Bonjour Iris, on prépare le devis.");
+  expect(contents).toContain("D'accord.");
+  expect(contents).toContain("Que reste-t-il à faire ?");
+  expect(contents).not.toContain("relire le devis");
+  const thread = await conversationOf(Z);
+  expect(
+    thread.body.messages.some(
+      (m: { role: string; text: string }) =>
+        m.role === "schedule" && m.text === "Rappel : relire le devis.",
+    ),
+  ).toBe(true);
+});
+
+// P3 lot F2: a scheduled read, run now through its route (the runner shares the same occurrence).
+async function scheduleRead(project: string, text: string) {
+  const made = await call(`${chat(project)}/schedules`, "POST", {
+    requestKey: randomUUID(),
+    kind: "read",
+    text,
+    cadence: { every: "week", weekday: 1, time: "08:00" },
+    timeZone: "Europe/Paris",
+  });
+  expect(made.status).toBe(201);
+  expect(made.body.schedule.kind).toBe("read");
+  return made.body.schedule.id as string;
+}
+
+it("IRIS-SCHED-02 a scheduled read is the person's own words, answered by Iris with reads, never a write", async () => {
+  const right = [R, ids.e.id];
+  await pool.query(
+    "INSERT INTO project_capabilities(project_id,user_id,capability) VALUES($1,$2,'project.submit_requests')",
+    right,
+  );
+  try {
+    const id = await scheduleRead(R, "Où en est ENG-7 cette semaine ?");
+    script = ["ENG-7 avance bien."];
+    const ran = await call(`${chat(R)}/schedules/${id}/run`, "POST", {});
+    expect(ran.status).toBe(200);
+    expect(ran.body.schedule.lastRunAt).not.toBeNull();
+    // Answered before the response, with the reads offered and no write, though the person may write.
+    expect(seen).toHaveLength(1);
+    const offer = system(request(0));
+    expect(offer).toContain("tools.linear_getIssue");
+    expect(offer).not.toContain("tools.linear_createIssue");
+    expect(offer).not.toContain("tools.linear_addComment");
+    expect(request(0).messages.at(-1)?.content).toContain("Où en est ENG-7 cette semaine ?");
+    const thread = await conversationOf(R);
+    const [asked, answer] = thread.body.messages.slice(-2);
+    expect(asked).toMatchObject({ role: "user", text: "Où en est ENG-7 cette semaine ?" });
+    expect(asked.dueAt).toBeDefined();
+    expect(asked.scheduleRefusal).toBeUndefined();
+    expect(answer).toMatchObject({ role: "iris", text: "ENG-7 avance bien." });
+    expect(await callFor(asked.id)).toMatchObject({ state: "settled", purpose: "reply" });
+  } finally {
+    await pool.query(
+      "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability='project.submit_requests'",
+      right,
+    );
+  }
+});
+
+it("IRIS-SCHED-03 a scheduled read Iris may not answer stays posted and says why", async () => {
+  const id = await scheduleRead(Z, "Résume la semaine.");
+  const right = [Z, ids.e.id];
+  await pool.query(
+    "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability='project.admit_metered_run'",
+    right,
+  );
+  try {
+    const ran = await call(`${chat(Z)}/schedules/${id}/run`, "POST", {});
+    expect(ran.status).toBe(200);
+  } finally {
+    await pool.query(
+      "INSERT INTO project_capabilities(project_id,user_id,capability) VALUES($1,$2,'project.admit_metered_run')",
+      right,
+    );
+  }
+  expect(seen).toEqual([]);
+  const asked = (await conversationOf(Z)).body.messages.at(-1);
+  expect(asked).toMatchObject({
+    role: "user",
+    text: "Résume la semaine.",
+    scheduleRefusal: "NO_SPENDING_RIGHT",
+  });
+  expect(await callFor(asked.id)).toBeUndefined();
+});
+
+it("IRIS-SCHED-04 scheduled exchanges alone fold older turns into a summary, as typed ones do", async () => {
+  // Enough older turns lie in the person's main thread that the next reply makes a summary due.
+  const listed = await call(`${chat(Z)}/conversations`);
+  const main = listed.body.defaultConversationId as string;
+  await pool.query(
+    `INSERT INTO chat_messages(id,conversation_id,sequence,role,text,request_key,request_payload_hash,created_at)
+     SELECT gen_random_uuid(),$1,last+n,'user','sched-old-'||n||'.',gen_random_uuid(),$2,
+            clock_timestamp()+n*interval '1 millisecond'
+     FROM (SELECT coalesce(max(sequence),0) AS last FROM chat_messages WHERE conversation_id=$1) m,
+          generate_series(1,40) n`,
+    [main, "b".repeat(64)],
+  );
+  const id = await scheduleRead(Z, "Quoi de neuf aujourd'hui ?");
+  script = ["Rien de neuf.", "Résumé du fil."];
+  const ran = await call(`${chat(Z)}/schedules/${id}/run`, "POST", {});
+  expect(ran.status).toBe(200);
+  // The reply, then the summary: no typed message in between.
+  expect(seen).toHaveLength(2);
+  const summaries = await pool.query(
+    "SELECT s.*,c.purpose FROM chat_summaries s JOIN chat_iris_calls c ON c.id=s.iris_call_id WHERE s.conversation_id=$1",
+    [main],
+  );
+  expect(summaries.rows).toHaveLength(1);
+  expect(summaries.rows[0]).toMatchObject({ purpose: "summary", text: "Résumé du fil." });
+  expect(seen[1]?.callId).toBe(summaries.rows[0].iris_call_id);
+  const asked = JSON.stringify(seen[1]?.body);
+  expect(asked).toContain("sched-old-1.");
+  expect((await conversationOf(Z)).body.summary).toMatchObject({ text: "Résumé du fil." });
+});
+
+it("IRIS-SCHED-05 a long run of reminders never pushes the next summary off the last one's end", async () => {
+  // After IRIS-SCHED-04's summary, more than IRIS_SUMMARY_TURNS (200) reminders pile up.
+  const listed = await call(`${chat(Z)}/conversations`);
+  const main = listed.body.defaultConversationId as string;
+  const [previous] = (
+    await pool.query(
+      "SELECT * FROM chat_summaries WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 1",
+      [main],
+    )
+  ).rows;
+  expect(previous).toBeDefined();
+  await pool.query(
+    `INSERT INTO chat_messages(id,conversation_id,sequence,role,text,request_key,request_payload_hash,created_at)
+     SELECT gen_random_uuid(),$1,last+n,'schedule','Rappel '||n||'.',gen_random_uuid(),$2,
+            clock_timestamp()+n*interval '1 millisecond'
+     FROM (SELECT coalesce(max(sequence),0) AS last FROM chat_messages WHERE conversation_id=$1) m,
+          generate_series(1,230) n`,
+    [main, "b".repeat(64)],
+  );
+  const id = await scheduleRead(Z, "Et maintenant ?");
+  script = ["Toujours rien.", "Résumé suivant."];
+  expect((await call(`${chat(Z)}/schedules/${id}/run`, "POST", {})).status).toBe(200);
+  expect(seen).toHaveLength(2);
+  const [made] = (
+    await pool.query(
+      "SELECT * FROM chat_summaries WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 1",
+      [main],
+    )
+  ).rows;
+  // The new summary carries on from the previous one, from its very start.
+  expect(made).toMatchObject({ text: "Résumé suivant.", from_sequence: previous.from_sequence });
+  expect(made.id).not.toBe(previous.id);
+  const asked = JSON.stringify(seen[1]?.body);
+  expect(asked).toContain(
+    `Earlier summary, messages ${previous.from_sequence} to ${previous.to_sequence}`,
+  );
+  expect(asked).not.toContain("Rappel 1.");
 });

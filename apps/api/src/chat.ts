@@ -54,6 +54,7 @@ import {
   ownedConversation,
   projectFacts,
   reserveCall,
+  scheduleDueColumn,
   summaryDto,
   summaryOf,
   sweepLostCalls,
@@ -93,7 +94,12 @@ import {
   storableSummary,
 } from "./iris.js";
 import { type ModelSecrets, modelSecretsFromEnvironment } from "./model-secrets.js";
-import { type AppGateway, createAppGateway, readableApps } from "./workflow/app-gateway.js";
+import {
+  type AppGateway,
+  createAppGateway,
+  inTransaction,
+  readableApps,
+} from "./workflow/app-gateway.js";
 import {
   APP_WRITE_RIGHT,
   appWriteColumn,
@@ -110,7 +116,7 @@ const PAGE = 100;
 const SEARCH_LIMIT = 50;
 const MAX_CONVERSATIONS = 50;
 const MAX_DRAFTS = 200;
-const MAX_MESSAGES = 10_000;
+export const MAX_MESSAGES = 10_000;
 
 // D32 personal memory: a note with the typed message it was learned from.
 const NOTES = `SELECT n.*,m.conversation_id AS source_conversation_id,m.sequence AS source_sequence,
@@ -188,6 +194,8 @@ async function admitIris(
   hostKeyId: string | undefined,
   // P3 lot C: Iris reads by script where the Code Mode sandbox runs here.
   script = false,
+  // P3 lot F2: a scheduled read never proposes a write.
+  writable = true,
 ): Promise<{ outcome: ChatIrisOutcome } | { call: IrisCall }> {
   await sweepLostCalls(client);
   // P3 lot B: where the project connected an App, the reply may read it first: its hold covers
@@ -203,6 +211,7 @@ async function admitIris(
   if ("refusal" in decision) return { outcome: { status: "refused", reason: decision.refusal } };
   // P3 lot D: by script only, to Linear, for a person who may submit work in the project.
   const writes =
+    writable &&
     script &&
     Boolean(apps?.apps.includes("linear")) &&
     (await authority(client, project.id, ownerId, APP_WRITE_RIGHT));
@@ -212,7 +221,8 @@ async function admitIris(
   // in this project, never another's and never another project's.
   const summary = await latestSummary(client, conversationId);
   const turns = await client.query(
-    "SELECT role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 ORDER BY sequence DESC LIMIT $3",
+    // P3 lot F1: the person's own reminders are notes to themselves, not turns Iris answers.
+    "SELECT role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND role<>'schedule' ORDER BY sequence DESC LIMIT $3",
     [conversationId, summary?.to_sequence ?? 0, IRIS_CONTEXT_TURNS],
   );
   const notes = await client.query(
@@ -273,9 +283,20 @@ async function admitSummary(
   const decision = await irisDecision(client, route, project, true);
   if ("refusal" in decision) return null;
   const turns = await client.query(
-    "SELECT sequence,role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND sequence<=$3 ORDER BY sequence DESC LIMIT $4",
+    // P3 lot F: reminders come too, as places in the range (irisSummaryBody leaves out their
+    // words), but only conversation turns count toward the limit: a run of reminders never pushes
+    // the range off the last summary's end. Fewer turns than the limit read from just after it.
+    `WITH kept AS (
+       SELECT sequence FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND sequence<=$3
+         AND role<>'schedule' ORDER BY sequence DESC LIMIT $4)
+     SELECT sequence,role,CASE WHEN role='schedule' THEN '' ELSE text END AS text
+     FROM chat_messages WHERE conversation_id=$1 AND sequence<=$3
+       AND sequence>=(SELECT CASE WHEN count(*)<$4 THEN $2+1 ELSE min(sequence) END FROM kept)
+     ORDER BY sequence DESC`,
     [conversationId, coveredTo, cut, IRIS_SUMMARY_TURNS],
   );
+  // Only reminders since the last summary: nothing for Iris to summarize, so no call.
+  if (!turns.rows.some((row) => row.role !== "schedule")) return null;
   const { body, ...range } = irisSummaryBody(
     await projectFacts(client, project),
     summaryOf(previous),
@@ -633,7 +654,7 @@ export function registerChat(
   appFetch: typeof fetch = fetch,
   // P3 lot C: the Code Mode sandbox, where its package is installed; tests may leave it out.
   codeMode: CodeMode | undefined = createCodeMode(),
-) {
+): ScheduledTurns {
   const prefix = "/api/chat/projects/:projectId";
   const gateway = createAppGateway(pool, appFetch, secrets);
   // D32 personal memory learns only where the server turns it on, in a project Iris answers in.
@@ -659,6 +680,23 @@ export function registerChat(
       inFlight.delete(held);
       release();
     };
+  };
+  // D32 long threads: after a reply, typed or scheduled, under the conversation lock. The route
+  // is read again: the manager may have stopped or changed the account, or deleted it, while the
+  // reply waited for its provider. A summary goes only through the account (or host) the reply
+  // used, and only while it is still the project's.
+  const summaryAfter = async (
+    client: PoolClient,
+    ownerId: string,
+    project: ProjectDto,
+    conversationId: string,
+    used: IrisRoute,
+  ) => {
+    await ownedConversation(client, project.id, ownerId, conversationId, true);
+    const now = await irisRoute(client, iris, project.id, secrets?.keyId);
+    if (!sameRoute(now, used)) return null;
+    const summary = await admitSummary(client, now, project, conversationId);
+    return summary && { summary, route: now };
   };
   // project.read is enough for one's own thread; a non-member gets 404 from projectFor. Writes
   // only share-lock the project row, so access changes serialize with them but threads do not.
@@ -746,7 +784,8 @@ export function registerChat(
           const conversation = await ownedConversation(client, projectId, ownerId, conversationId);
           const rows = (
             await client.query(
-              `SELECT m.*, ${appReadsColumn("m.iris_call_id")}, ${appWriteColumn("m.iris_call_id")}
+              `SELECT m.*, ${appReadsColumn("m.iris_call_id")}, ${appWriteColumn("m.iris_call_id")},
+                 ${scheduleDueColumn("m.id")}
                FROM chat_messages m
                WHERE m.conversation_id=$1 AND ($2::int IS NULL OR m.sequence<$2)
                  AND ($3::int IS NULL OR m.sequence>$3) ORDER BY m.sequence ${forwards ? "ASC" : "DESC"} LIMIT $4`,
@@ -864,16 +903,9 @@ export function registerChat(
       let made: Row | undefined;
       if ("call" in result.iris) {
         try {
-          const due = await chat(request, projectId, async (client, ownerId, project) => {
-            await ownedConversation(client, projectId, ownerId, conversationId, true);
-            // The route is read again: the manager may have stopped or changed the account, or
-            // deleted it, while the reply waited for its provider. A summary goes only through
-            // the account (or host) the reply used, and only while it is still the project's.
-            const now = await irisRoute(client, iris, projectId, secrets?.keyId);
-            if (!sameRoute(now, result.route)) return null;
-            const summary = await admitSummary(client, now, project, conversationId);
-            return summary && { summary, route: now };
-          });
+          const due = await chat(request, projectId, (client, ownerId, project) =>
+            summaryAfter(client, ownerId, project, conversationId, result.route as IrisRoute),
+          );
           if (due) {
             const { summary, route: enabled } = due;
             await runIris(pool, enabled, summary, secrets);
@@ -1200,4 +1232,73 @@ export function registerChat(
       true,
     );
   });
+
+  // P3 lot F2: Iris answers a scheduled read that the runner posts as the person's own message:
+  // the same admission, hold and caps as a typed message, reads with the person's rights read
+  // now, never a write. Admission runs in the runner's transaction, the call after its commit.
+  return {
+    async admit(client, projectId, ownerId, conversationId, messageId) {
+      if (!learns(projectId))
+        await client.query(
+          `UPDATE chat_memory_state SET updated_at=clock_timestamp(),
+             read_to=greatest((SELECT created_at FROM chat_messages WHERE id=$3),read_to)
+           WHERE project_id=$1 AND owner_id=$2`,
+          [projectId, ownerId, messageId],
+        );
+      const route = await irisRoute(client, iris, projectId, secrets?.keyId);
+      if (!route) return { refusal: "IRIS_OFF" };
+      const project = await access.projectFor(client, ownerId, projectId);
+      const admitted = await admitIris(
+        client,
+        route,
+        project,
+        ownerId,
+        conversationId,
+        messageId,
+        secrets?.keyId,
+        Boolean(codeMode),
+        false,
+      );
+      if ("call" in admitted) return { route, call: admitted.call, ownerId };
+      return admitted.outcome.status === "refused" ? { refusal: admitted.outcome.reason } : null;
+    },
+    // Not skipped while the server stops: its call is reserved already, and one left reserved
+    // would become unknown. The runner's own stop hook waits for this.
+    async run(turn) {
+      const release = hold();
+      try {
+        await runIris(pool, turn.route, turn.call, secrets, gateway, codeMode);
+        // D32 long threads, as after a typed reply: scheduled exchanges alone also fold older
+        // turns into a summary, so none drops out of what Iris reads unsummarized.
+        try {
+          const { projectId, conversationId } = turn.call;
+          const due = await inTransaction(pool, async (client) => {
+            await client.query("SELECT id FROM projects WHERE id=$1 FOR SHARE", [projectId]);
+            const project = await access.projectFor(client, turn.ownerId, projectId);
+            return summaryAfter(client, turn.ownerId, project, conversationId, turn.route);
+          });
+          if (due) await runIris(pool, due.route, due.summary, secrets);
+        } catch (error) {
+          // The reply is settled; a summary that failed is made at a later reply.
+          app.log.warn({ err: error }, "Iris summary skipped");
+        }
+      } finally {
+        release();
+      }
+    },
+  };
 }
+
+/** P3 lot F2: what the schedule runner needs from Chat to have Iris answer a scheduled read. */
+export type ScheduledTurn = { route: IrisRoute; call: IrisCall; ownerId: string };
+export type ScheduledTurns = {
+  admit(
+    client: PoolClient,
+    projectId: string,
+    ownerId: string,
+    conversationId: string,
+    messageId: string,
+    // A turn to run after commit, or why Iris will not answer (IRIS_OFF where Iris is off).
+  ): Promise<ScheduledTurn | { refusal: ChatIrisRefusal } | null>;
+  run(turn: ScheduledTurn): Promise<void>;
+};

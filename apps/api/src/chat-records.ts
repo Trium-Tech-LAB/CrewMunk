@@ -51,7 +51,17 @@ export const messageDto = (r: Row) =>
     ...(r.role === "iris" && r.app_write
       ? { write: writeDto(r.app_write as Parameters<typeof writeDto>[0]) }
       : {}),
+    // P3 lot F1: when the reminder was due, as `due_at` (scheduleDueColumn). P3 lot F2: a
+    // scheduled read is the person's own message, posted by its schedule.
+    ...(r.role !== "iris" && r.due_at instanceof Date && { dueAt: r.due_at.toISOString() }),
+    ...(r.role === "user" &&
+      typeof r.schedule_refusal === "string" && { scheduleRefusal: r.schedule_refusal }),
   });
+// P3 lot F1: the due time of the schedule run that posted a message, as `due_at`, and (lot F2)
+// why Iris did not answer it, as `schedule_refusal`, for messageDto.
+export const scheduleDueColumn = (message: string) =>
+  `(SELECT r.due_at FROM chat_schedule_runs r WHERE r.message_id=${message}) AS due_at,
+   (SELECT r.iris_refusal FROM chat_schedule_runs r WHERE r.message_id=${message}) AS schedule_refusal`;
 // P3 lot C: the App calls a reply's Iris call made (its execution), settled ones only, as
 // `app_reads` for messageDto. `call` is an expression naming the Iris call's id.
 export const appReadsColumn = (call: string) =>

@@ -101,6 +101,38 @@ export function withSettledWrites(old: Thread, read: ChatMessageDto[]) {
   } satisfies Thread;
 }
 
+// P3 lot F: the server posts a due reminder or scheduled question, and Iris's answer, into the
+// person's main thread while it may be open: its end is read again now and then.
+export const SCHEDULED_RECHECK_MS = 30_000;
+/**
+ * The page to read on with: after the last message of the loaded run with no gap. A send adds its
+ * own message and reply at once, so a message posted just before them is not loaded yet; reading
+ * on from the gap's start fetches it. An empty thread reads its newest page (no cursor: the API
+ * takes no `after=0`).
+ */
+export function readOnFrom(messages: { sequence: number }[]): { after?: number } {
+  for (let i = 0; i + 1 < messages.length; i++)
+    if ((messages[i + 1]?.sequence ?? 0) !== (messages[i]?.sequence ?? 0) + 1)
+      return { after: messages[i]?.sequence ?? 0 };
+  const last = messages.at(-1);
+  return last ? { after: last.sequence } : {};
+}
+/** The thread with the messages read after that point, known ids kept once, in order. */
+export function withNewMessages(
+  old: Thread,
+  next: { messages: ChatMessageDto[]; hasLater: boolean },
+) {
+  if (old.hasLater) return old;
+  const fresh = next.messages.filter((m) => !old.messages.some((known) => known.id === m.id));
+  return fresh.length
+    ? ({
+        ...old,
+        hasLater: next.hasLater,
+        messages: [...old.messages, ...fresh].sort((a, b) => a.sequence - b.sequence),
+      } satisfies Thread)
+    : old;
+}
+
 /** The conversation whose messages the server searches: the open one, unless Expert asks for all. */
 export const searchConversation = (expert: boolean, scope: "this" | "all", currentId: string) =>
   expert && scope === "all" ? undefined : currentId;
@@ -252,6 +284,27 @@ export function ChatScreen({
     }, WRITE_RECHECK_MS);
     return () => clearInterval(timer);
   }, [scope, threadId, around]);
+
+  // The main thread, open at its end, picks up what a schedule posted: quietly, a failed read
+  // waits for the next one.
+  const atEnd = thread !== null && !thread.hasLater && threadId === mainId;
+  const last = thread ? readOnFrom(thread.messages).after : undefined;
+  useEffect(() => {
+    if (!threadId || !atEnd) return;
+    const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      scope.client.conversation(threadId, last === undefined ? {} : { after: last }).then(
+        (next) => {
+          if (scope.controller.signal.aborted) return;
+          setThread((old) =>
+            old?.conversation.id === threadId ? withNewMessages(old, next) : old,
+          );
+        },
+        () => {},
+      );
+    }, SCHEDULED_RECHECK_MS);
+    return () => clearInterval(timer);
+  }, [scope, threadId, atEnd, last]);
 
   // Panels are sheets when the open ones do not fit beside the thread (chat-layout.ts).
   const loaded = thread !== null;

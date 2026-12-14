@@ -579,17 +579,24 @@ export function irisSummaryDue(lastSequence: number, coveredTo: number) {
 
 /**
  * One summary call over the turns after the previous summary, newest first, up to the cut. The
- * previous summary joins only when every turn after it fits, so a range never has a gap.
+ * previous summary joins only when every turn after it fits, so a range never has a gap. P3 lot F:
+ * the person's reminders (role `schedule`) are no turns to summarize, but the range runs through
+ * them, so one between two summaries leaves no gap.
  */
 export function irisSummaryBody(
   facts: IrisProjectFacts,
   previous: IrisSummary | null,
-  newestFirst: (IrisTurn & { sequence: number })[],
+  newestFirst: ({ role: IrisTurn["role"] | "schedule"; text: string } & { sequence: number })[],
 ) {
   const budget = CONTEXT_BYTES - (previous ? size(previous.text) : 0);
   const lines: string[] = [];
   let used = 0;
+  let oldest: number | undefined;
   for (const turn of newestFirst) {
+    if (turn.role === "schedule") {
+      oldest = turn.sequence;
+      continue;
+    }
     let line = `${turn.role === "user" ? "Person" : "Iris"}: ${neutral(turn.text)}`;
     if (used + size(line) + 1 > budget) {
       if (lines.length > 0) break;
@@ -597,9 +604,10 @@ export function irisSummaryBody(
     }
     used += size(line) + 1;
     lines.unshift(line);
+    oldest = turn.sequence;
   }
   const toSequence = newestFirst[0]?.sequence ?? 0;
-  const oldest = newestFirst[lines.length - 1]?.sequence ?? toSequence;
+  oldest ??= toSequence;
   const joined = previous && oldest === previous.toSequence + 1 ? previous : null;
   const content = [
     joined &&

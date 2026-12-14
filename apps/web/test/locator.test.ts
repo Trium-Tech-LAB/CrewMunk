@@ -156,6 +156,7 @@ test("2b-2 · every rail area has a label in both languages", () => {
     "requests",
     "work",
     "review",
+    "scheduled",
     "usage",
     "apps",
     "channels",

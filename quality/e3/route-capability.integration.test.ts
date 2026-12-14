@@ -262,6 +262,17 @@ async function write(project: string) {
   );
   return writeId;
 }
+// P3 lot F1: a reminder of pos's, a week ahead in UTC, made through its route.
+async function schedule(project: string) {
+  const made = await call("pos", "POST", `/api/chat/projects/${project}/schedules`, {
+    requestKey: randomUUID(),
+    text: "Essayer la version 2.",
+    cadence: { every: "week", weekday: 5, time: "09:00" },
+    timeZone: "UTC",
+  });
+  expect(made.statusCode, made.body).toBe(201);
+  return (JSON.parse(made.body) as { schedule: { id: string } }).schedule.id;
+}
 // One statement with triggers and foreign keys off (the test database's owner may): a subject
 // only a long recipe or a model call writes.
 async function seeded(sql: string, values: unknown[]) {
@@ -474,6 +485,39 @@ const cases: Case[] = [
     send: (who: Who, id?: string) => call(who, "POST", `${chat()}/writes/${id}/${step}`, {}),
     admitted: 200,
   })),
+  // P3 lot F1: pos's own reminders; sending one now posts it into pos's own thread.
+  {
+    route: "POST /api/chat/projects/:projectId/schedules",
+    send: (who) =>
+      call(who, "POST", `${chat()}/schedules`, {
+        ...key(),
+        text: "Relire la note.",
+        cadence: { every: "day", time: "08:30" },
+        timeZone: "Europe/Paris",
+      }),
+    admitted: 201,
+  },
+  {
+    route: "PATCH /api/chat/projects/:projectId/schedules/:scheduleId",
+    subject: mine,
+    own: () => schedule(G),
+    send: (who, id) => call(who, "PATCH", `${chat()}/schedules/${id}`, { state: "paused" }),
+    admitted: 200,
+  },
+  {
+    route: "DELETE /api/chat/projects/:projectId/schedules/:scheduleId",
+    subject: mine,
+    own: () => schedule(G),
+    send: (who, id) => call(who, "DELETE", `${chat()}/schedules/${id}`),
+    admitted: 204,
+  },
+  {
+    route: "POST /api/chat/projects/:projectId/schedules/:scheduleId/run",
+    subject: mine,
+    own: () => schedule(G),
+    send: (who, id) => call(who, "POST", `${chat()}/schedules/${id}/run`, {}),
+    admitted: 200,
+  },
   // E2 workshop.
   {
     route: "POST /api/e2/projects/:projectId/conversations",

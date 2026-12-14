@@ -462,6 +462,8 @@ export async function runRecipe(
           "app-gateway.vitest.config.ts",
           // P3 lot D: App writes, one card each; its own organisation, a stand-in Linear.
           "app-writes.vitest.config.ts",
+          // P3 lot F1: a person's own reminders; its own organisation, no model call.
+          "schedules.vitest.config.ts",
           // P3 lot B: Iris reads a connected App; its own organisation, Go account and fake host.
           "iris-reads.vitest.config.ts",
           // D70 lot 5: Iris through a connected account; it provisions under the drain too.
