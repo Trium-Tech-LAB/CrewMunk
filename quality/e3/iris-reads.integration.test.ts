@@ -867,6 +867,12 @@ it("VAULT-G-01 any member reads every key the project relies on and who holds it
        VALUES($1,'91','acme/site','public','main',''),($1,'gitlab:92','acme/tools/private','private','main','')`,
       [R],
     ],
+    [
+      // Public, but the project publishes to it: written with the integrator's token.
+      `INSERT INTO project_github_repositories(project_id,repository_id,full_name,visibility,branch,usage,access_mode)
+       VALUES($1,'93','acme/docs','public','main','','read_write')`,
+      [R],
+    ],
   ];
   await run(accounts, false);
   try {
@@ -896,6 +902,7 @@ it("VAULT-G-01 any member reads every key the project relies on and who holds it
         },
       ],
       repositories: [
+        { fullName: "acme/docs", holder: "integrator" },
         { fullName: "acme/site", holder: "none" },
         { fullName: "acme/tools/private", holder: "integrator" },
       ],

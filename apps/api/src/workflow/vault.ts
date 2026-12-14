@@ -40,8 +40,11 @@ export function registerVaultRoutes(
         [projectId],
       );
       const { rows: repositories } = await c.query(
-        `SELECT full_name, visibility FROM project_github_repositories
-         WHERE project_id=$1 ORDER BY full_name`,
+        // A repository the project may publish to is written with the integrator's token, public
+        // or not: only a public one it only reads needs no key, so the others read as private.
+        `SELECT full_name,
+           CASE WHEN access_mode='read_only' THEN visibility ELSE 'private' END AS visibility
+         FROM project_github_repositories WHERE project_id=$1 ORDER BY full_name`,
         [projectId],
       );
       return VaultResponseSchema.parse({
