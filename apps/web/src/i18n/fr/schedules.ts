@@ -52,4 +52,6 @@ export const schedules = {
   "schedules.cancel": "Annuler",
   "schedules.removed": "Rappel supprimé.",
   "schedules.limit": "Vous avez déjà 50 rappels dans ce projet. Supprimez-en un d’abord.",
+  "schedules.threadFull":
+    "Votre fil Chat est plein : il ne peut plus rien recevoir. Commencez une nouvelle conversation pour la suite.",
 } satisfies Record<string, Message>;

@@ -51,4 +51,6 @@ export const schedules = {
   "schedules.cancel": "Cancel",
   "schedules.removed": "Reminder deleted.",
   "schedules.limit": "You already have 50 reminders in this project. Delete one first.",
+  "schedules.threadFull":
+    "Your Chat thread is full: it cannot take anything more. Start a new conversation to go on.",
 } satisfies Record<string, Message>;

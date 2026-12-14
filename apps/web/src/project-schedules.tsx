@@ -144,10 +144,14 @@ export function scheduleStateLine(schedule: ScheduleDto) {
     : "";
 }
 
-/** The sentence a refused change leaves. */
-export function schedulesNotice(cause: unknown) {
+/**
+ * The sentence a refused change leaves. "Envoyer maintenant" is refused for room only when the
+ * person's Chat thread is full (the 50-reminder limit is on creating).
+ */
+export function schedulesNotice(cause: unknown, sending = false) {
   if (!(cause instanceof ApiError)) return t("error.UNAVAILABLE");
-  if (cause.code === "LIMIT_EXCEEDED") return t("schedules.limit");
+  if (cause.code === "LIMIT_EXCEEDED")
+    return sending ? t("schedules.threadFull") : t("schedules.limit");
   if (cause.code === "VALIDATION_ERROR") return t("schedules.past");
   return cause.message;
 }
@@ -185,7 +189,7 @@ export function schedulesActions({
       set({ load: { state: "unavailable" } });
     }
   }
-  async function work(id: string, run: () => Promise<void>) {
+  async function work(id: string, run: () => Promise<void>, sending = false) {
     if (get().busy) return;
     set({ busy: true });
     try {
@@ -193,7 +197,7 @@ export function schedulesActions({
     } catch (cause) {
       if (signal.aborted) return;
       if (cause instanceof ApiError && cause.status === 401) return onFailure(cause);
-      notice(id, schedulesNotice(cause));
+      notice(id, schedulesNotice(cause, sending));
       await read();
     } finally {
       if (!signal.aborted) set({ busy: false });
@@ -234,11 +238,15 @@ export function schedulesActions({
         await read();
       }),
     runNow: (id: string) =>
-      work(id, async () => {
-        await client.run(id);
-        notice(id, t("schedules.sent"));
-        await read();
-      }),
+      work(
+        id,
+        async () => {
+          await client.run(id);
+          notice(id, t("schedules.sent"));
+          await read();
+        },
+        true,
+      ),
     askRemove: (id: string) => set({ removing: id }),
     cancel: () => set({ removing: null }),
     remove: (id: string) =>

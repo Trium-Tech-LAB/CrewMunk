@@ -330,3 +330,15 @@ test("SCHED-WEB-08 a text too long in bytes is caught before sending; a paused o
   expect(sentence).not.toContain("2026-12-19");
   expect(sentence).toContain(fmt.when(new Date("2026-12-19T09:00")));
 });
+
+test("SCHED-WEB-09 send now refused for room says the Chat thread is full, not the 50-reminder limit", async () => {
+  const full = harness({
+    run: async () => {
+      throw new ApiError(413, "LIMIT_EXCEEDED", "Limite");
+    },
+  });
+  await full.on.runNow("00000000-0000-4000-8000-000000000001");
+  const said = full.state().notices["00000000-0000-4000-8000-000000000001"];
+  expect(said).toBe(t("schedules.threadFull"));
+  expect(said).not.toBe(t("schedules.limit"));
+});
