@@ -81,6 +81,26 @@ export function threadAfterSend(old: Thread, { message, iris, summary }: ChatMes
   } satisfies Thread;
 }
 
+// P3 lot D: a card still sending is read again until it leaves that state, so a reopened thread
+// never keeps "Sending…" after the server finished, or after a lost send turned checkable.
+export const WRITE_RECHECK_MS = 5_000;
+/** The sequence to read around while one of the loaded cards is still sending, else undefined. */
+export const sendingAround = (messages: ChatMessageDto[]) =>
+  messages.find((m) => m.write?.state === "sending")?.sequence;
+/** The loaded messages, each sending card taking the newer state the server read gave it. */
+export function withSettledWrites(old: Thread, read: ChatMessageDto[]) {
+  const writes = new Map(read.flatMap((m) => (m.write ? [[m.id, m.write] as const] : [])));
+  return {
+    ...old,
+    messages: old.messages.map((m) => {
+      const write = writes.get(m.id);
+      return m.write?.state === "sending" && write && write.state !== "sending"
+        ? { ...m, write }
+        : m;
+    }),
+  } satisfies Thread;
+}
+
 /** The conversation whose messages the server searches: the open one, unless Expert asks for all. */
 export const searchConversation = (expert: boolean, scope: "this" | "all", currentId: string) =>
   expert && scope === "all" ? undefined : currentId;
@@ -213,6 +233,25 @@ export function ChatScreen({
       scope.controller.abort();
     };
   }, [run, open, scope]);
+
+  // A sending card is read again, quietly: a failed read waits for the next one.
+  const threadId = thread?.conversation.id;
+  const around = thread ? sendingAround(thread.messages) : undefined;
+  useEffect(() => {
+    if (!threadId || around === undefined) return;
+    const timer = setInterval(() => {
+      scope.client.conversation(threadId, { around }).then(
+        ({ messages }) => {
+          if (scope.controller.signal.aborted) return;
+          setThread((old) =>
+            old?.conversation.id === threadId ? withSettledWrites(old, messages) : old,
+          );
+        },
+        () => {},
+      );
+    }, WRITE_RECHECK_MS);
+    return () => clearInterval(timer);
+  }, [scope, threadId, around]);
 
   // Panels are sheets when the open ones do not fit beside the thread (chat-layout.ts).
   const loaded = thread !== null;
@@ -419,6 +458,22 @@ export function ChatScreen({
       );
     },
     pickConversation: (id) => void showThread(id),
+    decideWrite: (writeId, confirm) =>
+      void run(
+        () => scope.client.decideWrite(writeId, confirm),
+        ({ write }) =>
+          setThread((current) =>
+            current
+              ? {
+                  ...current,
+                  messages: current.messages.map((message) =>
+                    message.write?.id === write.id ? { ...message, write } : message,
+                  ),
+                }
+              : current,
+          ),
+        true,
+      ),
     askDelete: (kind, id) => {
       setNotice("");
       setConfirm((open) => (open?.id === id ? null : { kind, id }));

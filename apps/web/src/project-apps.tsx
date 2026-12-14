@@ -353,7 +353,7 @@ export function AppsScreen({ state, on }: { state: AppsState; on: AppsActions })
         {t("apps.title")}
       </h2>
       <p>{t("apps.lede")}</p>
-      <p className="hint">{t("apps.notYet")}</p>
+      <p className="hint">{t("apps.irisReads")}</p>
       {body}
     </section>
   );

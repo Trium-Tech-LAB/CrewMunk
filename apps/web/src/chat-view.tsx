@@ -16,7 +16,16 @@ import type { ChatPanels } from "./preferences";
 import "./chat.css";
 
 /** One turn of the thread: the person's, or Iris's reply where a real model is on (M2 lot 2). */
-export type ChatTurnModel = { id: string; role: "user" | "iris"; text: string; createdAt: string };
+export type ChatTurnModel = {
+  id: string;
+  role: "user" | "iris";
+  text: string;
+  createdAt: string;
+  // P3 lot C: what an Iris reply read in the project's Apps first.
+  reads?: ChatMessageDto["reads"];
+  // P3 lot D: the write it proposed, as a card.
+  write?: ChatMessageDto["write"];
+};
 export type ChatSearchState = {
   open: boolean;
   query: string;
@@ -58,6 +67,8 @@ export type ChatViewHandlers = {
   askDelete: (kind: ChatDelete["kind"], id: string) => void;
   cancelDelete: () => void;
   confirmDelete: () => void;
+  /** P3 lot D: the answer on a write's card. */
+  decideWrite: (writeId: string, confirm: boolean) => void;
 };
 /** The delete waiting for its confirmation. */
 export type ChatDelete = { kind: "draft" | "conversation"; id: string };
@@ -102,6 +113,8 @@ export const turnFrom = (message: ChatMessageDto): ChatTurnModel => ({
   role: message.role,
   text: message.text,
   createdAt: message.createdAt,
+  ...(message.reads && { reads: message.reads }),
+  ...(message.write && { write: message.write }),
 });
 
 const day = (iso: string) => fmt.date(new Date(iso));
@@ -520,7 +533,7 @@ export function ChatView(props: ChatViewProps) {
   const items = [
     ...props.turns.map((turn) => ({
       at: turn.createdAt,
-      node: <ChatTurn key={turn.id} turn={turn} />,
+      node: <ChatTurn key={turn.id} turn={turn} onDecide={on.decideWrite} />,
     })),
     ...here.flatMap((draft) =>
       draft.state === "shared"

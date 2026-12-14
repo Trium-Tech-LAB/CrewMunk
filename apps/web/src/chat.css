@@ -214,6 +214,40 @@
 .chat-turn-text {
   white-space: pre-wrap;
 }
+/* P3 lot C: what Iris read for a reply, one quiet line inside it; each read on demand. */
+.chat-reads {
+  margin-top: .4rem;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.chat-reads summary {
+  cursor: pointer;
+}
+.chat-reads ul {
+  margin: .25rem 0 0;
+  padding-inline-start: 1.1rem;
+}
+/* P3 lot D: a proposed write, as a card inside the reply: what will be sent, then the answer. */
+.chat-write {
+  margin-top: .6rem;
+}
+.chat-write-title {
+  font-weight: 600;
+}
+.chat-write-name {
+  font-weight: 600;
+}
+.chat-write-body {
+  white-space: pre-wrap;
+  max-height: 12rem;
+  overflow: auto;
+}
+.chat-write-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
 /* The time sits in the gap under the bubble's own corner, only on hover or focus. */
 .chat-turn-time {
   position: absolute;

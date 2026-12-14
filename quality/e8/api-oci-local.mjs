@@ -157,6 +157,15 @@ function copyDeployment(source, lab, layer, deployedRoot) {
   };
 }
 
+// Native libraries, keys and env files stay out of the API layer. A `.so` that holds a
+// WebAssembly module is not native code: quickjs-wasi (Code Mode's sandbox) ships its
+// extensions under that name, and its runtime only ever reads them as WebAssembly.
+export function runtimeFileRefused(entry, bytes) {
+  if (/^\.env(?:$|\.)/i.test(basename(entry))) return true;
+  if (/\.so$/i.test(entry) && bytes.subarray(0, 4).toString("hex") === "0061736d") return false;
+  return /(?:\.node|\.dylib|\.so|\.dll|\.pem|\.key)$/i.test(entry);
+}
+
 function sealLayer(root, forbiddenBuildPaths, deployedRoot) {
   const entries = [];
   let links = 0;
@@ -182,14 +191,9 @@ function sealLayer(root, forbiddenBuildPaths, deployedRoot) {
         chmodSync(path, 0o755);
         utimesSync(path, 0, 0);
       } else {
-        requireCheck(
-          stat.isFile() &&
-            stat.size <= byteLimit &&
-            !/(?:\.node|\.dylib|\.so|\.dll|\.pem|\.key)$/i.test(entry) &&
-            !/^\.env(?:$|\.)/i.test(name),
-          "fichier-runtime-api-refuse",
-        );
+        requireCheck(stat.isFile() && stat.size <= byteLimit, "fichier-runtime-api-refuse");
         const bytes = readFileSync(path);
+        requireCheck(!runtimeFileRefused(entry, bytes), "fichier-runtime-api-refuse");
         const isNode = entry === apiRuntime.executable.slice(1);
         const isLibatomic = entry === linuxNode.libatomic.path.slice(1);
         requireCheck(

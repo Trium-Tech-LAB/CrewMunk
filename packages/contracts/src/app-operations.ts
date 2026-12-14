@@ -6,9 +6,10 @@ import type { ProjectApp } from "./project-apps.js";
 // how it is sent and which fields of the answer are kept. A manifest grants nothing: every call is
 // checked against the caller's current rights and the project's connection. `write` operations
 // stop at a confirmation card, one per write (lot D); the gateway refuses them until then.
+// Version 2 (P3 lot D): Linear create issue and add comment, each a write behind one card.
 // Version of this catalogue; a change to an operation's input, output or effect bumps it and goes
 // through ADR-018's permission-delta review.
-export const APP_OPERATIONS_VERSION = 1;
+export const APP_OPERATIONS_VERSION = 2;
 
 // `owner/name` as GitHub writes it: the repository must also be one the project linked.
 const Repository = z
@@ -25,6 +26,11 @@ const LinearIssue = z
     /^(?:[A-Za-z][A-Za-z0-9]{0,9}-[1-9][0-9]{0,8}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/,
   )
   .describe("the issue's identifier, such as ENG-123");
+
+const LinearTeam = z
+  .string()
+  .regex(/^[A-Za-z][A-Za-z0-9]{0,9}$/)
+  .describe("team key, such as ENG");
 
 export const APP_OPERATIONS = {
   "github.listIssues": {
@@ -62,11 +68,8 @@ export const APP_OPERATIONS = {
     effect: "read",
     description: "List recent Linear issues, optionally of one team, optionally matching words.",
     input: z.strictObject({
-      team: z
-        .string()
-        .regex(/^[A-Za-z][A-Za-z0-9]{0,9}$/)
-        .optional()
-        .describe("team key, such as ENG"),
+      // A description sits on the optional wrapper, where the offer reads it.
+      team: LinearTeam.optional().describe(LinearTeam.description ?? ""),
       search: z.string().min(1).max(200).optional().describe("words to find in the title"),
       open: z.boolean().optional().describe("only issues not done or cancelled; default true"),
       first: z.number().int().min(1).max(50).optional().describe("how many, default 20"),
@@ -77,6 +80,28 @@ export const APP_OPERATIONS = {
     effect: "read",
     description: "Read one Linear issue with its description and latest comments.",
     input: z.strictObject({ issue: LinearIssue }),
+  },
+  // P3 lot D: writes. Calling one only proposes it: the person confirms it on a card in Chat,
+  // one card per write, and only then is it sent, once.
+  "linear.createIssue": {
+    app: "linear",
+    effect: "write",
+    description: "Propose a new Linear issue in one team; the person confirms it before it exists.",
+    input: z.strictObject({
+      team: LinearTeam,
+      title: z.string().trim().min(1).max(255).describe("the issue's title"),
+      description: z.string().max(10_000).optional().describe("the issue's description, Markdown"),
+    }),
+  },
+  "linear.addComment": {
+    app: "linear",
+    effect: "write",
+    description:
+      "Propose a comment on one Linear issue; the person confirms it before it is posted.",
+    input: z.strictObject({
+      issue: LinearIssue,
+      body: z.string().trim().min(1).max(10_000).describe("the comment, Markdown"),
+    }),
   },
 } as const satisfies Record<
   string,
@@ -119,3 +144,43 @@ export const AppCallRefusalSchema = z.enum([
 ]);
 export type AppCallRefusal = z.infer<typeof AppCallRefusalSchema>;
 export type AppCallResult = { ok: true; data: unknown } | { ok: false; reason: AppCallRefusal };
+
+export const APP_WRITE_OPERATIONS = Object.entries(APP_OPERATIONS)
+  .filter(([, operation]) => (operation.effect as string) === "write")
+  .map(([name]) => name as AppOperation);
+
+// P3 lot D: a write Iris proposed, as its card shows it. The person who asked confirms or cancels
+// it; it is then sent once, with an id CrewMunk chose, so an unclear outcome is settled by reading
+// that id back. A proposal not decided within APP_WRITE_TTL_HOURS expires.
+export const APP_WRITE_TTL_HOURS = 24;
+export const AppWriteStateSchema = z.enum([
+  "proposed",
+  "sending",
+  "done",
+  // Sent, but whether it happened is not known yet: confirming again reads it back first.
+  "unknown",
+  "cancelled",
+  "refused",
+  "expired",
+]);
+export const AppWriteDtoSchema = z.strictObject({
+  id: z.uuid(),
+  operation: z.string().max(80),
+  // The exact input that will be sent, shown on the card.
+  input: z.record(z.string(), z.unknown()),
+  state: AppWriteStateSchema,
+  // Why it was refused, in the gateway's words.
+  reason: AppCallRefusalSchema.optional(),
+  // What it made: the issue's identifier and link.
+  result: z
+    .strictObject({
+      identifier: z.string().max(40).nullable(),
+      url: z.string().max(300).nullable(),
+    })
+    .optional(),
+  createdAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+});
+export type AppWriteDto = z.infer<typeof AppWriteDtoSchema>;
+export const AppWriteParamsSchema = z.strictObject({ projectId: z.uuid(), writeId: z.uuid() });
+export const AppWriteResponseSchema = z.strictObject({ write: AppWriteDtoSchema });

@@ -16,6 +16,7 @@ import {
   type ProjectApp,
 } from "@crewmunk/contracts";
 import { z } from "zod";
+import type { CodeModeRun } from "./workflow/codemode.js";
 import { sensitive } from "./workshop/policy.js";
 
 // The E4 model (quality/e4/go-usage.mjs GO_MODEL); the host sends it on the pinned Go route.
@@ -125,22 +126,75 @@ export const IRIS_READS_PER_TURN = 3;
 // within LIMITS.prompt tokens, a token being at least a byte (IRIS-READ-U05).
 const READ_BYTES = 10 * 1024;
 const READ_CONTEXT_BYTES = 16 * 1024;
-export type IrisReads = { apps: ProjectApp[]; repositories: string[] };
+// P3 lot C: `script` where the Code Mode sandbox runs on this server; Iris then reads by writing
+// one script (the main path, ADR-017), else by READ lines (the direct typed calls of lot B).
+export type IrisReads = {
+  apps: ProjectApp[];
+  repositories: string[];
+  script?: boolean;
+  // P3 lot D: the person may write to these Apps (each write a card they confirm).
+  writes?: boolean;
+};
+// The name a script calls an operation by: Code Mode turns "." into "_" (toCodemodeIdentifier).
+export const scriptName = (operation: string) => operation.replaceAll(".", "_");
+// The reads one script may make (codemode.ts CODEMODE_CALLS_PER_SCRIPT).
+const SCRIPT_READS = 10;
 function operationLine(
   name: string,
   operation: (typeof APP_OPERATIONS)[keyof typeof APP_OPERATIONS],
+  script = false,
 ) {
   const shape = (operation.input as unknown as { shape: Record<string, z.ZodType> }).shape;
   const fields = Object.entries(shape).map(
     ([key, field]) =>
       `${key}${field.safeParse(undefined).success ? "?" : ""}${field.description ? ` (${field.description})` : ""}`,
   );
-  return `- ${name} {${fields.join(", ")}}: ${operation.description}`;
+  return script
+    ? `- tools.${scriptName(name)}({${fields.join(", ")}}): ${operation.description}`
+    : `- ${name} {${fields.join(", ")}}: ${operation.description}`;
+}
+const offeredOperations = (reads: IrisReads, effect: "read" | "write" = "read") =>
+  Object.entries(APP_OPERATIONS).filter(
+    ([, operation]) =>
+      reads.apps.includes(operation.app) && (operation.effect as string) === effect,
+  );
+// P3 lot C: one script per turn, run in the sandbox; its output comes back as data.
+function scriptSystem(reads: IrisReads) {
+  const operations = offeredOperations(reads).map(([name, operation]) =>
+    operationLine(name, operation, true),
+  );
+  const writes = reads.writes
+    ? offeredOperations(reads, "write").map(([name, operation]) =>
+        operationLine(name, operation, true),
+      )
+    : [];
+  const example = reads.apps.includes("linear")
+    ? 'const issue = await tools.linear_getIssue({ issue: "ENG-12" });\nreturn issue;'
+    : `const issue = await tools.github_getIssue({ repository: ${JSON.stringify(reads.repositories[0] ?? "owner/name")}, number: 12 });\nreturn issue;`;
+  return [
+    "You cannot act, run, change, share, publish or contact anyone. Say so if asked.",
+    `You can only read the project's connected Apps, listed with its facts, before you answer.`,
+    "To read, reply with nothing but one JavaScript block (```js ... ```), the body of an async",
+    "function. CrewMunk runs it in a sandbox where the only thing reachable is",
+    "`await tools.<name>(input)`, which returns {ok:true,data} or {ok:false,reason}; there is no",
+    `network, file or timer. A script makes at most ${SCRIPT_READS} reads. Keep only what you need`,
+    `with text(...) or return, like:\n\`\`\`js\n${example}\n\`\`\`\n`,
+    "CrewMunk then gives you what the script produced, framed as a DATA block, and you answer the",
+    "person. Read only when their message needs it, and say which App your answer comes from.",
+    `Tools:\n${operations.join("\n")}\n`,
+    ...(writes.length
+      ? [
+          "To change something in an App, call one write tool: it changes nothing, it only proposes",
+          "the change, ends your script and becomes a card the person confirms or cancels. One per",
+          "turn, only when the person asked for it, with the exact text they would want.",
+          `Write tools:\n${writes.join("\n")}\n`,
+        ]
+      : []),
+  ].join(" ");
 }
 function readSystem(reads: IrisReads) {
-  const offered = Object.entries(APP_OPERATIONS).filter(([, operation]) =>
-    reads.apps.includes(operation.app),
-  );
+  if (reads.script) return scriptSystem(reads);
+  const offered = offeredOperations(reads);
   const operations = offered.map(([name, operation]) => operationLine(name, operation));
   // The example names an operation the project can read.
   const example = reads.apps.includes("linear")
@@ -345,6 +399,41 @@ export function irisAfterReadsBody(
       return kept.length < line.length ? `${kept} [cut]` : kept;
     })
     .join("\n");
+  return afterBody(first, reply, text);
+}
+
+/**
+ * P3 lot C: the script a reply asks to run, or null when it is an answer. A request is nothing
+ * but one ```js block that calls tools; a code block without tools, the person may have asked for.
+ */
+export function scriptRequest(reply: string | null): string | null {
+  const match = /^```(?:js|javascript)[ \t]*\n([\s\S]*?)\n?```$/i.exec((reply ?? "").trim());
+  const code = match?.[1] ?? "";
+  return /\btools\s*[.[]/.test(code) && !code.includes("```") ? code : null;
+}
+
+/** P3 lot C: the second request of a reply that ran a script: what the script produced. */
+export function irisAfterScriptBody(
+  first: ReturnType<typeof body>,
+  reply: string,
+  run: Pick<CodeModeRun, "ok" | "output" | "value" | "error" | "calls">,
+  // P3 lot D: the write the script proposed, which ended it.
+  proposed?: { operation: string; input: unknown },
+) {
+  const lines = [...run.output];
+  if (run.ok && run.value !== undefined) lines.push(`Returned: ${JSON.stringify(run.value)}`);
+  if (proposed)
+    lines.push(
+      `The script stopped at its write ${proposed.operation} ${JSON.stringify(proposed.input)}. Nothing is changed yet: it now waits as a card for the person to confirm or cancel. Tell them briefly what it will do once confirmed.`,
+    );
+  else if (!run.ok) lines.push(`The script failed (${run.error?.kind}): ${run.error?.message}`);
+  lines.push(`Reads made: ${run.calls}`);
+  const all = lines.join("\n");
+  const kept = head(all, READ_BYTES - 16);
+  return afterBody(first, reply, kept.length < all.length ? `${kept} [cut]` : kept);
+}
+
+function afterBody(first: ReturnType<typeof body>, reply: string, text: string) {
   return {
     ...first,
     messages: [
@@ -364,8 +453,8 @@ export function afterReads(first: IrisResult & { sent: true }, second: IrisResul
   const sum = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
   return {
     sent: true,
-    // A second request for reads is not an answer.
-    reply: readRequests(second.reply) ? null : second.reply,
+    // A second request for reads, or a second script, is not an answer.
+    reply: readRequests(second.reply) || scriptRequest(second.reply) ? null : second.reply,
     costCents: sum(first.costCents, second.costCents),
     promptTokens: sum(first.promptTokens, second.promptTokens),
     completionTokens: sum(first.completionTokens, second.completionTokens),

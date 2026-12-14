@@ -56,6 +56,10 @@ export const ROUTE_CAPABILITIES: Record<string, readonly Pair[]> = {
   [`PATCH ${CHAT}/memory/notes/:noteId`]: ["project.read"],
   [`DELETE ${CHAT}/memory/notes/:noteId`]: ["project.read"],
   [`DELETE ${CHAT}/memory/notes`]: ["project.read"],
+  // P3 lot D: a write's card belongs to the person who asked. The right to submit work is checked
+  // again inside, and a lost right is shown on the card as a refusal (app-writes.ts).
+  [`POST ${CHAT}/writes/:writeId/confirm`]: ["project.read"],
+  [`POST ${CHAT}/writes/:writeId/cancel`]: ["project.read"],
   // E2 workshop: workshopTransaction checks project.use_workshop before and after each action.
   [`POST ${E2}`]: ["project.use_workshop"],
   [`POST ${E2}/:conversationId/messages`]: ["project.use_workshop"],

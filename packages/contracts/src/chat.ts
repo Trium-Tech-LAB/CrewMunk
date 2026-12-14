@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AppWriteDtoSchema } from "./app-operations.js";
 import {
   AddMessageBodySchema,
   ConversationDtoSchema,
@@ -28,6 +29,14 @@ export const ChatMessageDtoSchema = z.strictObject({
   role: z.enum(["user", "iris"]),
   text: z.string(),
   createdAt: TimestampSchema,
+  // P3 lot C: what an Iris reply read in the project's Apps first, in call order, as the person
+  // who asked. Kept as plain words so an operation a later release drops still lists.
+  reads: z
+    .array(z.strictObject({ operation: z.string().max(80), outcome: z.string().max(40) }))
+    .max(100)
+    .optional(),
+  // P3 lot D: the write this Iris reply proposed, as a card for its owner to confirm or cancel.
+  write: AppWriteDtoSchema.optional(),
 });
 export const ChatDraftDtoSchema = z.strictObject({
   id: IdSchema,

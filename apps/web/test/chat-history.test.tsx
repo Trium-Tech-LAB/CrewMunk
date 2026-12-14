@@ -4,7 +4,14 @@
 import type { ChatConversationDto, ChatMessageDto, ChatSearchResponse } from "@crewmunk/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
-import { searchConversation, threadAfterSend, windowFor } from "../src/chat";
+import {
+  WRITE_RECHECK_MS,
+  searchConversation,
+  sendingAround,
+  threadAfterSend,
+  windowFor,
+  withSettledWrites,
+} from "../src/chat";
 import { createChatClient } from "../src/chat-api";
 import { ChatView, type ChatViewProps } from "../src/chat-view";
 import { type Locale, t } from "../src/i18n";
@@ -226,4 +233,45 @@ test("a send adds the turns and takes the summary the reply made, or keeps the o
     iris: { status: "replied", reply },
   });
   expect(kept.messages).toEqual(window.messages);
+});
+
+test("IRIS-WEB-WRITE-02 a card still sending is read again until the server settles it", () => {
+  const write = (state: NonNullable<ChatMessageDto["write"]>["state"]) => ({
+    id: uuid(70),
+    operation: "linear.createIssue",
+    input: { team: "ENG", title: "Login fails on Safari" },
+    state,
+    createdAt: stamp,
+    expiresAt: stamp,
+  });
+  const shown = {
+    conversation: main,
+    messages: [
+      message(46),
+      message(47, { role: "iris", text: "Je crée le ticket.", write: write("sending") }),
+    ],
+    hasEarlier: false,
+    hasLater: false,
+    iris: { mode: "model" as const, model: "deepseek-v4.1-flash", refusal: null },
+    summary: null,
+  };
+  expect(WRITE_RECHECK_MS).toBeLessThanOrEqual(10_000);
+  expect(sendingAround(shown.messages)).toBe(47);
+  // A read that still says sending changes nothing; a settled or checkable state replaces it.
+  expect(withSettledWrites(shown, shown.messages).messages[1]?.write?.state).toBe("sending");
+  for (const state of ["done", "unknown", "refused"] as const) {
+    const read = [message(47, { role: "iris", text: "Je crée le ticket.", write: write(state) })];
+    const next = withSettledWrites(shown, read);
+    expect(next.messages[1]?.write?.state).toBe(state);
+    expect(next.messages[0]).toBe(shown.messages[0]);
+    expect(sendingAround(next.messages)).toBeUndefined();
+  }
+  // A card the person already moved on (a confirm answered first) is never set back.
+  const done = {
+    ...shown,
+    messages: [shown.messages[0], { ...shown.messages[1], write: write("done") }],
+  };
+  const late = [message(47, { role: "iris", write: write("unknown") })];
+  expect(withSettledWrites(done as typeof shown, late).messages[1]?.write?.state).toBe("done");
+  expect(sendingAround([message(46)])).toBeUndefined();
 });

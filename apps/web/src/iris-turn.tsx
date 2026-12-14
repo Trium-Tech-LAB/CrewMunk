@@ -1,8 +1,13 @@
-import type { ChatIrisMode } from "@crewmunk/contracts";
+import {
+  APP_OPERATIONS,
+  type ChatIrisMode,
+  PROJECT_APPS,
+  type ProjectApp,
+} from "@crewmunk/contracts";
 import { Info, Sparkles, TriangleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ChatTurnModel } from "./chat-view";
-import { getLocale, t } from "./i18n";
+import { type MessageKey, getLocale, t } from "./i18n";
 
 // M2 lot 2: Iris's side of the thread. Its turns take the chosen accent's soft tint (D32); the
 // mode says whether replies come from a real model; a refusal says why in words. L6 (D46): the
@@ -12,7 +17,13 @@ const clock = (iso: string) =>
   new Date(iso).toLocaleTimeString(getLocale(), { hour: "numeric", minute: "2-digit" });
 
 /** One turn of the thread: who and when for screen readers, the time on hover and thread focus. */
-export function ChatTurn({ turn }: { turn: ChatTurnModel }) {
+export function ChatTurn({
+  turn,
+  onDecide,
+}: {
+  turn: ChatTurnModel;
+  onDecide?: (writeId: string, confirm: boolean) => void;
+}) {
   const iris = turn.role === "iris";
   return (
     <article
@@ -26,10 +37,143 @@ export function ChatTurn({ turn }: { turn: ChatTurnModel }) {
         })}
       </p>
       <p className="chat-turn-text">{turn.text}</p>
+      {iris && turn.reads?.length ? <IrisReads reads={turn.reads} /> : null}
+      {iris && turn.write ? <IrisWrite write={turn.write} onDecide={onDecide} /> : null}
       <time className="chat-turn-time" dateTime={turn.createdAt} aria-hidden="true">
         {clock(turn.createdAt)}
       </time>
     </article>
+  );
+}
+
+// P3 lot D: the write a reply proposed, as a card: exactly what will be sent, and nothing is
+// changed until the person confirms. Confirming again after an unclear outcome checks it first.
+type Write = NonNullable<ChatTurnModel["write"]>;
+const WRITE_REASONS = [
+  "not_allowed",
+  "not_connected",
+  "not_found",
+  "app_refused",
+  "limit_reached",
+  "unexpected",
+];
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+function IrisWrite({
+  write,
+  onDecide,
+}: {
+  write: Write;
+  onDecide: ((writeId: string, confirm: boolean) => void) | undefined;
+}) {
+  const issue = write.operation === "linear.createIssue";
+  const known = issue || write.operation === "linear.addComment";
+  const title = issue
+    ? t("chat.write.createIssue", { team: text(write.input.team) })
+    : known
+      ? t("chat.write.addComment", { issue: text(write.input.issue) })
+      : t("chat.write.other");
+  const body = issue ? text(write.input.description) : text(write.input.body);
+  const result = write.result;
+  return (
+    <section className="chat-card chat-write" aria-label={title}>
+      <p className="chat-write-title">{title}</p>
+      {issue ? <p className="chat-write-name">{text(write.input.title)}</p> : null}
+      {body ? <p className="chat-write-body">{body}</p> : null}
+      {write.state === "proposed" ? (
+        <>
+          <p className="hint">{t("chat.write.notYet")}</p>
+          <div className="chat-write-actions">
+            <button type="button" className="primary" onClick={() => onDecide?.(write.id, true)}>
+              {t("chat.write.confirm")}
+            </button>
+            <button type="button" onClick={() => onDecide?.(write.id, false)}>
+              {t("chat.write.cancel")}
+            </button>
+          </div>
+        </>
+      ) : write.state === "unknown" ? (
+        <>
+          <p className="hint">{t("chat.write.unknown")}</p>
+          <div className="chat-write-actions">
+            <button type="button" onClick={() => onDecide?.(write.id, true)}>
+              {t("chat.write.check")}
+            </button>
+          </div>
+        </>
+      ) : write.state === "done" ? (
+        <p className="chat-write-state">
+          {t("chat.write.done")}{" "}
+          {result?.url ? (
+            <a href={result.url} target="_blank" rel="noopener noreferrer">
+              {result.identifier ?? t("chat.write.open")}
+            </a>
+          ) : (
+            result?.identifier
+          )}
+        </p>
+      ) : (
+        <p className="chat-write-state">
+          {write.state === "refused"
+            ? t("chat.write.refused", {
+                reason: t(
+                  (write.reason && WRITE_REASONS.includes(write.reason)
+                    ? `chat.write.reason.${write.reason}`
+                    : "chat.write.refusedOther") as MessageKey,
+                ),
+              })
+            : t(`chat.write.${write.state}` as MessageKey)}
+        </p>
+      )}
+    </section>
+  );
+}
+
+// P3 lot C: under a reply, which Apps Iris read for it, and each read on demand.
+const READ_OUTCOMES = [
+  "ok",
+  "not_found",
+  "app_refused",
+  "limit_reached",
+  "unreachable",
+  "unexpected",
+];
+const appOf = (operation: string) => operation.split(".")[0] ?? "";
+const appName = (app: string) =>
+  Object.hasOwn(PROJECT_APPS, app) ? PROJECT_APPS[app as ProjectApp].name : app;
+function IrisReads({ reads }: { reads: NonNullable<ChatTurnModel["reads"]> }) {
+  const read = reads.filter((one) => one.outcome === "ok");
+  const apps = [...new Set((read.length ? read : reads).map((one) => appOf(one.operation)))];
+  const names = apps.map(appName).join(t("chat.reads.and"));
+  const label = (operation: string) =>
+    t(
+      (Object.hasOwn(APP_OPERATIONS, operation)
+        ? `chat.reads.op.${operation}`
+        : "chat.reads.op.other") as MessageKey,
+    );
+  return (
+    <details className="chat-reads">
+      <summary>
+        {read.length
+          ? t("chat.reads.read", { apps: names })
+          : t("chat.reads.tried", { apps: names })}
+      </summary>
+      <ul>
+        {reads.map((one, index) => (
+          // The reads of one reply never change: their order is their key.
+          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed, ordered list
+          <li key={index}>
+            {t("chat.reads.line", {
+              what: label(one.operation),
+              outcome: t(
+                (READ_OUTCOMES.includes(one.outcome)
+                  ? `chat.reads.${one.outcome}`
+                  : "chat.reads.other") as MessageKey,
+              ),
+            })}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

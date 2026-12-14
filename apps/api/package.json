@@ -14,10 +14,11 @@
     "@better-auth/drizzle-adapter": "1.7.25",
     "@crewmunk/contracts": "workspace:*",
     "@crewmunk/db": "workspace:*",
+    "@crewmunk/domain": "workspace:*",
     "@crewmunk/git-integration": "workspace:*",
+    "@earendil-works/pi-codemode": "1.9.1",
     "better-auth": "1.7.25",
     "fastify": "^5.6.0",
-    "zod": "^4.0.0",
-    "@crewmunk/domain": "workspace:*"
+    "zod": "^4.0.0"
   }
 }

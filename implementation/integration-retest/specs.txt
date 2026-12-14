@@ -7,7 +7,7 @@ restore-cause-postgres::CREWMUNK_PG_BIN_DIR=$PWD/.cache/desktop-runtime/stage/so
 execution-maintenance-cli-postgres::CREWMUNK_PG_BIN_DIR=$PWD/.cache/desktop-runtime/stage/solo/postgres/bin pnpm --filter @crewmunk/api exec vitest run test/execution-maintenance-cli-postgres.test.ts
 desktop-test::pnpm --filter @crewmunk/desktop test
 desktop-native::CARGO_NET_OFFLINE=true pnpm --filter @crewmunk/desktop test:native
-e8-update-node::node --test quality/e8/release-manifest.test.mjs quality/e8/update-host-release.test.mjs
+e8-update-node::node --test quality/e8/release-manifest.test.mjs quality/e8/update-host-release.test.mjs quality/e8/api-oci-files.test.mjs
 e8-backup-r2-node::node --test quality/e8/backup-r2.test.mjs
 p5-update-local::node quality/e8/p5-update-local.mjs
 e4-sandbox-py::python3 -B -m unittest discover -s quality/e4/sandbox -p 'test_*.py'

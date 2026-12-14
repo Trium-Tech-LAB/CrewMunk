@@ -460,6 +460,8 @@ export async function runRecipe(
           "project-apps.vitest.config.ts",
           // P3 lot B: the App gateway; its own organisation, a stand-in GitHub and Linear.
           "app-gateway.vitest.config.ts",
+          // P3 lot D: App writes, one card each; its own organisation, a stand-in Linear.
+          "app-writes.vitest.config.ts",
           // P3 lot B: Iris reads a connected App; its own organisation, Go account and fake host.
           "iris-reads.vitest.config.ts",
           // D70 lot 5: Iris through a connected account; it provisions under the drain too.

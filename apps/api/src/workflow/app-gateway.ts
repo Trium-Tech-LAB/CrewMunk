@@ -45,11 +45,11 @@ export type AppGateway = {
 
 const refuse = (reason: AppCallRefusal): AppCallResult => ({ ok: false, reason });
 // One line or a paragraph of an App's text, bounded and without control characters but newlines.
-const clip = (value: unknown, max: number) =>
+export const clip = (value: unknown, max: number) =>
   typeof value === "string"
     ? value.replace(/[\p{Cc}\p{Cf}]/gu, (c) => (c === "\n" ? c : " ")).slice(0, max)
     : null;
-const at = (value: unknown, ...keys: (string | number)[]) =>
+export const at = (value: unknown, ...keys: (string | number)[]) =>
   keys.reduce<unknown>(
     (from, key) => (typeof from === "object" && from !== null ? Reflect.get(from, key) : undefined),
     value,
@@ -58,7 +58,7 @@ const list = (value: unknown) => (Array.isArray(value) ? value : []);
 const int = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : null);
 
 // The request each operation sends. GitHub's paths are built from validated parts only.
-type Request = { path: string; init: RequestInit };
+export type Request = { path: string; init: RequestInit };
 function githubRequest(key: string, path: string): Request {
   return {
     path,
@@ -72,7 +72,7 @@ function githubRequest(key: string, path: string): Request {
     },
   };
 }
-function linearRequest(key: string, query: string, variables: object): Request {
+export function linearRequest(key: string, query: string, variables: object): Request {
   return {
     path: "/graphql",
     init: {
@@ -131,6 +131,10 @@ function requestOf(operation: AppOperation, input: any, key: string): Request {
         `query ($id: String!) { issue(id: $id) { ${LINEAR_ISSUE_FIELDS} description comments(first: 10) { nodes { body createdAt user { name } } } } }`,
         { id: input.issue },
       );
+    // P3 lot D: writes never come here (`call` refuses them); app-writes.ts sends them.
+    case "linear.createIssue":
+    case "linear.addComment":
+      throw new Error(`${operation} is a write`);
   }
 }
 
@@ -221,7 +225,7 @@ function shape(operation: AppOperation, body: unknown): unknown {
   }
 }
 
-async function readBounded(response: Response) {
+export async function readBounded(response: Response) {
   if (!response.body) return undefined;
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -306,7 +310,7 @@ async function send(
 
 type Row = { secret_ciphertext: string; key_id: string; refused_at: Date | null };
 
-async function inTransaction<T>(pool: Pool, work: (c: PoolClient) => Promise<T>) {
+export async function inTransaction<T>(pool: Pool, work: (c: PoolClient) => Promise<T>) {
   const c = await pool.connect();
   try {
     await c.query("BEGIN");

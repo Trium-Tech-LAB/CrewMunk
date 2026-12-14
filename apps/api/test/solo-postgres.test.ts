@@ -152,9 +152,9 @@ async function asSuperuser<T>(
 const posix = process.platform !== "win32";
 // Undoes the newest migration so that the next start has one to apply. It must be the newest:
 // Drizzle applies only migrations after the last one recorded, and the history must stay a prefix
-// of the code's. Every new migration therefore needs its revert written here. 0077 is reverted
-// exactly: it drops the App calls table, nothing else.
-const NEWEST_MIGRATION = "0077_app_calls";
+// of the code's. Every new migration therefore needs its revert written here. 0078 is reverted
+// exactly: it drops the App writes table, nothing else.
+const NEWEST_MIGRATION = "0078_app_writes";
 const migrations = new URL("../../../packages/db/migrations/", import.meta.url);
 const statements = async (name: string) =>
   (await readFile(new URL(`${name}.sql`, migrations), "utf8")).split("--> statement-breakpoint");
@@ -175,12 +175,12 @@ const undoLastMigration = (data: string) =>
         .join(" "),
     );
     expect(changed).toEqual([
-      "CREATE TABLE project_app_calls",
-      "ADD CONSTRAINT project_app_calls_project_id_projects_id_fk",
-      "ADD CONSTRAINT project_app_calls_actor_id_user_id_fk",
-      "INDEX project_app_calls_project_idx",
+      "CREATE TABLE project_app_writes",
+      "ADD CONSTRAINT project_app_writes_project_id_projects_id_fk",
+      "ADD CONSTRAINT project_app_writes_proposed_by_user_id_fk",
+      "INDEX project_app_writes_project_idx",
     ]);
-    await pool.query("DROP TABLE project_app_calls");
+    await pool.query("DROP TABLE project_app_writes");
     await pool.query(
       "DELETE FROM drizzle.__drizzle_migrations WHERE id=(SELECT max(id) FROM drizzle.__drizzle_migrations)",
     );
@@ -189,7 +189,7 @@ const newestApplied = (data: string) =>
   asSuperuser(
     data,
     async (pool) =>
-      (await pool.query("SELECT to_regclass('project_app_calls') IS NOT NULL AS applied")).rows[0]
+      (await pool.query("SELECT to_regclass('project_app_writes') IS NOT NULL AS applied")).rows[0]
         ?.applied,
   );
 const ownerCreatedAt = (data: string) =>

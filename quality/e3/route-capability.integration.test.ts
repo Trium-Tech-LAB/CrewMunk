@@ -244,6 +244,24 @@ async function note(project: string) {
   );
   return noteId;
 }
+// A Linear write Iris proposed on pos's reply, seeded: only a model call writes one. The reply sits
+// in no listed conversation, so no other suite's thread or search meets it.
+async function write(project: string) {
+  const id = randomUUID();
+  const callId = randomUUID();
+  const writeId = randomUUID();
+  await seeded(
+    `INSERT INTO chat_messages(id,conversation_id,sequence,role,text,request_key,
+       request_payload_hash,created_at,iris_call_id) VALUES($1,$2,1,'iris','Je propose ceci.',$3,$4,now(),$5)`,
+    [randomUUID(), id, randomUUID(), "0".repeat(64), callId],
+  );
+  await seeded(
+    `INSERT INTO project_app_writes(id,project_id,app,operation,input,proposed_by,iris_call_id)
+     VALUES($1,$2,'linear','linear.addComment',$3,$4,$5)`,
+    [writeId, project, JSON.stringify({ issue: "LIN-1", body: "Bonjour" }), ids.pos, callId],
+  );
+  return writeId;
+}
 // One statement with triggers and foreign keys off (the test database's owner may): a subject
 // only a long recipe or a model call writes.
 async function seeded(sql: string, values: unknown[]) {
@@ -448,6 +466,14 @@ const cases: Case[] = [
     send: (who) => call(who, "DELETE", `${chat()}/memory/notes`),
     admitted: 204,
   },
+  // P3 lot D: pos holds project.read only, so confirming records a refusal on the card.
+  ...(["confirm", "cancel"] as const).map((step) => ({
+    route: `POST /api/chat/projects/:projectId/writes/:writeId/${step}`,
+    subject: mine,
+    own: () => write(G),
+    send: (who: Who, id?: string) => call(who, "POST", `${chat()}/writes/${id}/${step}`, {}),
+    admitted: 200,
+  })),
   // E2 workshop.
   {
     route: "POST /api/e2/projects/:projectId/conversations",
