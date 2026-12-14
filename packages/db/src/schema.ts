@@ -377,6 +377,49 @@ export const projectApps = pgTable(
   ],
 );
 
+// P3 lot B: one row per App call the gateway admitted, written before anything leaves. It bounds
+// the calls of one execution (one Iris script run) and feeds Usage (lot G). It never holds the
+// key, the input or the App's answer: only which operation, by whom, and how it ended.
+export const projectAppCalls = pgTable(
+  "project_app_calls",
+  {
+    id: uuid("id").primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    app: text("app").notNull(),
+    operation: text("operation").notNull(),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    executionId: uuid("execution_id").notNull(),
+    callIndex: integer("call_index").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    outcome: text("outcome"),
+  },
+  (table) => [
+    unique("project_app_calls_execution_index").on(table.executionId, table.callIndex),
+    index("project_app_calls_project_idx").on(table.projectId, table.startedAt),
+    check("project_app_calls_app", sql`${table.app} ~ '^[a-z][a-z0-9_]{1,39}$'`),
+    check(
+      "project_app_calls_operation",
+      sql`${table.operation} ~ '^[a-z][a-z0-9_]{1,39}\\.[A-Za-z][A-Za-z0-9]{1,59}$' AND split_part(${table.operation}, '.', 1) = ${table.app}`,
+    ),
+    check("project_app_calls_index", sql`${table.callIndex} between 0 and 99`),
+    check(
+      "project_app_calls_outcome",
+      sql`${table.outcome} IS NULL OR ${table.outcome} IN ('ok','not_found','app_refused','limit_reached','unreachable','unexpected')`,
+    ),
+    check(
+      "project_app_calls_ended",
+      sql`(${table.endedAt} IS NULL) = (${table.outcome} IS NULL) AND (${table.endedAt} IS NULL OR ${table.endedAt} >= ${table.startedAt})`,
+    ),
+  ],
+);
+
 // D70 lot 5: the connected account and model Iris answers with in one project, chosen by the
 // organisation's budget manager. The price is fixed when the choice is made, in EUR micros per
 // million tokens, so every call of the choice is priced alike. Removing the account removes the

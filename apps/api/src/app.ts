@@ -165,7 +165,7 @@ export function buildApp(
     registerE1(app, services, options);
     registerProjectTestSettings(app, services.access);
     // D32: every mode (team, solo, staging) has the private Chat threads.
-    registerChat(app, services.access, services.pool, iris);
+    registerChat(app, services.access, services.pool, iris, undefined, e3?.appFetch);
     if (!staging) {
       // Commit remote dispatch intents independently while the request transaction holds its authority locks.
       const publicationJournal = workflow && createRuntimeDatabase(options).pool;

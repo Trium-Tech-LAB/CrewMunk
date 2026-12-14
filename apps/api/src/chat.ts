@@ -53,7 +53,13 @@ import {
   summaryOf,
   sweepLostCalls,
 } from "./chat-records.js";
-import { type IrisRoute, callAccount, irisRoute, sameRoute } from "./iris-account.js";
+import {
+  ACCOUNT_MAX_HOLD_CENTS,
+  type IrisRoute,
+  callAccount,
+  irisRoute,
+  sameRoute,
+} from "./iris-account.js";
 import {
   IRIS_CONTEXT_TURNS,
   IRIS_LEARN_EVERY,
@@ -64,18 +70,22 @@ import {
   type IrisConfig,
   type IrisPlanRequest,
   type IrisResult,
+  afterReads,
   callIris,
+  irisAfterReadsBody,
   irisMemoryBody,
   irisPlanBody,
   irisRequestBody,
   irisSummaryBody,
   irisSummaryDue,
   learnedNotes,
+  readRequests,
   sensitiveNote,
   storableNote,
   storableSummary,
 } from "./iris.js";
 import { type ModelSecrets, modelSecretsFromEnvironment } from "./model-secrets.js";
+import { type AppGateway, createAppGateway, readableApps } from "./workflow/app-gateway.js";
 import { lockAttributedBudget } from "./workflow/plan-budget.js";
 import { hashText, storageText } from "./workshop/data.js";
 import { WorkshopError } from "./workshop/errors.js";
@@ -159,10 +169,21 @@ async function admitIris(
   ownerId: string,
   conversationId: string,
   messageId: string,
+  hostKeyId: string | undefined,
 ): Promise<{ outcome: ChatIrisOutcome } | { call: IrisCall }> {
   await sweepLostCalls(client);
-  const decision = await irisDecision(client, route, project, true);
+  // P3 lot B: where the project connected an App, the reply may read it first: its hold covers
+  // two requests. When the caps leave room for one only, Iris answers without reading.
+  const apps = await readableApps(client, project.id, hostKeyId);
+  let steps: 1 | 2 =
+    apps && (route.via === "host" || route.holdCents * 2 <= ACCOUNT_MAX_HOLD_CENTS) ? 2 : 1;
+  let decision = await irisDecision(client, route, project, true, steps);
+  if ("refusal" in decision && steps === 2) {
+    steps = 1;
+    decision = await irisDecision(client, route, project, true, steps);
+  }
   if ("refusal" in decision) return { outcome: { status: "refused", reason: decision.refusal } };
+  const reads = steps === 2 && apps ? apps : undefined;
   // Only this person's own thread: no other member's message or draft is ever read here. The
   // latest summary stands in for the turns it covers. D32 personal memory: the person's own notes
   // in this project, never another's and never another project's.
@@ -180,6 +201,7 @@ async function admitIris(
     turns.rows,
     summaryOf(summary),
     notes.rows.map((row) => row.text),
+    reads,
   );
   const id = await reserveCall(
     client,
@@ -188,6 +210,8 @@ async function admitIris(
     conversationId,
     "reply",
     messageId,
+    null,
+    steps,
   );
   return {
     call: {
@@ -198,6 +222,7 @@ async function admitIris(
       messageId,
       bindingId: decision.bindingId,
       body,
+      ...(reads && { reads: { actorId: ownerId } }),
     },
   };
 }
@@ -487,11 +512,40 @@ async function runIris(
   route: IrisRoute,
   call: IrisCall,
   secrets: ModelSecrets | undefined,
+  gateway?: AppGateway,
 ) {
-  const result =
+  const send = (body: unknown) =>
     route.via === "account"
-      ? await callAccount(route, secrets, call.body)
-      : await callIris(route.config, call, AbortSignal.timeout(route.config.timeoutMs));
+      ? callAccount(route, secrets, body)
+      : callIris(route.config, { id: call.id, body }, AbortSignal.timeout(route.config.timeoutMs));
+  let result = await send(call.body);
+  // P3 lot B: a reply admitted to read may first ask for reads. The gateway runs each one as the
+  // person, checking their rights, the connection and its bounds again; one more request then
+  // answers with what was read, under the same call row and hold.
+  const asked = call.purpose === "reply" && call.reads && result.sent && readRequests(result.reply);
+  if (asked && result.sent && call.purpose === "reply" && call.reads && gateway) {
+    const context = {
+      projectId: call.projectId,
+      actorId: call.reads.actorId,
+      executionId: call.id,
+    };
+    const read = [];
+    for (const { operation, input } of asked)
+      read.push({
+        operation,
+        result: await gateway
+          .call(context, operation, input)
+          .catch(() => ({ ok: false as const, reason: "unexpected" as const })),
+      });
+    const second = await send(
+      irisAfterReadsBody(
+        call.body as Parameters<typeof irisAfterReadsBody>[0],
+        result.reply ?? "",
+        read,
+      ),
+    );
+    result = afterReads(result, second);
+  }
   return settleIris(pool, call, result);
 }
 
@@ -510,8 +564,11 @@ export function registerChat(
   iris: IrisConfig | null,
   // D70 lot 5: opens the key of the account Iris answers through, where the budget manager chose one.
   secrets: ModelSecrets | undefined = modelSecretsFromEnvironment(process.env),
+  // P3 lot B: where the App gateway sends; tests give a stand-in (E3Options.appFetch).
+  appFetch: typeof fetch = fetch,
 ) {
   const prefix = "/api/chat/projects/:projectId";
+  const gateway = createAppGateway(pool, appFetch, secrets);
   // D32 personal memory learns only where the server turns it on, in a project Iris answers in.
   const learns = (projectId: string) =>
     Boolean(iris?.learning && iris.projectIds.includes(projectId));
@@ -717,13 +774,14 @@ export function registerChat(
             ownerId,
             conversationId,
             String(message.id),
+            secrets?.keyId,
           ),
         };
       });
       const outcome =
         "outcome" in result.iris
           ? result.iris.outcome
-          : await runIris(pool, result.route as IrisRoute, result.iris.call, secrets);
+          : await runIris(pool, result.route as IrisRoute, result.iris.call, secrets, gateway);
       // D32 long threads: after a fresh reply, and only where Iris is on, a summary of the older
       // turns when enough piled up. Before answering, so the account is free for the next message.
       let made: Row | undefined;
