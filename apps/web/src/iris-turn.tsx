@@ -51,6 +51,17 @@ export function ChatTurn({
       {reminder && lateBy(turn) > LATE_MS && turn.dueAt ? (
         <p className="hint">{t("chat.reminderLate", { when: fmt.when(new Date(turn.dueAt)) })}</p>
       ) : null}
+      {/* P3 lot F2: a question the person scheduled, posted at its time as their own words. */}
+      {turn.role === "user" && turn.dueAt ? (
+        <p className="hint">
+          <AlarmClock className="iris-icon" aria-hidden="true" /> {t("chat.scheduledQuestion")}
+        </p>
+      ) : null}
+      {turn.role === "user" && turn.scheduleRefusal ? (
+        <p className="hint" role="note">
+          {t(`chat.irisRefused.${turn.scheduleRefusal}`)}
+        </p>
+      ) : null}
       {iris && turn.reads?.length ? <IrisReads reads={turn.reads} /> : null}
       {iris && turn.write ? <IrisWrite write={turn.write} onDecide={onDecide} /> : null}
       <time className="chat-turn-time" dateTime={turn.createdAt} aria-hidden="true">

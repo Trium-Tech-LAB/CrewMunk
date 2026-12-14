@@ -168,12 +168,14 @@ test("SCHED-WEB-04 creating sends the reader's zone; a retry keeps its key; a re
   expect(sent).toEqual([
     {
       requestKey: "key-1",
+      kind: "reminder",
       text: "Appeler Paul",
       cadence: { every: "day", time: "08:15" },
       timeZone: "Europe/Paris",
     },
     {
       requestKey: "key-1",
+      kind: "reminder",
       text: "Appeler Paul",
       cadence: { every: "day", time: "08:15" },
       timeZone: "Europe/Paris",
@@ -263,4 +265,53 @@ test("SCHED-WEB-06 a reminder arrives in Chat as its own marked turn, and says w
   expect(late).toContain(
     t("chat.reminderLate", { when: fmt.when(new Date("2026-12-18T08:00:00.000Z")) }),
   );
+});
+
+test("SCHED-WEB-07 a question for Iris: chosen in the form, sent as a read, tagged in the list and in Chat", async () => {
+  lang("fr");
+  const sent: { kind?: string }[] = [];
+  const { on, state } = harness({
+    create: async (body) => {
+      sent.push(body);
+      return reminder({ kind: "read" });
+    },
+  });
+  on.edit({ kind: "read" });
+  const form = text(html({ ...ready([]), form: state().form }));
+  expect(form).toContain(t("schedules.kind.read"));
+  expect(form).toContain(t("schedules.field.question"));
+  expect(form).not.toContain(t("schedules.field.text"));
+  await on.create();
+  expect(state().notices.new).toBe(t("schedules.missingQuestion"));
+  on.edit({ text: "Où en est le devis ?" });
+  await on.create();
+  expect(sent.map((body) => body.kind)).toEqual(["read"]);
+  const listed = text(html(ready([reminder({ kind: "read", text: "Où en est le devis ?" })])));
+  expect(listed).toContain(`${t("schedules.kind.readTag")} · Où en est le devis ?`);
+  // In Chat: the person's own words, marked as scheduled; a refusal says why Iris did not answer.
+  const message = {
+    id: "00000000-0000-4000-8000-000000000020",
+    conversationId: "00000000-0000-4000-8000-000000000011",
+    sequence: 5,
+    role: "user" as const,
+    text: "Où en est le devis ?",
+    createdAt: "2026-12-18T08:00:01.000Z",
+    dueAt: "2026-12-18T08:00:00.000Z",
+  };
+  const asked = renderToStaticMarkup(<ChatTurn turn={turnFrom(message)} />).replaceAll(
+    "&#x27;",
+    "'",
+  );
+  expect(asked).toContain("chat-user");
+  expect(asked).toContain(t("chat.scheduledQuestion"));
+  expect(asked).not.toContain(t("chat.irisRefused.NO_SPENDING_RIGHT"));
+  const refused = renderToStaticMarkup(
+    <ChatTurn turn={turnFrom({ ...message, scheduleRefusal: "NO_SPENDING_RIGHT" })} />,
+  ).replaceAll("&#x27;", "'");
+  expect(refused).toContain(t("chat.irisRefused.NO_SPENDING_RIGHT"));
+  // A message typed by the person carries neither.
+  const typed = renderToStaticMarkup(
+    <ChatTurn turn={turnFrom({ ...message, dueAt: undefined })} />,
+  ).replaceAll("&#x27;", "'");
+  expect(typed).not.toContain(t("chat.scheduledQuestion"));
 });

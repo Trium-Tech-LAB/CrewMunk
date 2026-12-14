@@ -189,6 +189,8 @@ async function admitIris(
   hostKeyId: string | undefined,
   // P3 lot C: Iris reads by script where the Code Mode sandbox runs here.
   script = false,
+  // P3 lot F2: a scheduled read never proposes a write.
+  writable = true,
 ): Promise<{ outcome: ChatIrisOutcome } | { call: IrisCall }> {
   await sweepLostCalls(client);
   // P3 lot B: where the project connected an App, the reply may read it first: its hold covers
@@ -204,6 +206,7 @@ async function admitIris(
   if ("refusal" in decision) return { outcome: { status: "refused", reason: decision.refusal } };
   // P3 lot D: by script only, to Linear, for a person who may submit work in the project.
   const writes =
+    writable &&
     script &&
     Boolean(apps?.apps.includes("linear")) &&
     (await authority(client, project.id, ownerId, APP_WRITE_RIGHT));
@@ -635,7 +638,7 @@ export function registerChat(
   appFetch: typeof fetch = fetch,
   // P3 lot C: the Code Mode sandbox, where its package is installed; tests may leave it out.
   codeMode: CodeMode | undefined = createCodeMode(),
-) {
+): ScheduledTurns {
   const prefix = "/api/chat/projects/:projectId";
   const gateway = createAppGateway(pool, appFetch, secrets);
   // D32 personal memory learns only where the server turns it on, in a project Iris answers in.
@@ -1203,4 +1206,59 @@ export function registerChat(
       true,
     );
   });
+
+  // P3 lot F2: Iris answers a scheduled read that the runner posts as the person's own message:
+  // the same admission, hold and caps as a typed message, reads with the person's rights read
+  // now, never a write. Admission runs in the runner's transaction, the call after its commit.
+  return {
+    async admit(client, projectId, ownerId, conversationId, messageId) {
+      if (!learns(projectId))
+        await client.query(
+          `UPDATE chat_memory_state SET updated_at=clock_timestamp(),
+             read_to=greatest((SELECT created_at FROM chat_messages WHERE id=$3),read_to)
+           WHERE project_id=$1 AND owner_id=$2`,
+          [projectId, ownerId, messageId],
+        );
+      const route = await irisRoute(client, iris, projectId, secrets?.keyId);
+      if (!route) return null;
+      const project = await access.projectFor(client, ownerId, projectId);
+      const admitted = await admitIris(
+        client,
+        route,
+        project,
+        ownerId,
+        conversationId,
+        messageId,
+        secrets?.keyId,
+        Boolean(codeMode),
+        false,
+      );
+      if ("call" in admitted) return { route, call: admitted.call };
+      return admitted.outcome.status === "refused" ? { refusal: admitted.outcome.reason } : null;
+    },
+    // Not skipped while the server stops: its call is reserved already, and one left reserved
+    // would become unknown. The runner's own stop hook waits for this.
+    async run(turn) {
+      const release = hold();
+      try {
+        await runIris(pool, turn.route, turn.call, secrets, gateway, codeMode);
+      } finally {
+        release();
+      }
+    },
+  };
 }
+
+/** P3 lot F2: what the schedule runner needs from Chat to have Iris answer a scheduled read. */
+export type ScheduledTurn = { route: IrisRoute; call: IrisCall };
+export type ScheduledTurns = {
+  admit(
+    client: PoolClient,
+    projectId: string,
+    ownerId: string,
+    conversationId: string,
+    messageId: string,
+    // A turn to run after commit, or why Iris will not answer, or nothing (Iris is off here).
+  ): Promise<ScheduledTurn | { refusal: ChatIrisRefusal } | null>;
+  run(turn: ScheduledTurn): Promise<void>;
+};

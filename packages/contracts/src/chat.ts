@@ -39,7 +39,10 @@ export const ChatMessageDtoSchema = z.strictObject({
   // P3 lot D: the write this Iris reply proposed, as a card for its owner to confirm or cancel.
   write: AppWriteDtoSchema.optional(),
   // P3 lot F1: when a reminder was due; it is posted later when the server was not running then.
+  // P3 lot F2: also on a scheduled read, the person's own words posted at their time.
   dueAt: TimestampSchema.optional(),
+  // P3 lot F2: why Iris did not answer a scheduled read (nobody was there to see the refusal).
+  scheduleRefusal: z.lazy(() => ChatIrisRefusalSchema).optional(),
 });
 export const ChatDraftDtoSchema = z.strictObject({
   id: IdSchema,

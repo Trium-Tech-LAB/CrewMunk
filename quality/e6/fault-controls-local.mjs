@@ -4892,6 +4892,90 @@ const controls = [
     expect: /SCHED-WEB-06 a reminder arrives in Chat as its own marked turn/,
   },
   // ---- P3 lot F1, reminders (end) ----
+  // ---- P3 lot F2, scheduled reads ----
+  {
+    id: "schedule-read-no-write",
+    guard: "A scheduled read never offers a write",
+    file: "apps/api/dist/chat.js",
+    find: "const writes = writable &&",
+    replace: "const writes = true &&",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "IRIS-SCHED-02",
+    },
+    expect: /IRIS-SCHED-02 a scheduled read is the person's own words/,
+  },
+  {
+    id: "schedule-read-own-words",
+    guard: "A scheduled read is posted as the person's own message, which Iris answers",
+    file: "apps/api/dist/chat-schedules.js",
+    find: 'schedule.kind === "read" ? "user" : "schedule"',
+    replace: '"schedule"',
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "IRIS-SCHED-02",
+    },
+    expect: /IRIS-SCHED-02 a scheduled read is the person's own words/,
+  },
+  {
+    id: "schedule-read-answered",
+    guard: "Run now answers a scheduled read before it responds",
+    file: "apps/api/dist/chat-schedules.js",
+    find: "if (done.turn && turns)",
+    replace: "if (false)",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "IRIS-SCHED-02",
+    },
+    expect: /IRIS-SCHED-02 a scheduled read is the person's own words/,
+  },
+  {
+    id: "schedule-read-refusal",
+    guard: "A scheduled read Iris may not answer keeps why",
+    file: "apps/api/dist/chat-schedules.js",
+    find: 'if (admitted && "refusal" in admitted)',
+    replace: "if (false)",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "IRIS-SCHED-03",
+    },
+    expect: /IRIS-SCHED-03 a scheduled read Iris may not answer/,
+  },
+  {
+    id: "schedule-web-read-kind",
+    guard: "The form sends the kind the person chose",
+    file: "apps/web/src/project-schedules.tsx",
+    find: "kind: form.kind,",
+    replace: 'kind: "reminder",',
+    command: [
+      "node_modules/.bin/vitest",
+      "run",
+      "--root",
+      "apps/web",
+      "test/project-schedules.test.tsx",
+    ],
+    expect: /SCHED-WEB-07 a question for Iris/,
+  },
+  {
+    id: "schedule-web-read-marked",
+    guard: "A scheduled question is marked in Chat",
+    file: "apps/web/src/iris-turn.tsx",
+    find: 'turn.role === "user" && turn.dueAt ?',
+    replace: "false ?",
+    command: [
+      "node_modules/.bin/vitest",
+      "run",
+      "--root",
+      "apps/web",
+      "test/project-schedules.test.tsx",
+    ],
+    expect: /SCHED-WEB-07 a question for Iris/,
+  },
+  // ---- P3 lot F2, scheduled reads (end) ----
 ];
 
 // Before the build and the preflight: the schedule's self-check reads the controls from here.

@@ -4,13 +4,19 @@ import type { Message } from "..";
 export const schedules = {
   "schedules.title": "Planifié",
   "schedules.lede":
-    "Vos rappels dans ce projet. À l’heure choisie, ils arrivent dans votre fil Chat. Vous seul les voyez.",
+    "Vos rappels et vos questions à Iris dans ce projet. À l’heure choisie, ils arrivent dans votre fil Chat, et Iris répond aux questions. Vous seul les voyez.",
   "schedules.loading": "Chargement de vos rappels…",
   "schedules.unavailable":
     "Vos rappels ne peuvent pas être affichés pour l’instant. Réessayez dans un moment.",
   "schedules.empty": "Aucun rappel pour l’instant.",
   "schedules.new": "Nouveau rappel",
+  "schedules.field.kind": "Ce que vous voulez",
+  "schedules.kind.reminder": "Un rappel pour moi",
+  "schedules.kind.read": "Une question à Iris",
+  "schedules.kind.readTag": "Question à Iris",
   "schedules.field.text": "Me rappeler de",
+  "schedules.field.question": "Demander à Iris",
+  "schedules.missingQuestion": "Écrivez la question à poser à Iris.",
   "schedules.field.every": "Quand",
   "schedules.every.once": "Une fois",
   "schedules.every.day": "Chaque jour",

@@ -3,6 +3,7 @@ import {
   type ProjectDto,
   type ScheduleCadence,
   type ScheduleDto,
+  type ScheduleKind,
   ScheduleResponseSchema,
   type SchedulesResponse,
   SchedulesResponseSchema,
@@ -17,6 +18,8 @@ import { fmt, t } from "./i18n";
 
 export type Every = ScheduleCadence["every"];
 export type ScheduleForm = {
+  /** P3 lot F2: a reminder, or a question Iris answers at the time. */
+  kind: ScheduleKind;
   text: string;
   every: Every;
   /** yyyy-mm-dd, for a one-time reminder. */
@@ -45,6 +48,7 @@ export type SchedulesClient = {
   read(): Promise<SchedulesResponse>;
   create(body: {
     requestKey: string;
+    kind: ScheduleKind;
     text: string;
     cadence: ScheduleCadence;
     timeZone: string;
@@ -83,7 +87,10 @@ function schedulesClient(projectId: string, signal: AbortSignal): SchedulesClien
 
 /** The form's cadence, or the sentence saying what is missing. */
 export function formCadence(form: ScheduleForm): ScheduleCadence | { missing: string } {
-  if (!form.text.trim()) return { missing: t("schedules.missingText") };
+  if (!form.text.trim())
+    return {
+      missing: t(form.kind === "read" ? "schedules.missingQuestion" : "schedules.missingText"),
+    };
   if (!/^\d{2}:\d{2}$/.test(form.time)) return { missing: t("schedules.missingDate") };
   switch (form.every) {
     case "once":
@@ -199,6 +206,7 @@ export function schedulesActions({
         if (pending?.form !== form) pending = { form, key: key() };
         const made = await client.create({
           requestKey: pending.key,
+          kind: form.kind,
           text: form.text.trim(),
           cadence,
           timeZone: zone(),
@@ -252,8 +260,23 @@ function NewReminder({ state, on }: { state: SchedulesState; on: SchedulesAction
       }}
     >
       <h3 id="schedules-new">{t("schedules.new")}</h3>
+      <fieldset className="field">
+        <legend>{t("schedules.field.kind")}</legend>
+        {(["reminder", "read"] as const).map((kind) => (
+          <label key={kind}>
+            <input
+              type="radio"
+              name="schedule-kind"
+              value={kind}
+              checked={form.kind === kind}
+              onChange={() => on.edit({ kind })}
+            />{" "}
+            {t(`schedules.kind.${kind}`)}
+          </label>
+        ))}
+      </fieldset>
       <label className="field">
-        {t("schedules.field.text")}
+        {t(form.kind === "read" ? "schedules.field.question" : "schedules.field.text")}
         <textarea
           rows={2}
           maxLength={2000}
@@ -352,6 +375,7 @@ function Reminder({
   return (
     <li className="stack">
       <p>
+        {schedule.kind === "read" && <span className="hint">{t("schedules.kind.readTag")} · </span>}
         <strong>{schedule.text}</strong>
       </p>
       <p className="hint">
@@ -456,6 +480,7 @@ export const initialSchedulesState = (today = new Date()): SchedulesState => {
   return {
     load: { state: "loading" },
     form: {
+      kind: "reminder",
       text: "",
       every: "once",
       date: `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`,

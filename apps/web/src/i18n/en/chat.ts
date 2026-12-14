@@ -16,6 +16,7 @@ export const chat = {
     "Iris replies with a real model. Each reply is held against the project’s spending cap, then counted in your Usage. Only you see this thread.",
   "chat.reminder": "Reminder",
   "chat.reminderLate": "Due {when}, sent later.",
+  "chat.scheduledQuestion": "Scheduled question, asked at its time.",
   "chat.iris": "Iris",
   "chat.irisRefused.NO_CAP":
     "Iris cannot reply: no spending cap is set for this project. Someone who manages the project must set one first.",

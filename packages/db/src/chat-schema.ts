@@ -294,7 +294,7 @@ export const chatSchedules = pgTable(
     index("chat_schedules_owner_idx").on(t.projectId, t.ownerId, t.createdAt, t.id),
     index("chat_schedules_due_idx").on(t.nextRunAt).where(sql`${t.state} = 'active'`),
     uniqueIndex("chat_schedules_request_unique").on(t.projectId, t.ownerId, t.createRequestKey),
-    check("chat_schedules_kind", sql`${t.kind} = 'reminder'`),
+    check("chat_schedules_kind", sql`${t.kind} in ('reminder', 'read')`),
     check("chat_schedules_text", sql`octet_length(${t.text}) between 1 and 2000`),
     check("chat_schedules_zone", sql`char_length(${t.timeZone}) between 1 and 64`),
     check(
@@ -317,10 +317,16 @@ export const chatScheduleRuns = pgTable(
     outcome: text("outcome").notNull(),
     reason: text("reason"),
     messageId: uuid("message_id").references(() => chatMessages.id, { onDelete: "restrict" }),
+    // P3 lot F2: why Iris did not answer a scheduled read it posted (a Chat refusal code).
+    irisRefusal: text("iris_refusal"),
     createdAt: time("created_at"),
   },
   (t) => [
     uniqueIndex("chat_schedule_runs_due_unique").on(t.scheduleId, t.dueAt),
+    check(
+      "chat_schedule_runs_refusal",
+      sql`${t.irisRefusal} IS NULL OR (${t.outcome} = 'posted' AND ${t.irisRefusal} ~ '^[A-Z_]{1,32}$')`,
+    ),
     uniqueIndex("chat_schedule_runs_message_unique").on(t.messageId),
     check(
       "chat_schedule_runs_outcome",

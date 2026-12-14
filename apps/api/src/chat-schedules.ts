@@ -3,6 +3,8 @@
 // call. The person's access is read again at every run: without it nothing is posted and the
 // reminder pauses. One row per occurrence (`chat_schedule_runs`) keeps a due time from being
 // posted twice; occurrences missed while the server was off collapse into one late run.
+// P3 lot F2: a scheduled read posts its words as the person's own message, and Iris answers it as
+// a Chat turn (same admission, hold and caps; reads with the person's rights; never a write).
 import { randomUUID } from "node:crypto";
 import {
   CreateScheduleBodySchema,
@@ -19,7 +21,7 @@ import type { Pool, PoolClient } from "@crewmunk/db";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { type AccessControl, E1Error } from "./access.js";
 import { type Row, ensureMain } from "./chat-records.js";
-import { MAX_MESSAGES } from "./chat.js";
+import { MAX_MESSAGES, type ScheduledTurn, type ScheduledTurns } from "./chat.js";
 import { inTransaction } from "./workflow/app-gateway.js";
 import { authority } from "./workflow/data.js";
 import { hashText, storageText } from "./workshop/data.js";
@@ -161,7 +163,13 @@ function firstRun(cadence: ScheduleCadence, zone: string, now: Date) {
  * reminder on to its next occurrence after now (missed ones collapse); a one-time reminder ends.
  * Returns what happened; nothing is posted twice for one due time.
  */
-async function runOccurrence(client: PoolClient, schedule: Row, dueAt: Date, advance: boolean) {
+async function runOccurrence(
+  client: PoolClient,
+  schedule: Row,
+  dueAt: Date,
+  advance: boolean,
+  turns?: ScheduledTurns,
+) {
   const projectId = schedule.project_id as string;
   const ownerId = schedule.owner_id as string;
   // As every Chat write: the project row share-locked first, so access changes serialize.
@@ -172,6 +180,7 @@ async function runOccurrence(client: PoolClient, schedule: Row, dueAt: Date, adv
   );
   let outcome: "posted" | "skipped" | "already" = "already";
   let reason: "access_lost" | "thread_full" | undefined;
+  let turn: ScheduledTurn | undefined;
   if (!done.rowCount) {
     if (!(await authority(client, projectId, ownerId, "project.read"))) {
       outcome = "skipped";
@@ -190,10 +199,13 @@ async function runOccurrence(client: PoolClient, schedule: Row, dueAt: Date, adv
       } else {
         const messageId = randomUUID();
         const runId = randomUUID();
+        // A reminder is a marked note; a scheduled read is the person's own words, which Iris
+        // answers as if typed now.
+        const role = schedule.kind === "read" ? "user" : "schedule";
         await client.query(
           `INSERT INTO chat_messages(id,conversation_id,sequence,role,text,request_key,
-             request_payload_hash,created_at) VALUES($1,$2,$3,'schedule',$4,$5,$6,clock_timestamp())`,
-          [messageId, main.id, next, schedule.text, runId, hashText(schedule.text as string)],
+             request_payload_hash,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,clock_timestamp())`,
+          [messageId, main.id, next, role, schedule.text, runId, hashText(schedule.text as string)],
         );
         await client.query(
           "UPDATE chat_conversations SET updated_at=clock_timestamp() WHERE id=$1",
@@ -205,6 +217,21 @@ async function runOccurrence(client: PoolClient, schedule: Row, dueAt: Date, adv
           [runId, schedule.id, dueAt, messageId],
         );
         outcome = "posted";
+        if (schedule.kind === "read" && turns) {
+          const admitted = await turns.admit(
+            client,
+            projectId,
+            ownerId,
+            String(main.id),
+            messageId,
+          );
+          if (admitted && "refusal" in admitted)
+            await client.query("UPDATE chat_schedule_runs SET iris_refusal=$2 WHERE id=$1", [
+              runId,
+              admitted.refusal,
+            ]);
+          else if (admitted) turn = admitted;
+        }
       }
     }
     if (outcome === "skipped")
@@ -237,13 +264,22 @@ async function runOccurrence(client: PoolClient, schedule: Row, dueAt: Date, adv
       "UPDATE chat_schedules SET last_run_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1",
       [schedule.id],
     );
-  return { outcome, reason };
+  return { outcome, reason, turn };
 }
 
-/** Runs the reminders due now, oldest first, each in its own transaction. Returns how many ran. */
-export async function runDueSchedules(pool: Pool, limit = RUNS_PER_TICK) {
+/**
+ * Runs the schedules due now, oldest first, each in its own transaction; a scheduled read's Iris
+ * call goes after its commit, before the next. Returns how many ran.
+ */
+export async function runDueSchedules(
+  pool: Pool,
+  turns?: ScheduledTurns,
+  onError: (error: unknown) => void = () => {},
+  limit = RUNS_PER_TICK,
+) {
   let ran = 0;
   while (ran < limit) {
+    let turn: ScheduledTurn | undefined;
     const found = await inTransaction(pool, async (client) => {
       const due = (
         await client.query(
@@ -252,10 +288,19 @@ export async function runDueSchedules(pool: Pool, limit = RUNS_PER_TICK) {
         )
       ).rows[0] as Row | undefined;
       if (!due) return false;
-      await runOccurrence(client, due, due.next_run_at as unknown as Date, true);
+      ({ turn } = await runOccurrence(
+        client,
+        due,
+        due.next_run_at as unknown as Date,
+        true,
+        turns,
+      ));
       return true;
     });
     if (!found) break;
+    // A call that fails is settled by Chat's own rules (a reserved one becomes unknown later);
+    // the other schedules still run.
+    if (turn && turns) await turns.run(turn).catch(onError);
     ran++;
   }
   return ran;
@@ -267,6 +312,8 @@ export function registerSchedules(
   app: FastifyInstance,
   access: AccessControl,
   pool: Pool,
+  // P3 lot F2: how Chat has Iris answer a scheduled read; without it a read is posted unanswered.
+  turns?: ScheduledTurns,
   tickMs = SCHEDULE_TICK_MS,
 ) {
   const prefix = "/api/chat/projects/:projectId/schedules";
@@ -320,7 +367,12 @@ export function registerSchedules(
     const body = CreateScheduleBodySchema.parse(request.body);
     storageText(body.text);
     const hash = hashText(
-      canonicalJson({ text: body.text, cadence: body.cadence, timeZone: body.timeZone }),
+      canonicalJson({
+        kind: body.kind,
+        text: body.text,
+        cadence: body.cadence,
+        timeZone: body.timeZone,
+      }),
     );
     const result = await own(request, projectId, async (client, ownerId) => {
       // One person's creates in a project take turns, so the count below holds.
@@ -347,12 +399,13 @@ export function registerSchedules(
         await client.query(
           `INSERT INTO chat_schedules(id,project_id,owner_id,kind,text,cadence,time_zone,state,
              next_run_at,create_request_key,create_payload_hash,created_at,updated_at)
-           VALUES($1,$2,$3,'reminder',$4,$5,$6,'active',$7,$8,$9,clock_timestamp(),clock_timestamp())
+           VALUES($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,clock_timestamp(),clock_timestamp())
            RETURNING *`,
           [
             randomUUID(),
             projectId,
             ownerId,
+            body.kind,
             body.text,
             JSON.stringify(body.cadence),
             body.timeZone,
@@ -407,17 +460,20 @@ export function registerSchedules(
   });
 
   // "Envoyer maintenant": one extra occurrence now; the cadence keeps its next time.
+  // A scheduled read answers before the response, as a typed message does.
   app.post(`${prefix}/:scheduleId/run`, { onRequest: access.gate(true) }, async (request) => {
     const { projectId, scheduleId } = ScheduleParamsSchema.parse(request.params);
-    return own(request, projectId, async (client, ownerId) => {
+    const done = await own(request, projectId, async (client, ownerId) => {
       const row = await owned(client, projectId, ownerId, scheduleId);
       if (row.state === "ended") throw new WorkshopError("CONFLICT");
-      const { outcome } = await runOccurrence(client, row, await dbNow(client), false);
+      const { outcome, turn } = await runOccurrence(client, row, await dbNow(client), false, turns);
       if (outcome === "skipped") throw new WorkshopError("LIMIT_EXCEEDED");
       const after = (await client.query("SELECT * FROM chat_schedules WHERE id=$1", [scheduleId]))
         .rows[0] as Row;
-      return { schedule: scheduleDto(after) };
+      return { schedule: scheduleDto(after), turn };
     });
+    if (done.turn && turns) await turns.run(done.turn);
+    return { schedule: done.schedule };
   });
 
   // The runner: one look every tick while the server runs (team and solo alike). A stopping
@@ -429,8 +485,9 @@ export function registerSchedules(
     const tick = () => {
       if (busy) return;
       busy = true;
-      running = runDueSchedules(pool)
-        .catch((error: unknown) => app.log.error({ error }, "schedules: run failed"))
+      const failed = (error: unknown) => app.log.error({ error }, "schedules: run failed");
+      running = runDueSchedules(pool, turns, failed)
+        .catch(failed)
         .finally(() => {
           busy = false;
         });

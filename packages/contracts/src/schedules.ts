@@ -2,7 +2,8 @@ import { z } from "zod";
 
 // P3 lot F1 (NOD_FEATURE_GAP §2.2, D39 item 7): a person's own reminders in a project. A reminder
 // posts its words into the person's main Chat thread at the chosen time, once or on a cadence,
-// with no model call. Only its owner sees or changes it.
+// with no model call. Only its owner sees or changes it. P3 lot F2: a scheduled read posts its
+// words as the person's own message, and Iris answers it as a Chat turn (reads, never a write).
 const IdSchema = z.uuid();
 const TimestampSchema = z.iso.datetime();
 
@@ -47,10 +48,14 @@ const TimeZoneSchema = z.string().min(1).max(64);
 // Why a schedule paused itself: its owner lost access to the project.
 export const SchedulePauseReasonSchema = z.enum(["access_lost"]);
 
+// reminder: the words come back as a marked note. read: Iris answers them at the time (P3 lot F2).
+export const ScheduleKindSchema = z.enum(["reminder", "read"]);
+export type ScheduleKind = z.infer<typeof ScheduleKindSchema>;
+
 export const ScheduleDtoSchema = z.strictObject({
   id: IdSchema,
   projectId: IdSchema,
-  kind: z.literal("reminder"),
+  kind: ScheduleKindSchema,
   text: z.string(),
   cadence: ScheduleCadenceSchema,
   timeZone: TimeZoneSchema,
@@ -67,6 +72,7 @@ export type ScheduleDto = z.infer<typeof ScheduleDtoSchema>;
 export const CreateScheduleBodySchema = z.strictObject({
   // A repeated create with the same key returns the first schedule instead of a second one.
   requestKey: IdSchema,
+  kind: ScheduleKindSchema.default("reminder"),
   text: ScheduleTextSchema,
   cadence: ScheduleCadenceSchema,
   timeZone: TimeZoneSchema,

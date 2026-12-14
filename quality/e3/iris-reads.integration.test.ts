@@ -628,3 +628,77 @@ it("IRIS-SCHED-01 the person's own reminders stay in the thread but out of what 
     ),
   ).toBe(true);
 });
+
+// P3 lot F2: a scheduled read, run now through its route (the runner shares the same occurrence).
+async function scheduleRead(project: string, text: string) {
+  const made = await call(`${chat(project)}/schedules`, "POST", {
+    requestKey: randomUUID(),
+    kind: "read",
+    text,
+    cadence: { every: "week", weekday: 1, time: "08:00" },
+    timeZone: "Europe/Paris",
+  });
+  expect(made.status).toBe(201);
+  expect(made.body.schedule.kind).toBe("read");
+  return made.body.schedule.id as string;
+}
+
+it("IRIS-SCHED-02 a scheduled read is the person's own words, answered by Iris with reads, never a write", async () => {
+  const right = [R, ids.e.id];
+  await pool.query(
+    "INSERT INTO project_capabilities(project_id,user_id,capability) VALUES($1,$2,'project.submit_requests')",
+    right,
+  );
+  try {
+    const id = await scheduleRead(R, "Où en est ENG-7 cette semaine ?");
+    script = ["ENG-7 avance bien."];
+    const ran = await call(`${chat(R)}/schedules/${id}/run`, "POST", {});
+    expect(ran.status).toBe(200);
+    expect(ran.body.schedule.lastRunAt).not.toBeNull();
+    // Answered before the response, with the reads offered and no write, though the person may write.
+    expect(seen).toHaveLength(1);
+    const offer = system(request(0));
+    expect(offer).toContain("tools.linear_getIssue");
+    expect(offer).not.toContain("tools.linear_createIssue");
+    expect(offer).not.toContain("tools.linear_addComment");
+    expect(request(0).messages.at(-1)?.content).toContain("Où en est ENG-7 cette semaine ?");
+    const thread = await conversationOf(R);
+    const [asked, answer] = thread.body.messages.slice(-2);
+    expect(asked).toMatchObject({ role: "user", text: "Où en est ENG-7 cette semaine ?" });
+    expect(asked.dueAt).toBeDefined();
+    expect(asked.scheduleRefusal).toBeUndefined();
+    expect(answer).toMatchObject({ role: "iris", text: "ENG-7 avance bien." });
+    expect(await callFor(asked.id)).toMatchObject({ state: "settled", purpose: "reply" });
+  } finally {
+    await pool.query(
+      "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability='project.submit_requests'",
+      right,
+    );
+  }
+});
+
+it("IRIS-SCHED-03 a scheduled read Iris may not answer stays posted and says why", async () => {
+  const id = await scheduleRead(Z, "Résume la semaine.");
+  const right = [Z, ids.e.id];
+  await pool.query(
+    "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability='project.admit_metered_run'",
+    right,
+  );
+  try {
+    const ran = await call(`${chat(Z)}/schedules/${id}/run`, "POST", {});
+    expect(ran.status).toBe(200);
+  } finally {
+    await pool.query(
+      "INSERT INTO project_capabilities(project_id,user_id,capability) VALUES($1,$2,'project.admit_metered_run')",
+      right,
+    );
+  }
+  expect(seen).toEqual([]);
+  const asked = (await conversationOf(Z)).body.messages.at(-1);
+  expect(asked).toMatchObject({
+    role: "user",
+    text: "Résume la semaine.",
+    scheduleRefusal: "NO_SPENDING_RIGHT",
+  });
+  expect(await callFor(asked.id)).toBeUndefined();
+});

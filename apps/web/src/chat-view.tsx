@@ -2,6 +2,7 @@ import type {
   ChatConversationDto,
   ChatDraftDto,
   ChatIrisMode,
+  ChatIrisRefusal,
   ChatMessageDto,
   ChatSearchResponse,
   ChatSummaryDto,
@@ -23,6 +24,8 @@ export type ChatTurnModel = {
   createdAt: string;
   // P3 lot F1: when a reminder was due.
   dueAt?: string;
+  /** P3 lot F2: why Iris did not answer a scheduled question. */
+  scheduleRefusal?: ChatIrisRefusal;
   // P3 lot C: what an Iris reply read in the project's Apps first.
   reads?: ChatMessageDto["reads"];
   // P3 lot D: the write it proposed, as a card.
@@ -118,6 +121,7 @@ export const turnFrom = (message: ChatMessageDto): ChatTurnModel => ({
   ...(message.reads && { reads: message.reads }),
   ...(message.write && { write: message.write }),
   ...(message.dueAt && { dueAt: message.dueAt }),
+  ...(message.scheduleRefusal && { scheduleRefusal: message.scheduleRefusal }),
 });
 
 const day = (iso: string) => fmt.date(new Date(iso));

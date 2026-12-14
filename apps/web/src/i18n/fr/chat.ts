@@ -15,6 +15,7 @@ export const chat = {
     "Iris répond avec un vrai modèle. Chaque réponse est réservée sur le plafond de dépense du projet, puis comptée dans votre Usage. Vous seul voyez ce fil.",
   "chat.reminder": "Rappel",
   "chat.reminderLate": "Prévu {when}, envoyé plus tard.",
+  "chat.scheduledQuestion": "Question planifiée, posée à l’heure prévue.",
   "chat.iris": "Iris",
   "chat.irisRefused.NO_CAP":
     "Iris ne peut pas répondre : aucun plafond de dépense n’est fixé pour ce projet. Une personne qui gère le projet doit d’abord en fixer un.",

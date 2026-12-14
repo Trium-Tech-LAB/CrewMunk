@@ -561,6 +561,13 @@
       "when": 1797228653155,
       "tag": "0079_chat_schedules",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1797230547529,
+      "tag": "0080_chat_schedule_reads",
+      "breakpoints": true
     }
   ]
 }
