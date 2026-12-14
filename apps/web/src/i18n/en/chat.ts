@@ -29,6 +29,8 @@ export const chat = {
     "Iris cannot reply yet: another paid call on the same model account is still in progress. Try again in a moment.",
   "chat.irisRefused.UNKNOWN_COST":
     "Iris cannot reply: an earlier paid call on this model account has an unknown cost, so new replies stay stopped.",
+  "chat.irisRefused.IRIS_OFF":
+    "Iris is not on in this project: nobody will answer this scheduled question.",
   "chat.irisFailed.unknown":
     "Iris did not answer. The cost of this reply is unknown, so it stays counted against the spending cap.",
   "chat.irisFailed.not_sent":

@@ -458,6 +458,24 @@ it("SCHED-13 on a restored copy, a reminder whose owner awaits reconfirmation st
   );
 });
 
+it("SCHED-14 a scheduled question where Iris is off says so; a date the month lacks is refused", async () => {
+  // This server runs with Iris off: the question is posted, and its run records why it stays unanswered.
+  const made = await create("e", P.a, { kind: "read", text: "Où en est le chantier ?" });
+  const sent = await call("e", "POST", route(P.a, `/${made.id}/run`), {});
+  expect(sent.status, sent.text).toBe(200);
+  const asked = (await thread("e")).filter((m) => m.text === "Où en est le chantier ?");
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toMatchObject({ role: "user", scheduleRefusal: "IRIS_OFF" });
+  expect((await runs(made.id)).map((r) => r.iris_refusal)).toEqual(["IRIS_OFF"]);
+  const odd = await call("e", "POST", route(P.a), {
+    requestKey: randomUUID(),
+    text: "Le 31 février.",
+    cadence: { every: "once", at: "2027-02-31T09:00" },
+    timeZone: "UTC",
+  });
+  expect(odd.status).toBe(400);
+});
+
 it("SCHED-11 a schedule whose run fails holds back none of those due after it", async () => {
   const broken = await create("e", P.a, { text: "Rappel abîmé." });
   const healthy = await create("e", P.a, { text: "Rappel sain." });

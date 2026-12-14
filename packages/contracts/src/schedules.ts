@@ -15,7 +15,12 @@ const TimeOfDaySchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Heure i
 /** A local date and time without a zone, minute precision (the zone is the schedule's). */
 const LocalDateTimeSchema = z
   .string()
-  .regex(/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d$/);
+  .regex(/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d$/)
+  // A day the month has: 2026-02-31 is refused, not rolled over to March.
+  .refine((value) => {
+    const [y, m, d] = value.slice(0, 10).split("-").map(Number) as [number, number, number];
+    return new Date(Date.UTC(y, m - 1, d)).getUTCDate() === d;
+  }, "Date invalide.");
 
 // Monthly days stop at 28 so every month has the day; weekdays are ISO (1 Monday, 7 Sunday).
 export const ScheduleCadenceSchema = z.discriminatedUnion("every", [

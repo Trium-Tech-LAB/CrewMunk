@@ -327,9 +327,10 @@ export async function runDueSchedules(
       if (!current) throw error;
       failed.push(current);
       onError(error);
-      return true;
+      return "held";
     });
     if (!found) break;
+    // Held or failed: left due for a later look, and not counted, so none uses up the tick.
     if (found === "held") continue;
     // A call that fails is settled by Chat's own rules (a reserved one becomes unknown later);
     // the other schedules still run.

@@ -100,6 +100,9 @@ export const ChatIrisRefusalSchema = z.enum([
   "ACCOUNT_BUSY",
   // A Chat reply or pilot call on that account has an unknown cost: every later call waits.
   "UNKNOWN_COST",
+  // P3 lot F2: Iris is not on in this project, so a scheduled question stays unanswered (a typed
+  // message gets the simulated reply instead).
+  "IRIS_OFF",
 ]);
 export const ChatIrisModeSchema = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("simulated") }),

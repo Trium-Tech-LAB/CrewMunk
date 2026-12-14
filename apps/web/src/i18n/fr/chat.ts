@@ -29,6 +29,8 @@ export const chat = {
     "Iris ne peut pas encore répondre : un autre appel payant sur le même compte de modèle est en cours. Réessayez dans un instant.",
   "chat.irisRefused.UNKNOWN_COST":
     "Iris ne peut pas répondre : un appel payant précédent sur ce compte de modèle a un coût inconnu, donc les nouvelles réponses restent arrêtées.",
+  "chat.irisRefused.IRIS_OFF":
+    "Iris n’est pas activée dans ce projet : personne ne répondra à cette question planifiée.",
   "chat.irisFailed.unknown":
     "Iris n’a pas répondu. Le coût de cette réponse est inconnu : il reste compté dans le plafond de dépense.",
   "chat.irisFailed.not_sent":

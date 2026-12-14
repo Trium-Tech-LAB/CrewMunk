@@ -1238,7 +1238,7 @@ export function registerChat(
           [projectId, ownerId, messageId],
         );
       const route = await irisRoute(client, iris, projectId, secrets?.keyId);
-      if (!route) return null;
+      if (!route) return { refusal: "IRIS_OFF" };
       const project = await access.projectFor(client, ownerId, projectId);
       const admitted = await admitIris(
         client,
@@ -1290,7 +1290,7 @@ export type ScheduledTurns = {
     ownerId: string,
     conversationId: string,
     messageId: string,
-    // A turn to run after commit, or why Iris will not answer, or nothing (Iris is off here).
+    // A turn to run after commit, or why Iris will not answer (IRIS_OFF where Iris is off).
   ): Promise<ScheduledTurn | { refusal: ChatIrisRefusal } | null>;
   run(turn: ScheduledTurn): Promise<void>;
 };
