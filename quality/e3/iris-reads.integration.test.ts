@@ -309,6 +309,7 @@ afterAll(async () => {
           `DELETE FROM chat_messages WHERE role='iris' AND conversation_id IN (${conversations})`,
           [projects],
         ],
+        [`DELETE FROM chat_summaries WHERE conversation_id IN (${conversations})`, [projects]],
         [`DELETE FROM chat_iris_calls WHERE conversation_id IN (${conversations})`, [projects]],
         [`DELETE FROM chat_messages WHERE conversation_id IN (${conversations})`, [projects]],
         ["DELETE FROM chat_memory_state WHERE project_id=ANY($1::uuid[])", [projects]],
@@ -701,4 +702,34 @@ it("IRIS-SCHED-03 a scheduled read Iris may not answer stays posted and says why
     scheduleRefusal: "NO_SPENDING_RIGHT",
   });
   expect(await callFor(asked.id)).toBeUndefined();
+});
+
+it("IRIS-SCHED-04 scheduled exchanges alone fold older turns into a summary, as typed ones do", async () => {
+  // Enough older turns lie in the person's main thread that the next reply makes a summary due.
+  const listed = await call(`${chat(Z)}/conversations`);
+  const main = listed.body.defaultConversationId as string;
+  await pool.query(
+    `INSERT INTO chat_messages(id,conversation_id,sequence,role,text,request_key,request_payload_hash,created_at)
+     SELECT gen_random_uuid(),$1,last+n,'user','sched-old-'||n||'.',gen_random_uuid(),$2,
+            clock_timestamp()+n*interval '1 millisecond'
+     FROM (SELECT coalesce(max(sequence),0) AS last FROM chat_messages WHERE conversation_id=$1) m,
+          generate_series(1,40) n`,
+    [main, "b".repeat(64)],
+  );
+  const id = await scheduleRead(Z, "Quoi de neuf aujourd'hui ?");
+  script = ["Rien de neuf.", "Résumé du fil."];
+  const ran = await call(`${chat(Z)}/schedules/${id}/run`, "POST", {});
+  expect(ran.status).toBe(200);
+  // The reply, then the summary: no typed message in between.
+  expect(seen).toHaveLength(2);
+  const summaries = await pool.query(
+    "SELECT s.*,c.purpose FROM chat_summaries s JOIN chat_iris_calls c ON c.id=s.iris_call_id WHERE s.conversation_id=$1",
+    [main],
+  );
+  expect(summaries.rows).toHaveLength(1);
+  expect(summaries.rows[0]).toMatchObject({ purpose: "summary", text: "Résumé du fil." });
+  expect(seen[1]?.callId).toBe(summaries.rows[0].iris_call_id);
+  const asked = JSON.stringify(seen[1]?.body);
+  expect(asked).toContain("sched-old-1.");
+  expect((await conversationOf(Z)).body.summary).toMatchObject({ text: "Résumé du fil." });
 });

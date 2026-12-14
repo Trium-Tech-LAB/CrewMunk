@@ -94,7 +94,12 @@ import {
   storableSummary,
 } from "./iris.js";
 import { type ModelSecrets, modelSecretsFromEnvironment } from "./model-secrets.js";
-import { type AppGateway, createAppGateway, readableApps } from "./workflow/app-gateway.js";
+import {
+  type AppGateway,
+  createAppGateway,
+  inTransaction,
+  readableApps,
+} from "./workflow/app-gateway.js";
 import {
   APP_WRITE_RIGHT,
   appWriteColumn,
@@ -668,6 +673,23 @@ export function registerChat(
       release();
     };
   };
+  // D32 long threads: after a reply, typed or scheduled, under the conversation lock. The route
+  // is read again: the manager may have stopped or changed the account, or deleted it, while the
+  // reply waited for its provider. A summary goes only through the account (or host) the reply
+  // used, and only while it is still the project's.
+  const summaryAfter = async (
+    client: PoolClient,
+    ownerId: string,
+    project: ProjectDto,
+    conversationId: string,
+    used: IrisRoute,
+  ) => {
+    await ownedConversation(client, project.id, ownerId, conversationId, true);
+    const now = await irisRoute(client, iris, project.id, secrets?.keyId);
+    if (!sameRoute(now, used)) return null;
+    const summary = await admitSummary(client, now, project, conversationId);
+    return summary && { summary, route: now };
+  };
   // project.read is enough for one's own thread; a non-member gets 404 from projectFor. Writes
   // only share-lock the project row, so access changes serialize with them but threads do not.
   const chat = <T>(
@@ -873,16 +895,9 @@ export function registerChat(
       let made: Row | undefined;
       if ("call" in result.iris) {
         try {
-          const due = await chat(request, projectId, async (client, ownerId, project) => {
-            await ownedConversation(client, projectId, ownerId, conversationId, true);
-            // The route is read again: the manager may have stopped or changed the account, or
-            // deleted it, while the reply waited for its provider. A summary goes only through
-            // the account (or host) the reply used, and only while it is still the project's.
-            const now = await irisRoute(client, iris, projectId, secrets?.keyId);
-            if (!sameRoute(now, result.route)) return null;
-            const summary = await admitSummary(client, now, project, conversationId);
-            return summary && { summary, route: now };
-          });
+          const due = await chat(request, projectId, (client, ownerId, project) =>
+            summaryAfter(client, ownerId, project, conversationId, result.route as IrisRoute),
+          );
           if (due) {
             const { summary, route: enabled } = due;
             await runIris(pool, enabled, summary, secrets);
@@ -1236,7 +1251,7 @@ export function registerChat(
         Boolean(codeMode),
         false,
       );
-      if ("call" in admitted) return { route, call: admitted.call };
+      if ("call" in admitted) return { route, call: admitted.call, ownerId };
       return admitted.outcome.status === "refused" ? { refusal: admitted.outcome.reason } : null;
     },
     // Not skipped while the server stops: its call is reserved already, and one left reserved
@@ -1245,6 +1260,20 @@ export function registerChat(
       const release = hold();
       try {
         await runIris(pool, turn.route, turn.call, secrets, gateway, codeMode);
+        // D32 long threads, as after a typed reply: scheduled exchanges alone also fold older
+        // turns into a summary, so none drops out of what Iris reads unsummarized.
+        try {
+          const { projectId, conversationId } = turn.call;
+          const due = await inTransaction(pool, async (client) => {
+            await client.query("SELECT id FROM projects WHERE id=$1 FOR SHARE", [projectId]);
+            const project = await access.projectFor(client, turn.ownerId, projectId);
+            return summaryAfter(client, turn.ownerId, project, conversationId, turn.route);
+          });
+          if (due) await runIris(pool, due.route, due.summary, secrets);
+        } catch (error) {
+          // The reply is settled; a summary that failed is made at a later reply.
+          app.log.warn({ err: error }, "Iris summary skipped");
+        }
       } finally {
         release();
       }
@@ -1253,7 +1282,7 @@ export function registerChat(
 }
 
 /** P3 lot F2: what the schedule runner needs from Chat to have Iris answer a scheduled read. */
-export type ScheduledTurn = { route: IrisRoute; call: IrisCall };
+export type ScheduledTurn = { route: IrisRoute; call: IrisCall; ownerId: string };
 export type ScheduledTurns = {
   admit(
     client: PoolClient,
