@@ -3,6 +3,7 @@ import {
   E3RequestParamsSchema,
   type E3UsageResponse,
   E3UsageResponseSchema,
+  PROJECT_APPS,
 } from "@crewmunk/contracts";
 import type { FastifyInstance } from "fastify";
 import { supportsScreenRoutes } from "../project-representation.js";
@@ -92,6 +93,8 @@ type ChatRow = { owner_id: string; state: string; cents: string; scheduled: bool
 const READS = Object.entries(APP_OPERATIONS)
   .filter(([, operation]) => operation.effect === "read")
   .map(([name]) => name);
+// A newer release's App, after a rollback to this one, is left out (as the Vault does).
+const APPS = Object.keys(PROJECT_APPS);
 const appsSql = `
   SELECT app, count(*) FILTER (WHERE kind='read')::int AS reads,
     count(*) FILTER (WHERE kind='write')::int AS writes
@@ -101,6 +104,7 @@ const appsSql = `
     UNION ALL
     SELECT app, 'write' FROM project_app_writes
     WHERE project_id=$1 AND state='done' AND decided_at>=$2 AND decided_at<$3
+      AND app=ANY($5::text[])
   ) used GROUP BY app ORDER BY app`;
 const withChat = <T extends { settledCents: number; reservedCents: number }>(
   runs: T,
@@ -148,7 +152,7 @@ export function registerUsageRoutes(app: FastifyInstance, s: ApplicationServices
       const { rows: chat } = await c.query<ChatRow>(chatSql, [projectId, from, to]);
       const { rows: apps } = await c.query<{ app: string; reads: number; writes: number }>(
         appsSql,
-        [projectId, from, to, READS],
+        [projectId, from, to, READS, APPS],
       );
       const {
         rows: [cap],

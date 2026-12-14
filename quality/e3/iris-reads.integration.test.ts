@@ -799,7 +799,17 @@ it("USAGE-G-01 Usage counts each App's reads and confirmed writes, and the repli
   );
   expect(rows[0].reads).toBeGreaterThan(0);
   expect(rows[0].writes).toBe(1);
-  const current = await usage(R, "3");
+  // A done write of an App a newer release knew, after a rollback to this one: left out, no 500.
+  const newer = randomUUID();
+  await pool.query(
+    `INSERT INTO project_app_writes(id,project_id,app,operation,input,proposed_by,iris_call_id,
+       state,decided_at,result)
+     VALUES($1,$2,'notion','notion.createPage','{}',$3,$4,'done',clock_timestamp(),'{}')`,
+    [newer, R, ids.e.id, randomUUID()],
+  );
+  const current = await usage(R, "3").finally(() =>
+    pool.query("DELETE FROM project_app_writes WHERE id=$1", [newer]),
+  );
   expect(current.project.apps).toEqual([{ app: "linear", ...rows[0] }]);
   // R answered one scheduled question (IRIS-SCHED-02); Z two (IRIS-SCHED-04 and 05), its refused
   // one made no call.

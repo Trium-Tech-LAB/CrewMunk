@@ -4985,8 +4985,8 @@ const controls = [
     replace: "false",
     command: e3Api,
     env: {
+      // The whole suite: USAGE-G-01 counts what the earlier tests read, wrote and scheduled.
       CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
-      CREWMUNK_E3_API_FILTER: "USAGE-G-01",
     },
     expect: /USAGE-G-01 Usage counts each App's reads/,
   },
@@ -4998,8 +4998,8 @@ const controls = [
     replace: "const { ...project } = usage.project;",
     command: e3Api,
     env: {
+      // The whole suite: USAGE-G-01 counts what the earlier tests read, wrote and scheduled.
       CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
-      CREWMUNK_E3_API_FILTER: "USAGE-G-01",
     },
     expect: /USAGE-G-01 Usage counts each App's reads/,
   },
@@ -5052,6 +5052,18 @@ const controls = [
     replace: "{false ? (",
     command: ["node_modules/.bin/vitest", "run", "--root", "apps/web", "test/usage.test.tsx"],
     expect: /USAGE-WEB-G01 replies to scheduled questions/,
+  },
+  {
+    id: "usage-apps-known",
+    guard: "Usage leaves out the writes of an App this release does not know",
+    file: "apps/api/dist/workflow/usage.js",
+    find: "AND app=ANY($5::text[])",
+    replace: "AND $5::text[] IS NOT NULL",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
+    },
+    expect: /USAGE-G-01 Usage counts each App's reads/,
   },
   // ---- P3 lot G, Vault and Usage (end) ----
 ];
