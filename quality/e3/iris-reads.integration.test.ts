@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { PROJECT_APPS } from "@crewmunk/contracts";
+import { APP_OPERATIONS, PROJECT_APPS } from "@crewmunk/contracts";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { buildApp } from "../../apps/api/dist/app.js";
 import { modelSecrets } from "../../apps/api/dist/model-secrets.js";
@@ -771,4 +771,156 @@ it("IRIS-SCHED-05 a long run of reminders never pushes the next summary off the 
     `Earlier summary, messages ${previous.from_sequence} to ${previous.to_sequence}`,
   );
   expect(asked).not.toContain("Rappel 1.");
+});
+
+it("USAGE-G-01 Usage counts each App's reads and confirmed writes, and the replies to scheduled questions", async () => {
+  // P3 lot G: read by the current client; an older one gets neither field.
+  const usage = async (project: string, representation?: string) => {
+    const response = await fetch(`${origin}/api/e3/projects/${project}/usage`, {
+      headers: {
+        cookie,
+        origin: context.webOrigin,
+        "x-crewmunk-csrf": "1",
+        ...(representation ? { "x-crewmunk-project-representation": representation } : {}),
+      },
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  const reads = Object.entries(APP_OPERATIONS)
+    .filter(([, operation]) => operation.effect === "read")
+    .map(([name]) => name);
+  const { rows } = await pool.query(
+    `SELECT (SELECT count(*)::int FROM project_app_calls WHERE project_id=$1 AND app='linear'
+               AND operation=ANY($2::text[])) AS reads,
+            (SELECT count(*)::int FROM project_app_writes WHERE project_id=$1 AND state='done')
+              AS writes`,
+    [R, reads],
+  );
+  expect(rows[0].reads).toBeGreaterThan(0);
+  expect(rows[0].writes).toBe(1);
+  // A done write of an App a newer release knew, after a rollback to this one: left out, no 500.
+  const newer = randomUUID();
+  await pool.query(
+    `INSERT INTO project_app_writes(id,project_id,app,operation,input,proposed_by,iris_call_id,
+       state,decided_at,result)
+     VALUES($1,$2,'notion','notion.createPage','{}',$3,$4,'done',clock_timestamp(),'{}')`,
+    [newer, R, ids.e.id, randomUUID()],
+  );
+  const current = await usage(R, "3").finally(() =>
+    pool.query("DELETE FROM project_app_writes WHERE id=$1", [newer]),
+  );
+  expect(current.project.apps).toEqual([{ app: "linear", ...rows[0] }]);
+  // R answered one scheduled question (IRIS-SCHED-02); Z two (IRIS-SCHED-04 and 05), its refused
+  // one made no call.
+  expect(current.project.chat.scheduledCalls).toBe(1);
+  expect(current.you.chat.scheduledCalls).toBe(1);
+  expect((await usage(Z, "3")).project.chat.scheduledCalls).toBe(2);
+  const legacy = await usage(R);
+  expect(Object.hasOwn(legacy.project, "apps")).toBe(false);
+  expect(Object.hasOwn(legacy.project.chat, "scheduledCalls")).toBe(false);
+  expect(Object.hasOwn(legacy.you.chat, "scheduledCalls")).toBe(false);
+});
+
+it("VAULT-G-01 any member reads every key the project relies on and who holds it, never a key", async () => {
+  // P3 lot G: model accounts of the organisation (one sealed under another host key), the
+  // project's App keys and its repositories, as words. No ciphertext, hint or key id leaves.
+  const ready = randomUUID();
+  const stale = randomUUID();
+  const MODEL_KEY = `sk-${"Va".repeat(20)}QRST`;
+  const accounts: Statement[] = [
+    [
+      `INSERT INTO model_accounts(id,organization_id,provider,base_url,label,secret_ciphertext,
+         key_id,hint,created_by,updated_by) VALUES($1,$2,'anthropic',NULL,'Compte du bureau',$3,$4,
+         'QRST',$5,$5)`,
+      [
+        ready,
+        org,
+        secrets.seal(MODEL_KEY, {
+          accountId: ready,
+          organizationId: org,
+          provider: "anthropic",
+          baseUrl: null,
+        }),
+        secrets.keyId,
+        ids.e.id,
+      ],
+    ],
+    [
+      `INSERT INTO model_accounts(id,organization_id,provider,base_url,label,secret_ciphertext,
+         key_id,hint,created_by,updated_by) VALUES($1,$2,'openai',NULL,'Ancien compte',$3,
+         '00000000000000aa','QRST',$4,$4)`,
+      [
+        stale,
+        org,
+        secrets.seal(MODEL_KEY, {
+          accountId: stale,
+          organizationId: org,
+          provider: "openai",
+          baseUrl: null,
+        }),
+        ids.e.id,
+      ],
+    ],
+    [
+      `INSERT INTO project_github_repositories(project_id,repository_id,full_name,visibility,branch,usage)
+       VALUES($1,'91','acme/site','public','main',''),($1,'gitlab:92','acme/tools/private','private','main','')`,
+      [R],
+    ],
+    [
+      // Public, but the project publishes to it: written with the integrator's token.
+      `INSERT INTO project_github_repositories(project_id,repository_id,full_name,visibility,branch,usage,access_mode)
+       VALUES($1,'93','acme/docs','public','main','','read_write')`,
+      [R],
+    ],
+  ];
+  await run(accounts, false);
+  try {
+    const vault = async (project: string) => {
+      const response = await fetch(`${origin}/api/e3/projects/${project}/vault`, {
+        headers: { cookie, origin: context.webOrigin, "x-crewmunk-csrf": "1" },
+      });
+      return { status: response.status, text: await response.text() };
+    };
+    const r = await vault(R);
+    expect(r.status).toBe(200);
+    const body = JSON.parse(r.text);
+    // The suite's projects answer through the trusted host, so no account carries the Iris mark.
+    expect(body).toEqual({
+      sealKey: "ready",
+      iris: "host",
+      models: [
+        { provider: "openai", label: "Ancien compte", state: "unreadable", iris: false },
+        { provider: "anthropic", label: "Compte du bureau", state: "ready", iris: false },
+      ],
+      apps: [
+        {
+          app: "linear",
+          account: "Ada · Acme",
+          state: "connected",
+          connectedAt: expect.any(String),
+        },
+      ],
+      repositories: [
+        { fullName: "acme/docs", holder: "integrator" },
+        { fullName: "acme/site", holder: "none" },
+        { fullName: "acme/tools/private", holder: "integrator" },
+      ],
+    });
+    for (const secret of ["QRST", "WXYZ", secrets.keyId, "v1.", MODEL_KEY, LINEAR_KEY])
+      expect(r.text).not.toContain(secret);
+    // Another project of the same organisation: the same accounts, no App, no repository.
+    const z = JSON.parse((await vault(Z)).text);
+    expect([z.models.length, z.apps, z.repositories]).toEqual([2, [], []]);
+    // A project the person is not a member of stays closed.
+    expect((await vault(randomUUID())).status).not.toBe(200);
+  } finally {
+    await run(
+      [
+        ["DELETE FROM project_github_repositories WHERE project_id=$1", [R]],
+        ["DELETE FROM model_accounts WHERE id=ANY($1::uuid[])", [[ready, stale]]],
+      ],
+      false,
+    );
+  }
 });

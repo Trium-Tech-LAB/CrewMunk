@@ -234,3 +234,42 @@ test("the unknown rule names a cost not yet reconciled too", () => {
   lang("en");
   expect(render(data)).toContain("not reported, or not yet reconciled");
 });
+
+for (const locale of ["en", "fr"] as const)
+  test(`USAGE-WEB-G01 replies to scheduled questions and App use are named, counts only (${locale})`, () => {
+    lang(locale);
+    // P3 lot G: the Planifié source on Chat replies, and each App's reads and confirmed writes.
+    const used: E3UsageResponse = {
+      ...data,
+      you: { ...data.you, chat: { ...data.you.chat, scheduledCalls: 1 } },
+      project: {
+        ...data.project,
+        chat: { ...data.project.chat, scheduledCalls: 2 },
+        apps: [
+          { app: "github", reads: 1, writes: 0 },
+          { app: "linear", reads: 12, writes: 2 },
+        ],
+      },
+    };
+    const html = render(used);
+    const replies = (count: number, scheduled: number) =>
+      `${t("usage.chat.replies", { count })}, ${t("usage.chat.scheduled", { count: scheduled })}`;
+    expect(html).toContain(
+      t("usage.you.chat", { replies: replies(3, 1), settled: fmt.eurCents(0) }),
+    );
+    expect(html).toContain(t("usage.project.chat", { replies: replies(4, 2) }));
+    expect(html).toContain(t("usage.apps.title"));
+    expect(html).toContain(
+      t("usage.apps.line", {
+        app: t("usage.app.linear"),
+        reads: t("usage.apps.reads", { count: 12 }),
+        writes: t("usage.apps.writes", { count: 2 }),
+      }),
+    );
+    expect(html).toContain(t("usage.app.github"));
+    expect(html).toContain(t("usage.apps.free"));
+    // No App used, or an older server: no Apps block, and replies read as before.
+    const plain = render(data);
+    expect(plain).not.toContain(t("usage.apps.free"));
+    expect(plain).not.toContain(t("usage.chat.scheduled", { count: 1 }));
+  });

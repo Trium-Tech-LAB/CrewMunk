@@ -12,6 +12,16 @@ import { profileLabel } from "./run-profile";
 import "./usage.css";
 
 type Totals = E3UsageResponse["you"]["project"];
+type ChatTotals = E3UsageResponse["you"]["chat"];
+
+/** "3 réponses", with how many answered a scheduled question (P3 lot G), when any did. */
+const repliesOf = (chat: ChatTotals) =>
+  [
+    t("usage.chat.replies", { count: chat.callCount }),
+    chat.scheduledCalls ? t("usage.chat.scheduled", { count: chat.scheduledCalls }) : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
 const UsageResponse = tolerant(E3UsageResponseSchema);
 
 function Stat({
@@ -72,7 +82,7 @@ export function UsageReport({ data, projectName }: { data: E3UsageResponse; proj
         <p className="hint">
           {[
             t("usage.you.chat", {
-              replies: t("usage.chat.replies", { count: you.chat.callCount }),
+              replies: repliesOf(you.chat),
               settled: fmt.eurCents(you.chat.settledCents),
             }),
             you.chat.reservedCents > 0 &&
@@ -93,7 +103,7 @@ export function UsageReport({ data, projectName }: { data: E3UsageResponse; proj
           <p className="hint">
             {[
               t("usage.project.chat", {
-                replies: t("usage.chat.replies", { count: project.chat.callCount }),
+                replies: repliesOf(project.chat),
               }),
               project.chat.unknownCalls > 0 &&
                 t("usage.chat.unknown", { count: project.chat.unknownCalls }),
@@ -103,6 +113,23 @@ export function UsageReport({ data, projectName }: { data: E3UsageResponse; proj
           </p>
         )}
         <p className="hint">{t("usage.unknownRule")}</p>
+        {project.apps?.length ? (
+          <>
+            <h4 id="usage-apps">{t("usage.apps.title")}</h4>
+            <ul className="usage-apps" aria-labelledby="usage-apps">
+              {project.apps.map((used) => (
+                <li key={used.app}>
+                  {t("usage.apps.line", {
+                    app: t(`usage.app.${used.app}`),
+                    reads: t("usage.apps.reads", { count: used.reads }),
+                    writes: t("usage.apps.writes", { count: used.writes }),
+                  })}
+                </li>
+              ))}
+            </ul>
+            <p className="hint">{t("usage.apps.free")}</p>
+          </>
+        ) : null}
         <h4 id="usage-runs">{t("usage.runs.title")}</h4>
         {project.runs.length ? (
           <div className="usage-table">
@@ -160,7 +187,7 @@ export function UsageReport({ data, projectName }: { data: E3UsageResponse; proj
                         `${t("usage.unknown.runs", { count: person.unknownRuns })} · ${t("usage.unknown")}`,
                       person.chat.callCount > 0 &&
                         t("usage.people.chat", {
-                          replies: t("usage.chat.replies", { count: person.chat.callCount }),
+                          replies: repliesOf(person.chat),
                         }),
                       person.chat.unknownCalls > 0 &&
                         t("usage.chat.unknown", { count: person.chat.unknownCalls }),

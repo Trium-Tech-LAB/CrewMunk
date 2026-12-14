@@ -39,16 +39,21 @@ const ADMITTED_ROUTES: Record<string, string> = {
   "/api/chat/projects/:projectId/schedules": "P3 lot F1, the person's own reminders",
   "/api/chat/projects/:projectId/schedules/:scheduleId": "P3 lot F1, pause, change or end one",
   "/api/chat/projects/:projectId/schedules/:scheduleId/run": "P3 lot F1, send one now",
+  "/api/e3/projects/:projectId/vault":
+    "P3 lot G, the project's secrets and who holds them, read only",
 };
 const ADMITTED_PATHS: Record<string, string> = {
   "/api/e3/projects/:projectId/apps": "P3 lot A, the routes' prefix (project-apps.ts)",
   "/api/chat/projects/:projectId/schedules": "P3 lot F1, the routes' prefix (chat-schedules.ts)",
+  "/api/e3/projects/:projectId/vault": "P3 lot G, the Vault's one read (workflow/vault.ts)",
 };
 const ADMITTED_WEB_PATHS: Record<string, string> = {
   "/api/e3/projects/${encodeURIComponent(projectId)}/apps":
     "P3 lot A, the Apps area (project-apps.tsx)",
   "/api/chat/projects/${encodeURIComponent(projectId)}/schedules":
     "P3 lot F1, the Scheduled area (project-schedules.tsx)",
+  "/api/e3/projects/${encodeURIComponent(projectId)}/vault":
+    "P3 lot G, the Vault section of Settings (settings-vault.tsx)",
 };
 const ADMITTED_TABLES: Record<string, string> = {
   project_apps: "P3 lot A, one connected App per project (migration 0076)",
@@ -222,7 +227,7 @@ describe("API route table", () => {
     `/api/e3/projects/${project}/apps/:app/calls`,
     `/api/e3/projects/${project}/connectors`,
     `/api/e3/projects/${project}/gateway`,
-    `/api/e3/projects/${project}/vault`,
+    `/api/e3/projects/${project}/vault/:secret`,
     `/api/e3/projects/${project}/secrets`,
     `/api/e3/projects/${project}/code-mode`,
     `/api/e3/projects/${project}/schedules`,

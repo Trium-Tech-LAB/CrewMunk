@@ -31,6 +31,7 @@ import { createGitlabPublication } from "./workflow/gitlab-publication.js";
 import { type E3Options, registerWorkflow } from "./workflow/index.js";
 import { createPrModel } from "./workflow/pr-model.js";
 import { dto } from "./workflow/request-view.js";
+import { registerVaultRoutes } from "./workflow/vault.js";
 import { type E2Options, registerWorkshop } from "./workshop/index.js";
 
 const SERVICE_NAME = "api";
@@ -170,6 +171,8 @@ export function buildApp(
     // P3 lot F1: the person's own reminders, run by this server while it runs; lot F2: and their
     // scheduled reads, which Iris answers through Chat.
     registerSchedules(app, services.access, services.pool, turns);
+    // P3 lot G: every secret the project relies on and who holds it, read only.
+    registerVaultRoutes(app, services, iris);
     if (!staging) {
       // Commit remote dispatch intents independently while the request transaction holds its authority locks.
       const publicationJournal = workflow && createRuntimeDatabase(options).pool;

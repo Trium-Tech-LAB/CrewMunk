@@ -9,6 +9,7 @@ import {
   UserDtoSchema,
 } from "./e1.js";
 import { ShareManifestSchema, canonicalJson } from "./e2.js";
+import { ProjectAppSchema } from "./project-apps.js";
 
 export const WorkflowProofRepresentation = {
   header: "x-crewmunk-workflow-representation",
@@ -927,6 +928,16 @@ const E3UsageChatTotalsSchema = z.strictObject({
   reservedCents: cents,
   unknownCalls: z.number().int().nonnegative(),
   callCount: z.number().int().nonnegative(),
+  // P3 lot G: of those calls, the replies to a scheduled question (source "Planifié").
+  scheduledCalls: z.number().int().nonnegative().optional(),
+});
+// P3 lot G: this month's App use in the project, per App: reads Iris made through the gateway and
+// writes a person confirmed that were done. Counts only: an App call costs nothing by itself (the
+// Iris reply that made it is counted in chat).
+const E3UsageAppSchema = z.strictObject({
+  app: ProjectAppSchema,
+  reads: z.number().int().nonnegative(),
+  writes: z.number().int().nonnegative(),
 });
 export const E3UsageResponseSchema = z.strictObject({
   month: z.string().regex(/^\d{4}-\d{2}$/),
@@ -944,6 +955,7 @@ export const E3UsageResponseSchema = z.strictObject({
     // What admission does with the project's caps: counts against them, refuses every run
     // (COST_UNKNOWN: a cap without a usable binding, or one switched off), or has none set.
     capStatus: z.enum(["in_force", "blocking", "none"]),
+    apps: z.array(E3UsageAppSchema).optional(),
     runs: z
       .array(
         z.strictObject({

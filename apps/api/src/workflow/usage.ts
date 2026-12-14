@@ -1,7 +1,9 @@
 import {
+  APP_OPERATIONS,
   E3RequestParamsSchema,
   type E3UsageResponse,
   E3UsageResponseSchema,
+  PROJECT_APPS,
 } from "@crewmunk/contracts";
 import type { FastifyInstance } from "fastify";
 import { supportsScreenRoutes } from "../project-representation.js";
@@ -77,11 +79,33 @@ const capSql = `
 
 // This month's Iris replies in the project, by the thread's owner: cost columns only, never a
 // word of the thread (D30). A proven-unsent call costs nothing; an unknown one has no amount.
+// P3 lot G: a reply to a scheduled question is marked, for the source "Planifié".
 const chatSql = `
-  SELECT conv.owner_id, call.state, call.committed_cents::text AS cents
+  SELECT conv.owner_id, call.state, call.committed_cents::text AS cents,
+    EXISTS (SELECT 1 FROM chat_schedule_runs run WHERE run.message_id=call.user_message_id)
+      AS scheduled
   FROM chat_iris_calls call JOIN chat_conversations conv ON conv.id=call.conversation_id
   WHERE conv.project_id=$1 AND call.created_at>=$2 AND call.created_at<$3`;
-type ChatRow = { owner_id: string; state: string; cents: string };
+type ChatRow = { owner_id: string; state: string; cents: string; scheduled: boolean };
+
+// P3 lot G: this month's App use in the project: the reads Iris made (any outcome: each one went
+// through the gateway) and the writes a person confirmed that were done. Names of Apps only.
+const READS = Object.entries(APP_OPERATIONS)
+  .filter(([, operation]) => operation.effect === "read")
+  .map(([name]) => name);
+// A newer release's App, after a rollback to this one, is left out (as the Vault does).
+const APPS = Object.keys(PROJECT_APPS);
+const appsSql = `
+  SELECT app, count(*) FILTER (WHERE kind='read')::int AS reads,
+    count(*) FILTER (WHERE kind='write')::int AS writes
+  FROM (
+    SELECT app, 'read' AS kind FROM project_app_calls
+    WHERE project_id=$1 AND started_at>=$2 AND started_at<$3 AND operation=ANY($4::text[])
+    UNION ALL
+    SELECT app, 'write' FROM project_app_writes
+    WHERE project_id=$1 AND state='done' AND decided_at>=$2 AND decided_at<$3
+      AND app=ANY($5::text[])
+  ) used GROUP BY app ORDER BY app`;
 const withChat = <T extends { settledCents: number; reservedCents: number }>(
   runs: T,
   chat: { settledCents: number; reservedCents: number },
@@ -91,7 +115,13 @@ const withChat = <T extends { settledCents: number; reservedCents: number }>(
   reservedCents: runs.reservedCents + chat.reservedCents,
 });
 function chatTotals(rows: ChatRow[]) {
-  const sum = { settledCents: 0, reservedCents: 0, unknownCalls: 0, callCount: rows.length };
+  const sum = {
+    settledCents: 0,
+    reservedCents: 0,
+    unknownCalls: 0,
+    callCount: rows.length,
+    scheduledCalls: rows.filter((row) => row.scheduled).length,
+  };
   for (const row of rows)
     if (row.state === "unknown") sum.unknownCalls += 1;
     else sum[row.state === "reserved" ? "reservedCents" : "settledCents"] += Number(row.cents);
@@ -120,6 +150,10 @@ export function registerUsageRoutes(app: FastifyInstance, s: ApplicationServices
       const here = rows.filter((row) => row.project_id === projectId);
       const mine = rows.filter((row) => row.actor_id === me);
       const { rows: chat } = await c.query<ChatRow>(chatSql, [projectId, from, to]);
+      const { rows: apps } = await c.query<{ app: string; reads: number; writes: number }>(
+        appsSql,
+        [projectId, from, to, READS, APPS],
+      );
       const {
         rows: [cap],
       } = await c.query<{ limit_micros: string; counted: string }>(capSql, [projectId]);
@@ -157,6 +191,7 @@ export function registerUsageRoutes(app: FastifyInstance, s: ApplicationServices
               }
             : null,
           capStatus: await sharedCapStatus(c, projectId),
+          apps,
           // shortcut: the latest 200 runs are listed (totals count all); page when a month has more.
           runs: here.slice(0, 200).map((row) => ({
             id: row.id,
@@ -184,10 +219,20 @@ export function registerUsageRoutes(app: FastifyInstance, s: ApplicationServices
 
 // N/N-1 (contract 2.11): a representation 2 client's strict schema knows model, effort and
 // phase as null only, and no `qualified`.
+// P3 lot G: nor `apps` and `scheduledCalls`.
 function legacyUsage(usage: E3UsageResponse) {
   const runs = usage.project.runs.map(({ profile, ...run }) => ({
     ...run,
     profile: { mode: profile.mode, model: null, effort: null, phase: null },
   }));
-  return { ...usage, project: { ...usage.project, runs } };
+  const chat = ({ scheduledCalls: _, ...totals }: E3UsageResponse["you"]["chat"]) => totals;
+  const { apps: _, ...project } = usage.project;
+  return {
+    ...usage,
+    you: { ...usage.you, chat: chat(usage.you.chat) },
+    project: { ...project, chat: chat(project.chat), runs },
+    ...(usage.byPerson && {
+      byPerson: usage.byPerson.map((person) => ({ ...person, chat: chat(person.chat) })),
+    }),
+  };
 }
