@@ -11,11 +11,11 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@better-auth/drizzle-adapter": "1.7.25",
+    "@better-auth/drizzle-adapter": "1.7.29",
     "@crewmunk/contracts": "workspace:*",
     "@crewmunk/db": "workspace:*",
     "@crewmunk/git-integration": "workspace:*",
-    "better-auth": "1.7.25",
+    "better-auth": "1.7.29",
     "fastify": "^5.6.0",
     "zod": "^4.0.0",
     "@crewmunk/domain": "workspace:*"
