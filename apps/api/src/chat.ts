@@ -283,8 +283,16 @@ async function admitSummary(
   const decision = await irisDecision(client, route, project, true);
   if ("refusal" in decision) return null;
   const turns = await client.query(
-    // P3 lot F: reminders come too, as places in the range; irisSummaryBody leaves out their words.
-    "SELECT sequence,role,text FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND sequence<=$3 ORDER BY sequence DESC LIMIT $4",
+    // P3 lot F: reminders come too, as places in the range (irisSummaryBody leaves out their
+    // words), but only conversation turns count toward the limit: a run of reminders never pushes
+    // the range off the last summary's end. Fewer turns than the limit read from just after it.
+    `WITH kept AS (
+       SELECT sequence FROM chat_messages WHERE conversation_id=$1 AND sequence>$2 AND sequence<=$3
+         AND role<>'schedule' ORDER BY sequence DESC LIMIT $4)
+     SELECT sequence,role,CASE WHEN role='schedule' THEN '' ELSE text END AS text
+     FROM chat_messages WHERE conversation_id=$1 AND sequence<=$3
+       AND sequence>=(SELECT CASE WHEN count(*)<$4 THEN $2+1 ELSE min(sequence) END FROM kept)
+     ORDER BY sequence DESC`,
     [conversationId, coveredTo, cut, IRIS_SUMMARY_TURNS],
   );
   // Only reminders since the last summary: nothing for Iris to summarize, so no call.

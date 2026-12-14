@@ -733,3 +733,42 @@ it("IRIS-SCHED-04 scheduled exchanges alone fold older turns into a summary, as 
   expect(asked).toContain("sched-old-1.");
   expect((await conversationOf(Z)).body.summary).toMatchObject({ text: "Résumé du fil." });
 });
+
+it("IRIS-SCHED-05 a long run of reminders never pushes the next summary off the last one's end", async () => {
+  // After IRIS-SCHED-04's summary, more than IRIS_SUMMARY_TURNS (200) reminders pile up.
+  const listed = await call(`${chat(Z)}/conversations`);
+  const main = listed.body.defaultConversationId as string;
+  const [previous] = (
+    await pool.query(
+      "SELECT * FROM chat_summaries WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 1",
+      [main],
+    )
+  ).rows;
+  expect(previous).toBeDefined();
+  await pool.query(
+    `INSERT INTO chat_messages(id,conversation_id,sequence,role,text,request_key,request_payload_hash,created_at)
+     SELECT gen_random_uuid(),$1,last+n,'schedule','Rappel '||n||'.',gen_random_uuid(),$2,
+            clock_timestamp()+n*interval '1 millisecond'
+     FROM (SELECT coalesce(max(sequence),0) AS last FROM chat_messages WHERE conversation_id=$1) m,
+          generate_series(1,230) n`,
+    [main, "b".repeat(64)],
+  );
+  const id = await scheduleRead(Z, "Et maintenant ?");
+  script = ["Toujours rien.", "Résumé suivant."];
+  expect((await call(`${chat(Z)}/schedules/${id}/run`, "POST", {})).status).toBe(200);
+  expect(seen).toHaveLength(2);
+  const [made] = (
+    await pool.query(
+      "SELECT * FROM chat_summaries WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 1",
+      [main],
+    )
+  ).rows;
+  // The new summary carries on from the previous one, from its very start.
+  expect(made).toMatchObject({ text: "Résumé suivant.", from_sequence: previous.from_sequence });
+  expect(made.id).not.toBe(previous.id);
+  const asked = JSON.stringify(seen[1]?.body);
+  expect(asked).toContain(
+    `Earlier summary, messages ${previous.from_sequence} to ${previous.to_sequence}`,
+  );
+  expect(asked).not.toContain("Rappel 1.");
+});
