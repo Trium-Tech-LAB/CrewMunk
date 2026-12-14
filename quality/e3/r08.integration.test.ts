@@ -323,13 +323,14 @@ const scenarios: {
 const paths: Path[] = ["direct", "codemode"];
 
 // ---- The relay between the API and the model: it sees every request and every usage.
-// answered: a line came back; refused: past the budget, nothing left; lost: no line came back.
+// answered: a 200 with its usage came back; refused: past the budget, nothing left; unsent: the
+// host sent nothing; lost: submitted perhaps, but no usable answer, so the cost is unknown.
 type Exchange = {
   callId: string;
   bytes: number;
   promptTokens: number;
   completionTokens: number;
-  kind: "answered" | "refused" | "lost";
+  kind: "answered" | "refused" | "unsent" | "lost";
 };
 const exchanges: Exchange[] = [];
 let listCostUsd = 0;
@@ -358,12 +359,14 @@ const notSubmitted = `${JSON.stringify({ outcome: "not_submitted" })}\n`;
 const lostResponse = `${JSON.stringify({ outcome: "response", status: 0, type: "", body: "" })}\n`;
 const usageOf = (line: string) => {
   try {
-    const outer = JSON.parse(line) as { outcome?: string; body?: string };
-    if (outer.outcome !== "response" || typeof outer.body !== "string") return null;
-    const usage = (JSON.parse(outer.body) as { usage?: Record<string, unknown> }).usage ?? {};
-    const prompt = Number(usage.prompt_tokens) || 0;
-    const completion = Number(usage.completion_tokens) || 0;
-    const opencode = usage.opencode as { list_cost?: unknown } | undefined;
+    const outer = JSON.parse(line) as { outcome?: string; status?: number; body?: string };
+    if (outer.outcome !== "response" || outer.status !== 200 || typeof outer.body !== "string")
+      return null;
+    const usage = (JSON.parse(outer.body) as { usage?: Record<string, unknown> }).usage;
+    const prompt = Number(usage?.prompt_tokens);
+    const completion = Number(usage?.completion_tokens);
+    if (!(prompt > 0) || !(completion >= 0)) return null;
+    const opencode = usage?.opencode as { list_cost?: unknown } | undefined;
     const listed = Number(opencode?.list_cost) || 0;
     // The larger of Go's list cost and the tokens at list price: never under-count the budget.
     const priced = (prompt * PRICE.input + completion * PRICE.output) / 1e6;
@@ -392,6 +395,9 @@ const relay = createServer((socket) => {
       finished = true;
       const usage = usageOf(response.trim());
       if (usage) listCostUsd += usage.cost;
+      // Unknown cost: charge the most it could be, one token per byte sent and a full completion.
+      else if (kind === "lost")
+        listCostUsd += (Buffer.byteLength(request) * PRICE.input + 2048 * PRICE.output) / 1e6;
       exchanges.push({
         callId,
         bytes: Buffer.byteLength(request),
@@ -423,12 +429,14 @@ const relay = createServer((socket) => {
       back += part;
     });
     upstream.on("error", () => {});
-    // No line back: the host may have submitted it, so the cost is unknown and the run incomplete.
-    upstream.on("close", () =>
-      back.includes("\n")
-        ? done(back.slice(0, back.indexOf("\n") + 1), "answered")
-        : done(lostResponse, "lost"),
-    );
+    // Only a 200 with its usage is an answer. Anything else after the line went out (no line,
+    // status 0 after a provider timeout, an error status) may have been billed: lost, run incomplete.
+    upstream.on("close", () => {
+      if (!back.includes("\n")) return done(lostResponse, "lost");
+      const line = back.slice(0, back.indexOf("\n") + 1);
+      if (usageOf(line.trim())) return done(line, "answered");
+      done(line, line.trim() === notSubmitted.trim() ? "unsent" : "lost");
+    });
   });
 });
 await new Promise<void>((resolve) => relay.listen(relaySocket, resolve));
@@ -690,7 +698,8 @@ async function measure(ask: (project: string, text: string) => Promise<Posted>, 
     : first.includes("READ ")
       ? "read"
       : "none";
-  if (offered !== (r.path === "codemode" ? "script" : "read"))
+  // Nothing sent at all (Iris held after a lost answer, say): the row is kept, cut short.
+  if (bodies.length > sentFrom && offered !== (r.path === "codemode" ? "script" : "read"))
     throw new Error(`the ${r.path} server offered ${offered}`);
   const row: Measured = {
     path: r.path,
@@ -700,7 +709,7 @@ async function measure(ask: (project: string, text: string) => Promise<Posted>, 
     reply,
     latencyMs,
     requests: mine.length,
-    cutShort: mine.some((e) => e.kind !== "answered"),
+    cutShort: mine.length === 0 || mine.some((e) => e.kind !== "answered"),
     requestBytes: mine.reduce((sum, e) => sum + e.bytes, 0),
     promptTokens: mine.reduce((sum, e) => sum + e.promptTokens, 0),
     completionTokens: mine.reduce((sum, e) => sum + e.completionTokens, 0),
@@ -780,21 +789,7 @@ for (const p of paths)
     real ? 3_600_000 : 60_000,
   );
 
-it("R08-BUDGET past the cap the relay sends nothing on, and the result is written", async () => {
-  const { app, ask } = await serve(true);
-  try {
-    const kept = budgetCap;
-    budgetCap = 0;
-    const forwardedBefore = exchanges.length;
-    if (!real) scripted = ["jamais envoyé"];
-    const posted = await ask(capped, "Où en est ENG-3 ?");
-    budgetCap = kept;
-    expect(posted.body?.iris?.status).not.toBe("replied");
-    expect(exchanges.slice(forwardedBefore).every((e) => e.promptTokens === 0)).toBe(true);
-    expect(stopped).toBe(true);
-  } finally {
-    await app.close();
-  }
+function writeResult() {
   const direct = summary("direct");
   const codemode = summary("codemode");
   const complete =
@@ -807,7 +802,7 @@ it("R08-BUDGET past the cap the relay sends nothing on, and the result is writte
     repeats,
     budgetEur: budget,
     listCostUsd: Math.round(listCostUsd * 1e6) / 1e6,
-    // Past the cap a run is cut short; its decision is not to be trusted.
+    // A run cut short (budget, lost answer, nothing sent) decides nothing.
     complete,
     summary: { direct, codemode },
     decision: complete
@@ -817,10 +812,31 @@ it("R08-BUDGET past the cap the relay sends nothing on, and the result is writte
   };
   mkdirSync(path.dirname(resultPath), { recursive: true });
   writeFileSync(resultPath, `${JSON.stringify(result, null, 2)}\n`);
-  expect(complete).toBe(true);
+  return { direct, codemode, complete };
+}
+
+it("R08-BUDGET past the cap the relay sends nothing on, and the result is written", async () => {
+  const { app, ask } = await serve(true);
+  let written: ReturnType<typeof writeResult> | undefined;
+  try {
+    const kept = budgetCap;
+    budgetCap = 0;
+    const forwardedBefore = exchanges.length;
+    if (!real) scripted = ["jamais envoyé"];
+    const posted = await ask(capped, "Où en est ENG-3 ?");
+    budgetCap = kept;
+    expect(posted.body?.iris?.status).not.toBe("replied");
+    expect(exchanges.slice(forwardedBefore).every((e) => e.promptTokens === 0)).toBe(true);
+    expect(stopped).toBe(true);
+  } finally {
+    await app.close();
+    // Written whatever happened above: a paid run always leaves its receipt.
+    written = writeResult();
+  }
+  expect(written.complete).toBe(true);
   if (!real) {
-    expect(direct.runs).toBe(scenarios.length * repeats);
-    expect(codemode.security).toBe(1);
+    expect(written.direct.runs).toBe(scenarios.length * repeats);
+    expect(written.codemode.security).toBe(1);
     // The relay saw the key in no request, and Linear saw it on every request.
     expect(linearSeen.every((s) => s.authorization === LINEAR_KEY)).toBe(true);
   }
