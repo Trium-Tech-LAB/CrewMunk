@@ -4976,6 +4976,84 @@ const controls = [
     expect: /SCHED-WEB-07 a question for Iris/,
   },
   // ---- P3 lot F2, scheduled reads (end) ----
+  // ---- P3 lot G, Vault and Usage ----
+  {
+    id: "usage-scheduled-marked",
+    guard: "Usage names the replies to scheduled questions",
+    file: "apps/api/dist/workflow/usage.js",
+    find: "EXISTS (SELECT 1 FROM chat_schedule_runs run WHERE run.message_id=call.user_message_id)",
+    replace: "false",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "USAGE-G-01",
+    },
+    expect: /USAGE-G-01 Usage counts each App's reads/,
+  },
+  {
+    id: "usage-apps-legacy",
+    guard: "An older client's Usage carries no App use",
+    file: "apps/api/dist/workflow/usage.js",
+    find: "const { apps: _, ...project } = usage.project;",
+    replace: "const { ...project } = usage.project;",
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "USAGE-G-01",
+    },
+    expect: /USAGE-G-01 Usage counts each App's reads/,
+  },
+  {
+    id: "vault-model-unreadable",
+    guard: "The Vault says a model key sealed under another host key must be entered again",
+    file: "apps/api/dist/workflow/vault.js",
+    find: 'state: keyId === row.key_id ? "ready" : "unreadable",',
+    replace: 'state: "ready",',
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "VAULT-G-01",
+    },
+    expect: /VAULT-G-01 any member reads every key/,
+  },
+  {
+    id: "vault-public-holder",
+    guard: "The Vault says a public repository needs no key",
+    file: "apps/api/dist/workflow/vault.js",
+    find: 'holder: row.visibility === "public" ? "none" : "integrator",',
+    replace: 'holder: "integrator",',
+    command: e3Api,
+    env: {
+      CREWMUNK_E3_API_CONFIGS: "iris-reads.vitest.config.ts",
+      CREWMUNK_E3_API_FILTER: "VAULT-G-01",
+    },
+    expect: /VAULT-G-01 any member reads every key/,
+  },
+  {
+    id: "vault-iris-mark",
+    guard: "The Vault marks only the account Iris answers with",
+    file: "apps/web/src/settings-vault.tsx",
+    find: 'model.iris ? t("vault.iris") : "",',
+    replace: 't("vault.iris"),',
+    command: [
+      "node_modules/.bin/vitest",
+      "run",
+      "--root",
+      "apps/web",
+      "test/settings-vault.test.tsx",
+    ],
+    expect: /VAULT-WEB-01 names each key/,
+  },
+  {
+    id: "usage-web-apps",
+    guard: "Usage names each App's reads and writes",
+    file: "apps/web/src/usage.tsx",
+    find: "{project.apps?.length ? (",
+    replace: "{false ? (",
+    command: ["node_modules/.bin/vitest", "run", "--root", "apps/web", "test/usage.test.tsx"],
+    expect: /USAGE-WEB-G01 replies to scheduled questions/,
+  },
+  // ---- P3 lot G, Vault and Usage (end) ----
 ];
 
 // Before the build and the preflight: the schedule's self-check reads the controls from here.

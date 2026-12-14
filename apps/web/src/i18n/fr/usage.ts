@@ -12,6 +12,21 @@ export const usage = {
   "usage.you.chat":
     "Iris dans votre chat privé ici : {replies}, {settled} payé. Seul son coût apparaît ici, jamais son contenu.",
   "usage.chat.replies": { one: "{count} réponse", other: "{count} réponses" },
+  "usage.chat.scheduled": {
+    one: "dont {count} à une question planifiée",
+    other: "dont {count} à des questions planifiées",
+  },
+  "usage.apps.title": "Apps",
+  "usage.app.linear": "Linear",
+  "usage.app.github": "GitHub",
+  "usage.apps.line": "{app} : {reads}, {writes}.",
+  "usage.apps.reads": { one: "{count} lecture par Iris", other: "{count} lectures par Iris" },
+  "usage.apps.writes": {
+    one: "{count} écriture confirmée",
+    other: "{count} écritures confirmées",
+  },
+  "usage.apps.free":
+    "Lire ou écrire dans une App ne coûte rien en soi : la réponse d’Iris qui l’a fait est comptée plus haut.",
   "usage.chat.held": "{amount} réservé pendant qu’Iris répond.",
   "usage.chat.unknown": {
     one: "{count} réponse au coût inconnu, jamais compté comme zéro.",

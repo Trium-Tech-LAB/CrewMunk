@@ -12,6 +12,18 @@ export const usage = {
   "usage.you.chat":
     "Iris in your private chat here: {replies}, {settled} settled. Only its cost shows here, never its content.",
   "usage.chat.replies": { one: "{count} reply", other: "{count} replies" },
+  "usage.chat.scheduled": {
+    one: "{count} of them to a scheduled question",
+    other: "{count} of them to scheduled questions",
+  },
+  "usage.apps.title": "Apps",
+  "usage.app.linear": "Linear",
+  "usage.app.github": "GitHub",
+  "usage.apps.line": "{app}: {reads}, {writes}.",
+  "usage.apps.reads": { one: "{count} read by Iris", other: "{count} reads by Iris" },
+  "usage.apps.writes": { one: "{count} confirmed write", other: "{count} confirmed writes" },
+  "usage.apps.free":
+    "Reading or writing in an App costs nothing by itself: the Iris reply that did it is counted above.",
   "usage.chat.held": "{amount} held while Iris answers.",
   "usage.chat.unknown": {
     one: "{count} reply with an unknown cost, never counted as zero.",

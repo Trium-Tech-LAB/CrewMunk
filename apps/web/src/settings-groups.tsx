@@ -22,6 +22,7 @@ import { MemorySettings } from "./settings-memory";
 import { modelsPane } from "./settings-models";
 import { PeopleAccess, SoloPeople } from "./settings-people";
 import { PhaseSettings } from "./settings-phase";
+import { vaultPane } from "./settings-vault";
 
 const vps = import.meta.env.VITE_CREWMUNK_DEPLOYMENT === "vps";
 
@@ -231,6 +232,7 @@ export function settingsGroups(input: SettingsInput): SettingsGroup[] {
         budgetPane(project.id, onFailure, solo),
         // D70: the organisation's model provider accounts, beside the cap that bounds their use.
         modelsPane(project.id, onFailure),
+        vaultPane(project.id, onFailure),
         // D11: one local owner holds every right, so there is nobody to invite or to list: one sentence.
         ...(solo
           ? [

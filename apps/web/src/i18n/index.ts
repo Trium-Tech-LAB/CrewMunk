@@ -14,6 +14,7 @@ import { settings as enSettings } from "./en/settings";
 import { shell as enShell } from "./en/shell";
 import { solo as enSolo } from "./en/solo";
 import { usage as enUsage } from "./en/usage";
+import { vault as enVault } from "./en/vault";
 import { work as enWork } from "./en/work";
 import { apps as frApps } from "./fr/apps";
 import { candidate as frCandidate } from "./fr/candidate";
@@ -31,6 +32,7 @@ import { settings as frSettings } from "./fr/settings";
 import { shell as frShell } from "./fr/shell";
 import { solo as frSolo } from "./fr/solo";
 import { usage as frUsage } from "./fr/usage";
+import { vault as frVault } from "./fr/vault";
 import { work as frWork } from "./fr/work";
 
 type Plural = { one: string; other: string; many?: string };
@@ -56,6 +58,7 @@ const en = {
   ...enPeople,
   ...enApps,
   ...enSchedules,
+  ...enVault,
 };
 export type MessageKey = keyof typeof en;
 type Catalogue = Record<MessageKey, Message>;
@@ -77,6 +80,7 @@ const fr: Catalogue = {
   ...frPeople,
   ...frApps,
   ...frSchedules,
+  ...frVault,
 };
 
 const accents = Object.fromEntries(
