@@ -12,7 +12,7 @@
 // cap 5 EUR, counted 1 USD = 1 EUR, which overstates it). The result is written as JSON to
 // CREWMUNK_R08_RESULT (default: the artifact root's r08/R08_RESULT.json).
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -810,8 +810,10 @@ function writeResult() {
       : { codeMode: "undecided", reasons: ["the run was cut short"] },
     runs: measured,
   };
-  mkdirSync(path.dirname(resultPath), { recursive: true });
-  writeFileSync(resultPath, `${JSON.stringify(result, null, 2)}\n`);
+  // Private like everything under the E3 state root, which a reset refuses otherwise.
+  mkdirSync(path.dirname(resultPath), { recursive: true, mode: 0o700 });
+  writeFileSync(resultPath, `${JSON.stringify(result, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(resultPath, 0o600);
   return { direct, codemode, complete };
 }
 
