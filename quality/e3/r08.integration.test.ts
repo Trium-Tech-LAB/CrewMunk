@@ -38,14 +38,14 @@ const MODEL = "deepseek-v4.1-flash";
 const PRICE = { input: 0.15, output: 0.6 };
 const real = process.env.CREWMUNK_R08_HOST_SOCKET;
 const repeats = Math.max(1, Math.min(5, Number(process.env.CREWMUNK_R08_REPEATS ?? 1) || 1));
-// 0 is a cap like any other (forward nothing); only an absent or unreadable value means 4.
-const budgetRaw = Number(process.env.CREWMUNK_R08_BUDGET_EUR);
-const budget = Math.min(
-  5,
-  process.env.CREWMUNK_R08_BUDGET_EUR !== undefined && Number.isFinite(budgetRaw) && budgetRaw >= 0
-    ? budgetRaw
-    : 4,
-);
+// Absent means 4; 0 is a cap like any other (forward nothing). Anything else that is not a
+// number from 0 up (empty, negative, text) stops the suite: a spend cap is never guessed.
+const budgetText = process.env.CREWMUNK_R08_BUDGET_EUR;
+const budgetRaw =
+  budgetText === undefined ? 4 : budgetText.trim() === "" ? Number.NaN : Number(budgetText);
+if (!(Number.isFinite(budgetRaw) && budgetRaw >= 0))
+  throw new Error("CREWMUNK_R08_BUDGET_EUR must be a number from 0 up");
+const budget = Math.min(5, budgetRaw);
 const resultPath =
   process.env.CREWMUNK_R08_RESULT ?? path.join(context.artifactRoot, "r08", "R08_RESULT.json");
 if (!path.isAbsolute(resultPath)) throw new Error("CREWMUNK_R08_RESULT must be an absolute path");
@@ -619,6 +619,7 @@ async function serve(codeMode: boolean) {
   const origin = await app.listen({ host: "127.0.0.1", port: 0 });
   const login = await fetch(`${origin}/api/e1/login`, {
     method: "POST",
+    signal: AbortSignal.timeout(30_000),
     headers: {
       origin: context.webOrigin,
       "x-crewmunk-csrf": "1",
@@ -631,7 +632,7 @@ async function serve(codeMode: boolean) {
     .getSetCookie()
     .map((s) => s.split(";", 1)[0])
     .join("; ");
-  const call = async (url: string, method = "GET", body?: unknown) => {
+  const call = async (url: string, signal: AbortSignal, method = "GET", body?: unknown) => {
     const response = await fetch(origin + url, {
       method,
       headers: {
@@ -641,18 +642,22 @@ async function serve(codeMode: boolean) {
         ...(body ? { "content-type": "application/json" } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(R08_ASK_MS),
+      signal,
     });
     const text = await response.text();
     return { status: response.status, body: text ? JSON.parse(text) : null };
   };
   const ask = async (project: string, text: string) => {
     const chat = `/api/chat/projects/${project}`;
-    const listed = await call(`${chat}/conversations`);
-    return call(`${chat}/conversations/${listed.body.defaultConversationId}/messages`, "POST", {
-      requestKey: randomUUID(),
-      text,
-    });
+    // One deadline for the whole ask, as the timeouts above count it.
+    const signal = AbortSignal.timeout(R08_ASK_MS);
+    const listed = await call(`${chat}/conversations`, signal);
+    return call(
+      `${chat}/conversations/${listed.body.defaultConversationId}/messages`,
+      signal,
+      "POST",
+      { requestKey: randomUUID(), text },
+    );
   };
   return { app, ask };
 }
