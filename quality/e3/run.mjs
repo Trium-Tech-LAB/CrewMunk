@@ -78,7 +78,7 @@ export function browserChildReceipts(stateRoot) {
 }
 // Same reading as quality/e3/r08.integration.test.ts: 1 to 5, default 1.
 const r08Repeats = () =>
-  Math.max(1, Math.min(5, Number(process.env.CREWMUNK_R08_REPEATS ?? 1) || 1));
+  Math.max(1, Math.min(5, Math.trunc(Number(process.env.CREWMUNK_R08_REPEATS ?? 1)) || 1));
 
 function assertBrowserChildrenStopped(children) {
   if (children.some((child) => !child.gone))

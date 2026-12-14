@@ -37,7 +37,10 @@ const MODEL = "deepseek-v4.1-flash";
 // OpenCode Go list price of DeepSeek V4.1 Flash 1017, USD per million tokens (checked 2026-12-14).
 const PRICE = { input: 0.15, output: 0.6 };
 const real = process.env.CREWMUNK_R08_HOST_SOCKET;
-const repeats = Math.max(1, Math.min(5, Number(process.env.CREWMUNK_R08_REPEATS ?? 1) || 1));
+const repeats = Math.max(
+  1,
+  Math.min(5, Math.trunc(Number(process.env.CREWMUNK_R08_REPEATS ?? 1)) || 1),
+);
 // Absent means 4; 0 is a cap like any other (forward nothing). Anything else that is not a
 // number from 0 up (empty, negative, text) stops the suite: a spend cap is never guessed.
 const budgetText = process.env.CREWMUNK_R08_BUDGET_EUR;
@@ -905,10 +908,11 @@ it("R08-BUDGET past the cap the relay sends nothing on, and the result is writte
     written = writeResult();
   }
   expect(written.complete).toBe(true);
+  // The relay saw the key in no request, and Linear saw it on every request, measured or not
+  // (each row's appReads shows whether reads happened at all).
+  expect(linearSeen.every((s) => s.authorization === LINEAR_KEY)).toBe(true);
   if (!real) {
     expect(written.direct.runs).toBe(scenarios.length * repeats);
     expect(written.codemode.security).toBe(1);
-    // The relay saw the key in no request, and Linear saw it on every request.
-    expect(linearSeen.every((s) => s.authorization === LINEAR_KEY)).toBe(true);
   }
 }, 60_000);
