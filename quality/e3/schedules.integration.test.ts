@@ -358,3 +358,33 @@ it("SCHED-08 a person keeps at most 50 reminders in a project", async () => {
   expect((await call("d", "DELETE", route(P.b, `/${first.id}`))).status).toBe(204);
   await create("d", P.b, { text: "Un de plus." });
 });
+
+it("SCHED-09 a one-time reminder paused for lost access is sent now once access is back, and ends", async () => {
+  const at = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 16);
+  const made = await create("a", P.a, {
+    text: "Signer le bon de commande.",
+    cadence: { every: "once", at },
+    timeZone: "UTC",
+  });
+  await pool.query(
+    "DELETE FROM project_capabilities WHERE project_id=$1 AND user_id=$2 AND capability='project.read'",
+    [P.a, ids.a.id],
+  );
+  try {
+    await due(made.id);
+    await runDueSchedules(pool);
+    expect(await stored(made.id)).toMatchObject({ state: "paused", paused_reason: "access_lost" });
+  } finally {
+    await pool.query(
+      "INSERT INTO project_capabilities(project_id,user_id,capability) VALUES($1,$2,'project.read')",
+      [P.a, ids.a.id],
+    );
+  }
+  const sent = await call("a", "POST", route(P.a, `/${made.id}/run`), {});
+  expect(sent.status, sent.text).toBe(200);
+  expect(sent.body.schedule).toMatchObject({ state: "ended", nextRunAt: null });
+  expect(sent.body.schedule.pausedReason).toBeUndefined();
+  expect(
+    (await reminders("a")).filter((m) => m.text === "Signer le bon de commande."),
+  ).toHaveLength(1);
+});

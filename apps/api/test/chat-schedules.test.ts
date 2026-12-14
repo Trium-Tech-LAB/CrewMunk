@@ -26,6 +26,24 @@ describe("SCHED-U01 local wall times", () => {
       at("2026-10-25T00:30:00Z"),
     );
   });
+  test("far from UTC, the clock changes still fall where they do (Auckland, New York)", () => {
+    const auckland = "Pacific/Auckland";
+    // 27 September 2026: 02:00 to 03:00 does not exist in Auckland (UTC+12 to UTC+13).
+    expect(zonedInstant({ year: 2026, month: 9, day: 27, hour: 2, minute: 30 }, auckland)).toEqual(
+      at("2026-09-26T14:30:00Z"),
+    );
+    // 5 April 2026: 02:30 happens twice, first at UTC+13.
+    expect(zonedInstant({ year: 2026, month: 4, day: 5, hour: 2, minute: 30 }, auckland)).toEqual(
+      at("2026-04-04T13:30:00Z"),
+    );
+    const york = "America/New_York";
+    expect(zonedInstant({ year: 2026, month: 3, day: 8, hour: 2, minute: 30 }, york)).toEqual(
+      at("2026-03-08T07:30:00Z"),
+    );
+    expect(zonedInstant({ year: 2026, month: 11, day: 1, hour: 1, minute: 30 }, york)).toEqual(
+      at("2026-11-01T05:30:00Z"),
+    );
+  });
   test("zones west of UTC and without changes", () => {
     expect(
       zonedInstant({ year: 2026, month: 12, day: 14, hour: 9, minute: 0 }, "America/New_York"),

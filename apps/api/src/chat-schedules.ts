@@ -54,9 +54,12 @@ type Local = { year: number; month: number; day: number; hour: number; minute: n
  */
 export function zonedInstant(local: Local, zone: string) {
   const wall = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute);
-  // The offsets half a day either side: no zone changes its offset twice within a day.
-  const before = offsetMinutes(wall - 43_200_000, zone);
-  const after = offsetMinutes(wall + 43_200_000, zone);
+  // Near the instant meant (within the hour a change moves it), read through the zone's offset:
+  // the wall time read as UTC is up to 14 hours away from it.
+  const near = wall - offsetMinutes(wall, zone) * 60_000;
+  // The offsets half a day either side of it: no zone changes its offset twice within a day.
+  const before = offsetMinutes(near - 43_200_000, zone);
+  const after = offsetMinutes(near + 43_200_000, zone);
   const fits = [before, after]
     .map((offset) => wall - offset * 60_000)
     .filter((at) => at + offsetMinutes(at, zone) * 60_000 === wall)
@@ -255,8 +258,10 @@ async function runOccurrence(
         ? null
         : nextRun(cadence, schedule.time_zone as string, now > dueAt ? now : dueAt);
     await client.query(
-      `UPDATE chat_schedules SET state=$2,next_run_at=$3,last_run_at=clock_timestamp(),
-         updated_at=clock_timestamp() WHERE id=$1`,
+      // Active or ended, a schedule keeps no pause reason (a paused one-time reminder sent now
+      // ends here).
+      `UPDATE chat_schedules SET state=$2,next_run_at=$3,paused_reason=NULL,
+         last_run_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1`,
       [schedule.id, next ? "active" : "ended", next],
     );
   } else

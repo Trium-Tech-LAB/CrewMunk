@@ -5,11 +5,13 @@ import type { ChatConversationDto, ChatMessageDto, ChatSearchResponse } from "@c
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import {
+  SCHEDULED_RECHECK_MS,
   WRITE_RECHECK_MS,
   searchConversation,
   sendingAround,
   threadAfterSend,
   windowFor,
+  withNewMessages,
   withSettledWrites,
 } from "../src/chat";
 import { createChatClient } from "../src/chat-api";
@@ -274,4 +276,29 @@ test("IRIS-WEB-WRITE-02 a card still sending is read again until the server sett
   const late = [message(47, { role: "iris", write: write("unknown") })];
   expect(withSettledWrites(done as typeof shown, late).messages[1]?.write?.state).toBe("done");
   expect(sendingAround([message(46)])).toBeUndefined();
+});
+
+test("IRIS-WEB-SCHED-01 an open main thread takes in what a schedule posted after its last message, once", () => {
+  const shown = {
+    conversation: main,
+    messages: [message(46), message(47, { role: "iris", text: "Bonjour." })],
+    hasEarlier: false,
+    hasLater: false,
+    iris: { mode: "model" as const, model: "deepseek-v4.1-flash", refusal: null },
+    summary: null,
+  };
+  expect(SCHEDULED_RECHECK_MS).toBeLessThanOrEqual(60_000);
+  const posted = [
+    message(48, { role: "schedule", text: "Arroser les plantes.", dueAt: stamp }),
+    message(49, { role: "user", text: "Où en est le devis ?", dueAt: stamp }),
+    message(50, { role: "iris", text: "Le devis est envoyé." }),
+  ];
+  const next = withNewMessages(shown, { messages: posted, hasLater: false });
+  expect(next.messages.map((m) => m.sequence)).toEqual([46, 47, 48, 49, 50]);
+  // Read again, or overlapping what a send already added, nothing doubles.
+  expect(withNewMessages(next, { messages: posted.slice(1), hasLater: false })).toBe(next);
+  // Nothing new keeps the same thread; a window into older messages is left alone.
+  expect(withNewMessages(shown, { messages: [], hasLater: false })).toBe(shown);
+  const window = { ...shown, hasLater: true };
+  expect(withNewMessages(window, { messages: posted, hasLater: false })).toBe(window);
 });

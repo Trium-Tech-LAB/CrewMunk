@@ -101,6 +101,21 @@ export function withSettledWrites(old: Thread, read: ChatMessageDto[]) {
   } satisfies Thread;
 }
 
+// P3 lot F: the server posts a due reminder or scheduled question, and Iris's answer, into the
+// person's main thread while it may be open: its end is read again now and then.
+export const SCHEDULED_RECHECK_MS = 30_000;
+/** The thread with the messages read after its last one, known ids kept once. */
+export function withNewMessages(
+  old: Thread,
+  next: { messages: ChatMessageDto[]; hasLater: boolean },
+) {
+  if (old.hasLater) return old;
+  const fresh = next.messages.filter((m) => !old.messages.some((known) => known.id === m.id));
+  return fresh.length
+    ? ({ ...old, hasLater: next.hasLater, messages: [...old.messages, ...fresh] } satisfies Thread)
+    : old;
+}
+
 /** The conversation whose messages the server searches: the open one, unless Expert asks for all. */
 export const searchConversation = (expert: boolean, scope: "this" | "all", currentId: string) =>
   expert && scope === "all" ? undefined : currentId;
@@ -252,6 +267,27 @@ export function ChatScreen({
     }, WRITE_RECHECK_MS);
     return () => clearInterval(timer);
   }, [scope, threadId, around]);
+
+  // The main thread, open at its end, picks up what a schedule posted: quietly, a failed read
+  // waits for the next one.
+  const atEnd = thread !== null && !thread.hasLater && threadId === mainId;
+  const last = thread?.messages.at(-1)?.sequence ?? 0;
+  useEffect(() => {
+    if (!threadId || !atEnd) return;
+    const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      scope.client.conversation(threadId, { after: last }).then(
+        (next) => {
+          if (scope.controller.signal.aborted) return;
+          setThread((old) =>
+            old?.conversation.id === threadId ? withNewMessages(old, next) : old,
+          );
+        },
+        () => {},
+      );
+    }, SCHEDULED_RECHECK_MS);
+    return () => clearInterval(timer);
+  }, [scope, threadId, atEnd, last]);
 
   // Panels are sheets when the open ones do not fit beside the thread (chat-layout.ts).
   const loaded = thread !== null;
