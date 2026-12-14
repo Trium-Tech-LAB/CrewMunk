@@ -251,7 +251,12 @@ async function runOccurrence(
          updated_at=clock_timestamp() WHERE id=$1`,
       [schedule.id],
     );
-  else if (advance || cadence.every === "once") {
+  // A one-time reminder ends once its own time has come; sent early ("Envoyer maintenant"), it
+  // still runs at its time.
+  else if (
+    advance ||
+    (cadence.every === "once" && !nextRun(cadence, schedule.time_zone as string, dueAt))
+  ) {
     const now = await dbNow(client);
     const next =
       cadence.every === "once"
@@ -283,16 +288,23 @@ export async function runDueSchedules(
   limit = RUNS_PER_TICK,
 ) {
   let ran = 0;
+  // A schedule whose run fails is rolled back alone and left for the next look, so it never
+  // holds back the others due after it.
+  const failed: string[] = [];
   while (ran < limit) {
     let turn: ScheduledTurn | undefined;
+    let current: string | undefined;
     const found = await inTransaction(pool, async (client) => {
       const due = (
         await client.query(
           `SELECT * FROM chat_schedules WHERE state='active' AND next_run_at<=clock_timestamp()
+             AND NOT (id=ANY($1::uuid[]))
            ORDER BY next_run_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`,
+          [failed],
         )
       ).rows[0] as Row | undefined;
       if (!due) return false;
+      current = due.id as string;
       ({ turn } = await runOccurrence(
         client,
         due,
@@ -300,6 +312,11 @@ export async function runDueSchedules(
         true,
         turns,
       ));
+      return true;
+    }).catch((error: unknown) => {
+      if (!current) throw error;
+      failed.push(current);
+      onError(error);
       return true;
     });
     if (!found) break;

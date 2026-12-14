@@ -371,7 +371,13 @@ it("SCHED-09 a one-time reminder paused for lost access is sent now once access 
     [P.a, ids.a.id],
   );
   try {
-    await due(made.id);
+    // Its own time has come (a UTC reminder: the wall time is the instant).
+    const past = new Date(Date.now() - 60_000);
+    await pool.query(
+      `UPDATE chat_schedules SET cadence=jsonb_set(cadence,'{at}',to_jsonb($2::text)),
+         next_run_at=$3 WHERE id=$1`,
+      [made.id, past.toISOString().slice(0, 16), past],
+    );
     await runDueSchedules(pool);
     expect(await stored(made.id)).toMatchObject({ state: "paused", paused_reason: "access_lost" });
   } finally {
@@ -387,4 +393,43 @@ it("SCHED-09 a one-time reminder paused for lost access is sent now once access 
   expect(
     (await reminders("a")).filter((m) => m.text === "Signer le bon de commande."),
   ).toHaveLength(1);
+});
+
+it("SCHED-10 a one-time reminder sent early still runs at its own time, then ends", async () => {
+  const at = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 16);
+  const made = await create("e", P.a, {
+    text: "Préparer la valise.",
+    cadence: { every: "once", at },
+    timeZone: "UTC",
+  });
+  const early = await call("e", "POST", route(P.a, `/${made.id}/run`), {});
+  expect(early.status, early.text).toBe(200);
+  expect(early.body.schedule).toMatchObject({ state: "active", nextRunAt: made.nextRunAt });
+  await due(made.id);
+  await runDueSchedules(pool);
+  expect((await stored(made.id)).state).toBe("ended");
+  expect((await reminders("e")).filter((m) => m.text === "Préparer la valise.")).toHaveLength(2);
+});
+
+it("SCHED-11 a schedule whose run fails holds back none of those due after it", async () => {
+  const broken = await create("e", P.a, { text: "Rappel abîmé." });
+  const healthy = await create("e", P.a, { text: "Rappel sain." });
+  await pool.query(`UPDATE chat_schedules SET cadence='{"every":"never"}' WHERE id=$1`, [
+    broken.id,
+  ]);
+  try {
+    await due(broken.id, 5000);
+    await due(healthy.id, 1000);
+    const errors: unknown[] = [];
+    await runDueSchedules(pool, undefined, (error) => errors.push(error));
+    expect((await reminders("e")).filter((m) => m.text === "Rappel sain.")).toHaveLength(1);
+    expect(errors.length).toBeLessThanOrEqual(1);
+    // The failed one is left as it was, for the next look.
+    expect((await stored(broken.id)).state).toBe("active");
+    expect(await runs(broken.id)).toEqual([]);
+  } finally {
+    await pool.query("UPDATE chat_schedules SET state='ended',next_run_at=NULL WHERE id=$1", [
+      broken.id,
+    ]);
+  }
 });

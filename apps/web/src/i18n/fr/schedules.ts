@@ -28,6 +28,7 @@ export const schedules = {
   "schedules.field.day": "Jour du mois",
   "schedules.create": "Créer le rappel",
   "schedules.created": "Rappel créé. Prochain envoi : {when}.",
+  "schedules.tooLong": "Ce texte est trop long. Raccourcissez-le.",
   "schedules.missingText": "Écrivez de quoi vous rappeler.",
   "schedules.missingDate": "Choisissez une date et une heure.",
   "schedules.past": "Cette heure est passée. Choisissez-en une plus tard.",

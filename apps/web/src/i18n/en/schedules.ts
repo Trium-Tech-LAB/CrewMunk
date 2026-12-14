@@ -27,6 +27,7 @@ export const schedules = {
   "schedules.field.day": "Day of the month",
   "schedules.create": "Create the reminder",
   "schedules.created": "Reminder created. Next: {when}.",
+  "schedules.tooLong": "This text is too long. Shorten it.",
   "schedules.missingText": "Write what to remind you of.",
   "schedules.missingDate": "Choose a date and a time.",
   "schedules.past": "This time has passed. Choose a later one.",

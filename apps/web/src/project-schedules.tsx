@@ -1,6 +1,7 @@
 import {
   E2ErrorResponseSchema,
   type ProjectDto,
+  SCHEDULE_TEXT_MAX_BYTES,
   type ScheduleCadence,
   type ScheduleDto,
   type ScheduleKind,
@@ -92,6 +93,9 @@ export function formCadence(form: ScheduleForm): ScheduleCadence | { missing: st
       missing: t(form.kind === "read" ? "schedules.missingQuestion" : "schedules.missingText"),
     };
   if (!/^\d{2}:\d{2}$/.test(form.time)) return { missing: t("schedules.missingDate") };
+  // The server counts bytes: an accented text can pass the field's character limit.
+  if (new TextEncoder().encode(form.text.trim()).length > SCHEDULE_TEXT_MAX_BYTES)
+    return { missing: t("schedules.tooLong") };
   switch (form.every) {
     case "once":
       return /^\d{4}-\d{2}-\d{2}$/.test(form.date)
@@ -114,7 +118,7 @@ export function cadenceSentence(schedule: ScheduleDto, zone = browserZone()) {
       ? t("schedules.cadence.once", {
           when: schedule.nextRunAt
             ? fmt.when(new Date(schedule.nextRunAt))
-            : cadence.at.replace("T", " "),
+            : fmt.when(new Date(cadence.at)),
         })
       : cadence.every === "day"
         ? t("schedules.cadence.day", { time: cadence.time })

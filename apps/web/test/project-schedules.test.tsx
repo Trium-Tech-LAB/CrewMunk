@@ -315,3 +315,18 @@ test("SCHED-WEB-07 a question for Iris: chosen in the form, sent as a read, tagg
   ).replaceAll("&#x27;", "'");
   expect(typed).not.toContain(t("chat.scheduledQuestion"));
 });
+
+test("SCHED-WEB-08 a text too long in bytes is caught before sending; a paused one-time reminder shows its date", () => {
+  lang("fr");
+  const form = { ...initialSchedulesState(new Date(2026, 11, 14)).form, text: "é".repeat(1001) };
+  expect(formCadence(form)).toEqual({ missing: t("schedules.tooLong") });
+  expect(formCadence({ ...form, text: "é".repeat(1000) })).not.toHaveProperty("missing");
+  const paused = reminder({
+    cadence: { every: "once", at: "2026-12-19T09:00" },
+    state: "paused",
+    nextRunAt: null,
+  });
+  const sentence = cadenceSentence(paused, "Europe/Paris");
+  expect(sentence).not.toContain("2026-12-19");
+  expect(sentence).toContain(fmt.when(new Date("2026-12-19T09:00")));
+});
