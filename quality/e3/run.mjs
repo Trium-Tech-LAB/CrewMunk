@@ -76,6 +76,10 @@ export function browserChildReceipts(stateRoot) {
       return { ...value, gone };
     });
 }
+// Same reading as quality/e3/r08.integration.test.ts: 1 to 5, default 1.
+const r08Repeats = () =>
+  Math.max(1, Math.min(5, Math.trunc(Number(process.env.CREWMUNK_R08_REPEATS ?? 1)) || 1));
+
 function assertBrowserChildrenStopped(children) {
   if (children.some((child) => !child.gone))
     throw new Error("Un processus API QA possédé reste actif.");
@@ -466,6 +470,9 @@ export async function runRecipe(
           "schedules.vitest.config.ts",
           // P3 lot B: Iris reads a connected App; its own organisation, Go account and fake host.
           "iris-reads.vitest.config.ts",
+          // P3 lot E (R08): direct calls and Code Mode on the same questions; its own
+          // organisation, a stand-in Linear and a scripted relay (no model, no spend).
+          "r08.vitest.config.ts",
           // D70 lot 5: Iris through a connected account; it provisions under the drain too.
           "iris-account.vitest.config.ts",
           "fixture.vitest.config.ts",
@@ -503,7 +510,14 @@ export async function runRecipe(
               ...(filter ? ["-t", filter] : []),
             ],
             e3Environment("tests", context, contextPath),
-            { timeoutMs: 300000 },
+            // The measured R08 run waits on a real model, under its own spend cap: above the sum
+            // of its path tests (2 paths x 6 scenarios x repeats x 180 s per ask) plus 10 min.
+            {
+              timeoutMs:
+                config === "r08.vitest.config.ts" && process.env.CREWMUNK_R08_HOST_SOCKET
+                  ? 2 * 6 * r08Repeats() * 180_000 + 600_000
+                  : 300000,
+            },
           );
           code = result.code;
           if (code !== 0) break;

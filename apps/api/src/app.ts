@@ -167,7 +167,15 @@ export function buildApp(
     registerE1(app, services, options);
     registerProjectTestSettings(app, services.access);
     // D32: every mode (team, solo, staging) has the private Chat threads.
-    const turns = registerChat(app, services.access, services.pool, iris, undefined, e3?.appFetch);
+    const turns = registerChat(
+      app,
+      services.access,
+      services.pool,
+      iris,
+      undefined,
+      e3?.appFetch,
+      e3?.codeMode === false ? null : undefined,
+    );
     // P3 lot F1: the person's own reminders, run by this server while it runs; lot F2: and their
     // scheduled reads, which Iris answers through Chat.
     registerSchedules(app, services.access, services.pool, turns);
