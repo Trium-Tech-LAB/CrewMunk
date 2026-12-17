@@ -60,7 +60,7 @@
     "e6:local": "node quality/e6/run.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^1.9.4",
+    "@biomejs/biome": "^2.6.9",
     "@crewmunk/contracts": "workspace:*",
     "@playwright/test": "1.65.1",
     "@types/node": "^26.0.0",
